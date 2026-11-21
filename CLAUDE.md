@@ -136,11 +136,18 @@ without a combat log.
 Don't propose a feature that assumes a real combat log is available here.
 It isn't, and won't be.
 
-## Relationship to `wowsync`
+## Relationship to `wowsync`: none
 
-This repo is the addon's **source**. It is unrelated to `wowsync.sh` /
-`wowsync.ps1` (a separate tool, in a separate private repo, that syncs the
-*installed* WTF/AddOns folders between the player's two machines). Don't
-confuse "push this repo" with "run a sync" — they solve different
-problems. Installing a built version onto a machine for actual play is a
-separate step from committing source here.
+This repo is the addon's **source**, and it is entirely separate from
+`wowsync.sh` / `wowsync.ps1` (a different tool, in a different private
+GitHub repo — `wow-forever-sync` — that syncs the *installed* WTF/AddOns
+folders between the player's two machines). Different GitHub repo,
+different local folder, different purpose. Don't put this repo's files
+inside `.wowsync/`, don't point this repo's origin at `wow-forever-sync`,
+and don't treat "push this repo" and "run a sync" as related steps — they
+aren't. Installing a built version onto a machine for actual play is a
+separate concern from committing source here.
+
+Local folder convention: `~/dev/wow/forever/UpgradeScout` on the Mac; on
+the PC, a plain sibling of wowsync's local repo folder (not inside it) —
+e.g. `C:\Users\Amnon\UpgradeScout`.
