@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: UpgradeScout
+## Notes: Scores gear upgrades for your spec on item tooltips (WoW Forever)
+## Author: Claude
+## Version: 0.24.0
+## IconTexture: Interface\Icons\INV_Misc_Spyglass_02
+## SavedVariables: UpgradeScoutDB
+
+UpgradeScout.lua
