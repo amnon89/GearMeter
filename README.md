@@ -1,0 +1,249 @@
+# UpgradeScout
+
+Gear comparison for **WoW Forever**. Hover any item and UpgradeScout tells you whether it's an upgrade for your spec, using your actual level, talents and gear:
+
+    [icon] UpgradeScout (Affliction)
+      Upgrade: +12.4 score (+1.3% dmg)
+      vs [Your Current Item]
+      hold Shift for breakdown
+
+**Bag marks:** items in your bags that are an upgrade of at least 1% damage get marked. With Baganator, UpgradeScout becomes Baganator's upgrade-detection source (its green arrow); you can also enable the "UpgradeScout: upgrade %" corner in Baganator's icon settings to see the %. With the default bags, a green "+X%" appears on the icon. Change the threshold with `/us threshold <pct>`.
+
+**Score** turns every stat into one number so different stats can be added up: 1 score = 1 Attack Power for melee specs, 1 spell power for casters. Hold **Shift** while hovering to see what each stat difference is worth.
+
+## Supported specs
+Enhancement and Elemental Shaman, Feral Druid (cat), Affliction and Destruction Warlock, Combat Rogue, Beast Mastery Hunter, Protection Warrior, Fire Mage, Enhancement tank, shaman Healing.
+Racial passives that change stat values are counted automatically (Dwarf hit, Human Spirit, Gnome mana, Orc pet damage).
+The profile is picked automatically from your class and the talent tree with the most points. Change it with `/us profile <name>`.
+
+## Install
+1. Unzip so you get a folder called `UpgradeScout` containing `UpgradeScout.toc` and `UpgradeScout.lua`.
+2. Put that folder in your WoW Forever AddOns folder:
+   - Mac: `/Applications/World of Warcraft/_forever_/Interface/AddOns/`
+   - Windows: `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\`
+3. Restart the game (a /reload doesn't pick up new addons).
+4. If the AddOns list says "out of date" or "incompatible", tick **Load out of date AddOns**.
+
+## Learn how it works
+Type `/us` to open the UpgradeScout window:
+- **Overview**: what the tooltip means, what's not counted, how far to trust it
+- **Character**: your detected profile, stats, hit and caps
+- **Weights**: what each stat is worth to you right now, and why
+- **Talents**: which of your talents change the math
+- **Math**: the formulas, and which parts are estimates
+- **Explain**: with this tab open, shift-click an item (or type its name) to see its full calculation, stat by stat
+- **Weights** also shows a recommended stat priority for your character right now
+
+## Commands
+- `/us`: open the window
+- `/us status`: print profile and weights in chat
+- `/us profile auto|enhancement|enhtank|healing|protection|elemental|feral|affliction|destruction|combat|beastmastery|fire` (or Shift-click the minimap button)
+- `/us gearset`: which equipment set each profile is judged against
+- `/us gearset <profile> <set name>|auto`: bind one by hand, or give it back to name matching
+- `/us gear solo|dungeon|raid|auto`: what you are gearing for
+- `/us hitcap <n>`, `/us expcap <n>`, `/us defcap <n>`: caps for the current profile (for example 5 while leveling, 8 melee or 17 spell vs raid bosses; defense 440 for raid-boss uncrittable)
+- `/us mana auto|low|med|high`: how much mana matters to you
+- `/us combat`: the Combat tab's measurements in chat
+- `/us log apply on|off`: whether measurements feed the weights
+- `/us scale on|off`: whether ratings are worth more below 60
+- `/us set <stat> <value>`, `/us unset <stat>`, `/us reset`: override weights (stats: str agi int sta spi ap sp critr critp hitr hitp expr expp haster mp5 pierce armor wdps)
+- `/us bags on|off`, `/us threshold <pct>`: bag upgrade marks
+- `/us debug`: show the stats it read from each item
+- `/us errors`: show recent errors (send these if something breaks)
+- `/us on|off`
+
+## Talent data check
+On login, UpgradeScout reads the in-game tooltip of every talent its math uses and compares the numbers with the values it was built for. If Blizzard changed one (like the Nov 10 Mental Dexterity nerf), you get a chat warning that the addon needs an update, the Talents tab shows old vs new, and the math switches to the new value where it can.
+
+## Notes
+- English game client only (it reads tooltip text).
+- Enchants, set bonuses, "Use:" effects and chance-on-hit procs aren't counted.
+- Any stat that only applies in some situation isn't counted, whichever stat it is: "+N Attack Power against/when/while fighting Beasts" (Dog Training Gloves), "+N Spell Power against Undead", "+N Agility while in Westfall", "+N Critical Strike Rating in X only". These are real, but not true on every pull, so counting them as flat and always-on would overstate the item outside that situation. The tooltip and breakdown both call this out when it applies.
+- Small differences of a few score are close calls; large ones are reliable.
+
+## Enhancement tank
+With a shield equipped as Enhancement, UpgradeScout switches to the **Enhancement Tank** profile automatically (or `/us profile enhtank`). Its score mixes threat and survival (effective health); `/us tank <survival %>` sets the mix (default 50). 10 score = 1% overall.
+
+## Protection Warrior
+Chosen automatically with most points in Protection, or whenever a warrior has a shield on. Score = 45% survival + 55% threat by default (`/us tank <survival %>`); 10 score = 1% overall.
+
+Checked against the wowsims-based stat weights (Pre-BiS, defense cap, 5/15/31) and MythicSim's threat weights (0/20/31). At level 60, per 1 Stamina: Strength 0.47, Agility 0.48, block value 0.53, crit 6 per 1%, hit 9.9 per 1% (cap 8%), expertise 19.7 per 1% (cap 6.5%), Defense 15 per point up to 440 and 0.26 after.
+
+- `/us defcap <n>` sets the defense cap (440 for raid bosses, 435 for dungeon bosses). Below level 60 there is no defense cap.
+- Leveling caps are 5% hit and 5% expertise.
+- Dodge and parry count at a quarter of their on-paper value, as the sims weigh them. Block value assumes Shield Block is kept up.
+- Arms and Fury have no profile yet.
+
+## Fire Mage
+Chosen automatically with most points in Fire. Checked against MythicSim (16/32/3) and SixtySim at level 60. Per 1 spell damage: 1% hit about 14.7 (cap 17% vs raid bosses, Precision counted), 1% crit about 10.6 (a Fire crit plus Ignite is about 2.1 hits), 1% haste about 8, Intellect 0.38, Fire damage 0.92, spell piercing 2.1. Arcane and Frost have no profile yet.
+
+## Checked against sims
+Every damage profile's level 60 weights are compared with MythicSim's published stat weights (the Talents tab lists the numbers per spec). What that changed in 0.12:
+- Level 60 caps default to raid bosses: 8% hit and 6.5% expertise for melee and hunters, 17% spell hit for casters. Leveling caps are unchanged (5% / 5% / 4%). `/us hitcap <n>` for dungeon-only play (6).
+- Crit is valued with the crit you already have; spell hit by your real chance to land a spell.
+- Enhancement counts its spell damage (20-35% of the total), so spell damage and Intellect are worth more and the % shown on items is of all your damage.
+- Affliction: hit and haste worth less. Destruction: Shadow Bolt build by default, Fire build with Incinerate. Feral and Combat: hit, expertise and haste re-tuned.
+- Sims assume short raid fights where mana hardly matters; `/us mana low` matches them.
+
+## Healing (shaman)
+Written for an off-spec healer: it reads the talents you actually have, so it works on Enhancement or Elemental points, not just Restoration ones. Chosen automatically with most points in Restoration; otherwise pick it with `/us profile healing`, which sticks even with a shield on.
+
+- 10 score = 1% more healing. Heals never miss, so hit and expertise score 0.
+- One cast heals for the spell's own base plus your healing power times the spell's share of it (Healing Wave's is about 86% — its 3 second cast / 3.5). The highest Healing Wave rank your level allows sets the base.
+- `+healing` and `+spell power` both count; spell damage on its own scores nothing.
+- Intellect is strong with Mental Quickness 2/2: 30% of it becomes healing power, on top of mana and spell crit.
+- Mana weights are a judgment call, not sim output — there is no published Forever resto sim. `/us mana low|normal|high` moves them.
+- Not modeled: Chain Heal, overhealing, Healing Stream Totem, downranking. The Combat tab can't help either: the game's meter reports damage, not healing.
+
+## Picking a profile, and seeing all of them at once
+- **Shift-click the minimap button** for a menu of every profile your class has, plus Auto. The icon's tooltip lists all its clicks.
+- **Hold Shift over an item** and the breakdown panel now also scores that item on your class's other profiles, so a healing ring can show its healing value without leaving your damage profile. Profiles that can't use the item say so instead of scoring it.
+- Each profile's character and weights are cached, so showing four of them costs about the same as showing one.
+
+## Equipment sets
+If you keep equipment sets, each profile is judged against **its own set** rather than
+whatever you happen to be wearing. Scoring a healing ring against your damage gear is the
+wrong comparison: it reads your spell power from a mace you would never heal in.
+
+- Sets are matched by name. Anything with *heal*, *resto* or *holy* in it goes to the
+  healing profile; *tank*, *prot*, *def* or *shield* to Enhancement Tank and Protection;
+  *dps*, *damage* or *dmg* to the damage profiles. Your profile's own words count too, so
+  a set called "Enhancement" finds the Enhancement profile.
+- `/us gearset` lists your sets and which profile picked which.
+- `/us gearset <profile> <set name>` binds one by hand, and `/us gearset <profile> auto`
+  gives it back to the name matching.
+- A slot your set doesn't name falls back to what you are wearing, which is what the game
+  would leave there anyway. With no set that matches, the profile uses your worn gear and
+  nothing changes.
+- The tooltip's Shift breakdown shows which set each profile used, and the Character tab
+  says so at the top when the numbers are not from the gear you have on.
+- **What is read from the set itself:** every item's stats, hit, expertise, defense, block
+  value, spell power, healing, armor, Stamina, Attack Power, and any crit the items state
+  outright (percent or rating). Strength becomes Attack Power at the rate the profile
+  already states. Hit and expertise matter most here because they have a hard cap, and
+  both are rebuilt from the set's own items rather than carried over.
+- **Crit from the set is now derived in full**, including what its Agility or Intellect
+  buys at your class's own rate. A caster profile reads crit off Intellect and a physical
+  one off Agility, the same split the game makes. Forever uses the vanilla figures, not
+  the 2.0 ones, which matters most for Hunters (53 Agility per 1% crit at 60, not the 33
+  every post-TBC table quotes):
+
+  | Class | Agility per 1% crit | Intellect per 1% spell crit |
+  |---|---|---|
+  | Warrior | 20 | — |
+  | Rogue | 29 | — |
+  | Hunter | 53 | — |
+  | Shaman | 20 | 59.2 |
+  | Druid | 20 | 60 |
+  | Warlock | 20 | 60.6 |
+  | Mage | 19.44 | 59.5 |
+  | Priest | 20 | 59.5 |
+  | Paladin | 19.77 | 54 |
+
+  All of these scale down below level 60, like the ratings do.
+- **Still read from the character sheet, not the set:** your mana pool, and your dodge and
+  parry percentages. Enchants are stripped from every item, worn gear included, so
+  comparisons are enchant-blind on both sides.
+- The character pane overlay is the exception: it annotates the items you actually have
+  equipped, so it stays on your worn gear.
+- **Random-suffix items** ("of the Channeler", "of the Whale") are resolved from where the
+  item actually sits, not from its item ID. An ID alone names only the *base* item, so
+  everything the suffix grants would be invisible and the set would be scored as a far
+  weaker item than you own. If the set's item is the one already in that slot, the worn
+  link is used, since it is the same item with its full stats.
+- **Sets left in the bank.** The game only knows an item's stats once it has loaded it, and
+  a set sitting in the bank often hasn't been. UpgradeScout asks the game to load it and
+  says so meanwhile — `/us gearset` marks the set "N slots not loaded yet" and the
+  Character tab says the same in red. It never quietly fills an unreadable slot from the
+  gear you have on, because a baseline that is half one set and half another is worse than
+  either. If none of the set can be read it uses your worn gear whole and tells you. When
+  the data arrives the scores refresh on their own; visiting the bank once makes it stick.
+
+## Two-handers versus main-hand + off-hand
+A two-hander and a one-hander + off-hand are rival **layouts**, not rival slots. Judging
+one slot at a time got this wrong in both directions: an off-hand scored against an empty
+slot 17 looked free while you were holding a staff, and profiles flatly refused to compare
+the other layout at all ("one-hander/off-hand, skipped (2H build)").
+
+Now the whole layout is priced:
+
+- Hovering a one-hander or off-hand while you hold a two-hander searches for the partner
+  the other hand would need, and scores **both together** against the two-hander.
+- The partner is looked for in what your bank held the last time you had it open, then
+  your bags, then what you already have on. The tooltip says which.
+- The score always assumes the **realistic** layout. Quoting the bare-handed number —
+  an off-hand with no weapon in your main hand — would wildly overstate the loss when a
+  main-hand is sitting in your bags. The partner is always named: loudly when the pair
+  beats your two-hander, quietly ("scored paired with X") when it does not, so the figure
+  is never one that silently assumes a swap you were not told about.
+- The Shift breakdown describes the whole layout against the whole layout, so a swap that
+  costs you 8.4 weapon DPS says 8.4, not the two-hander's full 23.7.
+- Forever's shaman tree has no Dual Wield talent, so for Enhancement (and every profile
+  but the dual-wield ones) the partner is a shield or a held off-hand item, never a second
+  weapon. A strong main-hand plus a statted shield really can beat a weak two-hander, and
+  the addon will now tell you so.
+- Hovering a two-hander already accounted for losing your off-hand, and still does.
+
+The bank is only readable while the bank window is open — the client drops it otherwise —
+so UpgradeScout takes a copy each time you visit and uses that afterwards.
+
+## What actually hit you (and what you hit)
+The combat log is closed to addons in Forever, but UNIT_COMBAT is a plain unit event and
+still works. It reports every incoming swing as a dodge, parry, block, miss or hit, so the
+Combat tab can show what *happened* rather than what your character sheet says *would*
+happen. A 4.5% dodge chance tells you nothing about whether anything is swinging at you.
+
+- **Incoming:** attacks taken per fight, and how many you dodged, parried, blocked, or
+  that simply missed. Compared against your sheet's dodge + parry so the gap is visible.
+- **Your own hits**, counted on your current target: crit rate, biggest hit, biggest crit,
+  and how often the mob avoided you. Accurate solo; partial in a group, since it only
+  counts while the mob is your target.
+- **Improved Stormstrike is priced from this.** It resets off *your* dodges and parries, so
+  to a damage build it is worth exactly as much as things actually swing at you. With no
+  measurement the damage profiles value it at zero rather than assuming you are tanking;
+  the tank profiles still price it from their own model.
+
+`/us track <spell>` puts a movable readout on screen with that spell's running total and
+biggest hit — the Windfury counter a combat-log WeakAura used to do, rebuilt on the only
+data source Forever leaves open. `/us track off` hides it. `/us probe` reports what the
+game's damage meter is willing to tell us.
+
+## When the game patches
+The addon records the game build it last saw. When that changes it says so at login, names
+the old and new build, and points you at the Talents tab — the profile baselines were
+researched against the older one. Talent renames and value changes are detected separately
+and reported the same way.
+
+Your own combat measurements are **not** cleared by a patch and still override the
+researched baseline. A patch does not make what you recorded about your own play untrue.
+
+## Mana, buffs and healing measured from your play
+Phase 3 of the dynamic weights. The Combat tab already recorded these; now they feed the weights.
+
+- **Mana.** How much mana limits you is measured, not set: mana left when a fight ends, time spent under 20%, and how much you had to get back before the next fight. Fight length is deliberately *not* part of it — blowing your bar to kill something fast is a short fight and a mana problem at the same time. `/us mana auto` (default) or `low|med|high` to pin it yourself.
+- **Buff uptime.** Measured Shield Block uptime sets what block value is worth to a Protection Warrior (it used to be a hardcoded 70%), and Flurry, Lightning Shield and Heating Up do the same for their profiles.
+- **Healing.** If the game's meter reports healing on your client, the Combat tab shows where your healing went, and healing that doesn't grow with your gear (totems, Water Shield) lowers what healing power is worth.
+- **Fight length and the gap between fights** are recorded and shown on the Combat tab. Mana deliberately does not use them: a fast kill that empties your bar is a short fight and a mana problem at once.
+
+The Weights tab lists model vs measured vs used for every one of these.
+
+## Weights that follow how you play
+The Combat tab records where your damage comes from, per character and separately for solo, dungeon and raid. From 0.13 those measurements adjust your weights:
+
+- **What is adjusted:** which school your spell damage is (Shadow / Fire / Nature ...), your pet's or demon's share, and for Enhancement the spell share. Crit, hit and haste values stay model-based (the game's meter has no hit or crit counts).
+- **When:** nothing under 5 minutes of combat, then gradually, fully from 30 minutes. Past 3 hours old data is halved, so recent play counts more.
+- **Which play your scores are for:** buttons on the Combat tab, or `/us gear solo|dungeon|raid|auto`. Default is where you have fought the most. Scores do not change with where you are standing.
+- If an item is an upgrade for one kind of play and a downgrade for another you have data for, the tooltip adds a line saying so.
+- The Weights tab lists model vs measured vs used. `/us log apply off` goes back to the model only.
+
+## Character pane
+Open your character window (C): each equipped slot shows how much damage you'd lose if it were empty, with a coloured border (red = weak, amber = ok, green = strong; weapons aren't coloured). A green glow and "+X%" mean a bag item beats that slot; orange means an empty slot. The panel beside the window lists your weakest slots and bag upgrades, with a switch for how "weakest" is judged:
+- **Adjusted**: each item vs. what its slot normally gives (a wrist is about half of a chest), so it shows which slot is most worth replacing.
+- **Raw**: plain % damage; small slots usually come last.
+Hovering an equipped item shows what it's worth and its rank. `/us doll on|off|adjusted|raw`.
+
+## Minimap button
+Left-click opens the UpgradeScout window, right-click turns the character pane numbers on or off, drag moves it around the minimap. Works with minimap button collector addons. `/us minimap off` hides it.
+
+## Combat tab (measurements)
+UpgradeScout measures how you actually play: where your damage comes from (read from the game's own damage meter after each fight, since WoW Forever doesn't let addons read the combat log), buff uptime and mana. Solo, dungeon and raid are kept apart, per character. For now it only shows the numbers; item scores don't use them yet. `/us log on|off`, `/us log reset`, `/us log solo`, `dungeon`, `raid` or `auto`.
