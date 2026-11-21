@@ -247,3 +247,6 @@ Left-click opens the UpgradeScout window, right-click turns the character pane n
 
 ## Combat tab (measurements)
 UpgradeScout measures how you actually play: where your damage comes from (read from the game's own damage meter after each fight, since WoW Forever doesn't let addons read the combat log), buff uptime and mana. Solo, dungeon and raid are kept apart, per character. For now it only shows the numbers; item scores don't use them yet. `/us log on|off`, `/us log reset`, `/us log solo`, `dungeon`, `raid` or `auto`.
+
+## License
+MIT — see [LICENSE](LICENSE).
