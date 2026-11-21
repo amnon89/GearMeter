@@ -1,0 +1,43 @@
+import os, re
+HERE = os.path.dirname(os.path.abspath(__file__))
+src = open(os.path.join(HERE, '..', 'UpgradeScout.lua')).read()
+a = 'local errShown, errLog = {}, {}'
+assert src.count(a) == 1
+src = src.replace(a, 'function __EC_TEST(tt, link) return AddCompare(tt, link) end\n' + a)
+EXPORTS = """
+function __EC_ALL() return { Cal=Cal, PROFILES=PROFILES, ItemValue=ItemValue, ParseItem=ParseItem,
+  TabWeights=TabWeights, TabTalents=TabTalents, ClassProfiles=ClassProfiles, Pair=Pair, AddCompare=AddCompare, Sets=Sets, CompareItem=CompareItem,
+  MinimapClick=MinimapClick, ResetTalents=function() talentCache=nil end,
+  Errs=function() return errLog end, DollData=Doll.Data, HandleSlash=HandleSlash, ActiveProfile=ActiveProfile,
+  GetChar=GetChar, Weights=Weights, Caps=Caps, TabCharacter=TabCharacter, ExplainItem=ExplainItem,
+  Invalidate=InvalidateUpgrades, SetTab=function(i) currentTab=i end, ToggleWindow=ToggleWindow,
+  RefreshWindow=RefreshWindow, PrintStatus=PrintStatus, CheckTalents=CheckTalents,
+  TalentCheckText=TalentCheckText, MinimapTooltip=MinimapTooltip, CreateMinimapButton=CreateMinimapButton,
+  HookDoll=Doll.Hook, RefreshDoll=Doll.Refresh, TabMath=TabMath,
+  Frames=function() return Doll.frames end, Stats=function() return STAT_NAMES end,
+  MinimapTip=function() local t={lines={}} function t:AddLine(x) self.lines[#self.lines+1]=x end
+    MinimapTooltip(t) return table.concat(t.lines,"\\n") end,
+  ProfMenuShown=function() return profMenu and profMenu:IsShown() end,
+  ProfMenuLabels=function() local t={} for i,b in ipairs(profMenu and profMenu.buttons or {}) do
+    if b:IsShown() then t[#t+1]=b:GetText() end end return table.concat(t," | ") end,
+  ProfMenuClick=function(i) local b=profMenu.buttons[i]; b:GetScript("OnClick")(b) end,
+  BDRows=function() return bdRows end,
+  BDCapture=function(link, prof, owner, placed)
+    local out = {}
+    bd.AddLine = function(_, x) out[#out+1] = tostring(x) end
+    bd.AddDoubleLine = function(_, l, r) out[#out+1] = tostring(l) .. "   " .. tostring(r) end
+    bd.Show = function() end
+    bd.IsShown = function() return false end
+    if placed then
+      bd.SetPoint = function(_, _, _, _, x, y) placed.x, placed.y = x, y end
+      bd.SetFrameStrata = function(_, v) placed.strata = v end
+      bd.SetFrameLevel = function(_, v) placed.level = v end
+    end
+    owner = owner or setmetatable({ IsShown = function() return true end }, { __index = function() return function() end end })
+    SetBreakdown(owner, {}, prof, link)
+    BuildBreakdown()
+    return table.concat(out, "\\n")
+  end,
+} end
+"""
+open(os.path.join(HERE, 'ec_test.lua'), 'w').write(src + EXPORTS)
