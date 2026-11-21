@@ -2779,7 +2779,7 @@ local INFO = {
 -- The /us window
 
 ------------------------------------------------------------------------
--- Character pane: what each equipped item is worth, weakest slots, upgrade glow
+-- Character pane: what each equipped item is worth, upgrade glow
 ------------------------------------------------------------------------
 local function HexRGB(h)
   return tonumber(h:sub(1, 2), 16) / 255, tonumber(h:sub(3, 4), 16) / 255, tonumber(h:sub(5, 6), 16) / 255
@@ -2972,7 +2972,7 @@ end
 local function BuildDollPanel()
   if Doll.panel or not PaperDollFrame then return end
   local p = CreateFrame("Frame", "UpgradeScoutDollPanel", PaperDollFrame, BackdropTemplateMixin and "BackdropTemplate" or nil)
-  p:SetSize(230, 344)
+  p:SetSize(230, 10)  -- height set dynamically in RefreshDollPanel
   local anchor = CharacterFrame or PaperDollFrame
   local function place()
     p:ClearAllPoints()
@@ -3004,47 +3004,16 @@ local function BuildDollPanel()
   p.title = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   p.title:SetPoint("TOPLEFT", 12, -10)
   p.title:SetText("UpgradeScout")
-  p.sub = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  p.sub:SetPoint("TOPLEFT", 12, -28)
-  p.sub:SetText("Judge \"weakest\" by:")
-  local function modeBtn(label, mode, x)
-    local b = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
-    b:SetSize(100, 20); b:SetPoint("TOPLEFT", x, -42); b:SetText(label)
-    b:SetScript("OnClick", function()
-      DB.dollMode = mode; Doll.data = nil
-      SafeCall("character pane", Doll.Refresh)
-    end)
-    b:SetScript("OnEnter", function(self)
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:AddLine(label)
-      GameTooltip:AddLine(mode == "adjusted" and "Each item vs. what its slot normally gives (a wrist gives about half of a chest). Shows which slot is most worth replacing."
-        or "Plain % damage each item adds. Small slots (wrist, rings, back) usually end up at the bottom.", 1, 1, 1, true)
-      GameTooltip:Show()
-    end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    b.mode = mode
-    return b
-  end
-  p.adj = modeBtn("Adjusted", "adjusted", 10)
-  p.raw = modeBtn("Raw", "raw", 118)
-  p.weakH = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  p.weakH:SetPoint("TOPLEFT", 12, -72); p.weakH:SetText("Weakest slots")
-  p.weak = {}
-  for i = 1, 3 do
-    local y = -90 - (i - 1) * 18
-    local row = {}
-    row.name = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); row.name:SetPoint("TOPLEFT", 12, y)
-    row.bg = p:CreateTexture(nil, "ARTWORK"); row.bg:SetColorTexture(0.16, 0.14, 0.09, 1)
-    row.bg:SetPoint("TOPLEFT", 82, y - 2); row.bg:SetSize(80, 8)
-    row.bar = p:CreateTexture(nil, "OVERLAY"); row.bar:SetPoint("TOPLEFT", row.bg, "TOPLEFT"); row.bar:SetHeight(8)
-    row.val = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall"); row.val:SetPoint("TOPRIGHT", -10, y)
-    p.weak[i] = row
-  end
+  -- legend at top, below title
+  p.legend = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  p.legend:SetPoint("TOPLEFT", 12, -28); p.legend:SetWidth(206); p.legend:SetJustifyH("LEFT")
+  p.legend:SetText("Number = % lost if the slot were empty.\n|cffc0473aweak|r  |cffd4a03aok|r  |cff4fbf5fstrong|r   |cffe08a3aorange|r = empty\nGreen glow = a bag item beats it.\n|cff777777Drag this panel to move it.|r")
+  -- upgrades section below legend (legend ~3 lines x ~14px + gap = 68px from top)
   p.upH = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  p.upH:SetPoint("TOPLEFT", 12, -150); p.upH:SetText("Upgrades in your bags")
+  p.upH:SetPoint("TOPLEFT", 12, -76); p.upH:SetText("Upgrades in your bags")
   p.ups = {}
   for i = 1, 4 do
-    local y = -168 - (i - 1) * 30
+    local y = -94 - (i - 1) * 30
     local row = {}
     row.name = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); row.name:SetPoint("TOPLEFT", 12, y)
     row.name:SetWidth(150); row.name:SetJustifyH("LEFT"); row.name:SetWordWrap(false)
@@ -3053,9 +3022,6 @@ local function BuildDollPanel()
     row.val:SetTextColor(0.5, 1, 0.55)
     p.ups[i] = row
   end
-  p.legend = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  p.legend:SetPoint("BOTTOMLEFT", 12, 10); p.legend:SetWidth(206); p.legend:SetJustifyH("LEFT")
-  p.legend:SetText("Number = % lost if the slot were empty.\n|cffc0473aweak|r  |cffd4a03aok|r  |cff4fbf5fstrong|r   |cffe08a3aorange|r = empty\nGreen glow = a bag item beats it.\n|cff777777Drag this panel to move it.|r")
   Doll.panel = p
 end
 
@@ -3067,35 +3033,25 @@ RefreshDollPanel = function(d)
   p:Show()
   if not d then p.title:SetText("UpgradeScout: no profile"); return end
   p.title:SetText(IconOf(d.prof) .. " UpgradeScout")
-  for _, b in ipairs({ p.adj, p.raw }) do
-    if b.mode == d.mode then b:LockHighlight() else b:UnlockHighlight() end
-  end
-  local maxV = 0
-  for _, r in ipairs(d.ranked) do maxV = math.max(maxV, d.val(r)) end
-  local unit = d.prof.pctLabel and "%" or "%"
-  for i = 1, 3 do
-    local row, r = p.weak[i], d.ranked[i]
-    if r then
-      row.name:SetText(SLOT_NAMES[r.slot]); row.name:Show(); row.bg:Show(); row.val:Show()
-      local frac = maxV > 0 and math.max(d.val(r) / maxV, 0.02) or 0.02
-      row.bar:SetWidth(80 * frac); row.bar:SetColorTexture(HexRGB(TIER_COL[math.min(i, 3)])); row.bar:Show()
-      row.val:SetText(d.mode == "raw" and string.format("%+.1f%s", r.pct, unit) or string.format("%.1f%s adj.", r.adj, unit))
-    else
-      row.name:Hide(); row.bg:Hide(); row.bar:Hide(); row.val:Hide()
-    end
-  end
+  local nShown = 0
   for i = 1, 4 do
     local row, u = p.ups[i], d.upList[i]
     if u then
       row.name:SetText(u.link); row.slot:SetText(SLOT_NAMES[u.slot] or ""); row.val:SetText(string.format("+%.1f%%", u.pct))
       row.name:Show(); row.slot:Show(); row.val:Show()
+      nShown = nShown + 1
     else
       row.name:Hide(); row.slot:Hide(); row.val:Hide()
     end
   end
   if #d.upList == 0 then
     p.ups[1].name:SetText("|cff999999none above +" .. tostring(DB.bagThreshold or 1) .. "%|r"); p.ups[1].name:Show()
+    nShown = 1
   end
+  -- dynamic height: title(24) + legend(~44) + gap(8) + upH(20) + rows + bottom pad
+  local rowCount = math.max(nShown, 1)
+  local h = 24 + 44 + 8 + 20 + rowCount * 30 + 14
+  p:SetHeight(h)
 end
 
 local dollPendingRefresh = false
@@ -3199,7 +3155,7 @@ local function TabOverview(expanded)
   t[#t + 1] = H("How much to trust it")
   t[#t + 1] = "The conversions (Strength to AP, rating to %, talent effects) come from WoW Forever's talent data and stat guides. Some values are estimates, marked in the Math tab: how much 1% crit or 1% damage is worth, and the caster base damage. Small differences (a few score) are close calls; big ones are reliable. Every weight can be overridden with /us set."
   t[#t + 1] = H("Commands")
-  t[#t + 1] = "/us  open this window\n/us status  print profile and weights in chat\n/us profile auto||enhancement||enhtank||healing||protection||elemental||feral||affliction||destruction||combat||beastmastery||fire\n/us track <spell>||off  on-screen running total and biggest hit for one spell\n/us probe  what the game's damage meter will tell us\n/us trace on||off  record raw swing and cast events, then /us trace to read them\n/us gearset  which equipment set each profile is judged against\n/us gearset <profile> <set name>||auto  bind one by hand, or back to matching by name\n/us gear solo||dungeon||raid||auto  which kind of play your item scores are for (default: where you have fought the most)\n/us log apply on||off  adjust weights to your combat measurements\n/us hitcap <n>, /us expcap <n>  caps for the current profile\n/us defcap <n>  Protection Warrior: defense needed so bosses can't crit you (default 440 at 60; 435 for dungeons)\n/us mana auto||low||med||high  how much mana matters (auto = measured from whether you actually run dry)\n/us scale on||off  ratings worth more below 60\n/us set <stat> <value>, /us unset <stat>, /us reset  weight overrides\n/us bags on||off  upgrade marks on bag items\n/us threshold <pct>  minimum % gain to mark an item\n/us tank <0-100>  tank profile: % survival vs threat (default 50; Protection Warrior 45)\n/us doll on||off||adjusted||raw||reset  character pane numbers, how weakest slots are judged, reset the panel position\n/us minimap on||off  show or hide the minimap button\n/us log on||off||reset||solo||dungeon||raid||auto  combat measurements (Combat tab)\n/us debug  show the stats read from each item\n/us errors  show recent errors\n/us on||off"
+  t[#t + 1] = "/us  open this window\n/us status  print profile and weights in chat\n/us profile auto||enhancement||enhtank||healing||protection||elemental||feral||affliction||destruction||combat||beastmastery||fire\n/us track <spell>||off  on-screen running total and biggest hit for one spell\n/us probe  what the game's damage meter will tell us\n/us trace on||off  record raw swing and cast events, then /us trace to read them\n/us gearset  which equipment set each profile is judged against\n/us gearset <profile> <set name>||auto  bind one by hand, or back to matching by name\n/us gear solo||dungeon||raid||auto  which kind of play your item scores are for (default: where you have fought the most)\n/us log apply on||off  adjust weights to your combat measurements\n/us hitcap <n>, /us expcap <n>  caps for the current profile\n/us defcap <n>  Protection Warrior: defense needed so bosses can't crit you (default 440 at 60; 435 for dungeons)\n/us mana auto||low||med||high  how much mana matters (auto = measured from whether you actually run dry)\n/us scale on||off  ratings worth more below 60\n/us set <stat> <value>, /us unset <stat>, /us reset  weight overrides\n/us bags on||off  upgrade marks on bag items\n/us threshold <pct>  minimum % gain to mark an item\n/us tank <0-100>  tank profile: % survival vs threat (default 50; Protection Warrior 45)\n/us doll on||off||reset  character pane numbers, reset the panel position\n/us minimap on||off  show or hide the minimap button\n/us log on||off||reset||solo||dungeon||raid||auto  combat measurements (Combat tab)\n/us debug  show the stats read from each item\n/us errors  show recent errors\n/us on||off"
   return table.concat(t, "\n")
 end
 
@@ -3355,9 +3311,9 @@ local function TabCharacter(key, prof, manual, c, D, hitCap, expCap)
   t[#t + 1] = H("Racials")
   t[#t + 1] = (c.race or "?") .. ": " .. (RACIALS[c.race or ""] or "none that affect stats")
   t[#t + 1] = H("Settings")
-  t[#t + 1] = string.format("Mana importance: %s\nRatings scale with level: %s\nBag upgrade marks: %s (at least +%s%%)\nCharacter pane numbers: %s (weakest judged %s; /us doll)\nWeight overrides for this profile: %d",
+  t[#t + 1] = string.format("Mana importance: %s\nRatings scale with level: %s\nBag upgrade marks: %s (at least +%s%%)\nCharacter pane numbers: %s (/us doll)\nWeight overrides for this profile: %d",
     manaName, DB.scale and "on" or "off", DB.bags and "on" or "off", tostring(DB.bagThreshold or 1),
-    DB.doll and "on" or "off", DB.dollMode == "raw" and "raw" or "adjusted for slot type", (function() local n = 0; for _ in pairs(DB.overrides[key] or {}) do n = n + 1 end; return n end)())
+    DB.doll and "on" or "off", (function() local n = 0; for _ in pairs(DB.overrides[key] or {}) do n = n + 1 end; return n end)())
   return table.concat(t, "\n")
 end
 
@@ -5149,10 +5105,9 @@ local function HandleSlash(msg)
       DB.dollPanelX, DB.dollPanelY = nil, nil
       if Doll.panel and Doll.panel.place then Doll.panel.place() end
     elseif a == "on" or a == "off" then DB.doll = (a == "on")
-    elseif a == "adjusted" or a == "raw" then DB.dollMode = a
     else DB.doll = not DB.doll end
     Doll.data = nil; SafeCall("character pane", Doll.Refresh)
-    Print(string.format("character pane: %s, weakest judged %s", DB.doll and "on" or "off", DB.dollMode == "raw" and "raw" or "adjusted for slot type"))
+    Print(string.format("character pane: %s", DB.doll and "on" or "off"))
   elseif cmd == "tank" and tonumber(a) then
     DB.tankSurvival = math.max(0, math.min(100, tonumber(a))); InvalidateUpgrades()
     Print(string.format("tank score: %d%% survival, %d%% threat", DB.tankSurvival, 100 - DB.tankSurvival))
