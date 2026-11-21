@@ -2300,6 +2300,17 @@ local function AddCompare(tt, link)
         tt:AddLine(string.format("  |cff999999%s of %d adjusted for slot type|r", Ordinal(info.bestAdj), n))
       end
       local up = d.ups[info.slot]
+      -- verdict badge (replaces the old panel legend), placed directly above the
+      -- "bag item beats it" line so the verdict and its reason read together.
+      -- Colours match TIER_COL and the bag-upgrade green in the Doll section,
+      -- repeated here because those are declared later in the file than this function.
+      if up or info.tier == 1 then
+        tt:AddLine("  |cffc0473a! Upgrade|r")
+      elseif info.tier == 2 then
+        tt:AddLine("  |T" .. "Interface\\Buttons\\UI-CheckBox-Check:14:14|t |cffd4a03aKeep|r")
+      elseif info.tier == 3 then
+        tt:AddLine("  |T" .. "Interface\\RaidFrame\\ReadyCheck-Ready:14:14|t |cff4fbf5fKeep|r")
+      end
       if up then tt:AddLine(string.format("  |cff7fe08aa bag item beats it: %+.1f%%|r", up.pct)) end
       tt:Show()
       return
@@ -3018,16 +3029,12 @@ local function BuildDollPanel()
   p.title = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   p.title:SetPoint("TOPLEFT", 12, -10)
   p.title:SetText("UpgradeScout")
-  -- legend at top, below title
-  p.legend = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  p.legend:SetPoint("TOPLEFT", 12, -28); p.legend:SetWidth(206); p.legend:SetJustifyH("LEFT")
-  p.legend:SetText("Number = % lost if the slot were empty.\n|cffc0473aweak|r  |cffd4a03aok|r  |cff4fbf5fstrong|r   |cffe08a3aorange|r = empty\nGreen glow = a bag item beats it.\n|cff777777Drag this panel to move it.|r")
-  -- upgrades section below legend (legend ~3 lines x ~14px + gap = 68px from top)
+  -- upgrades section directly below the title
   p.upH = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  p.upH:SetPoint("TOPLEFT", 12, -76); p.upH:SetText("Upgrades in your bags")
+  p.upH:SetPoint("TOPLEFT", 12, -28); p.upH:SetText("Upgrades in your bags")
   p.ups = {}
   for i = 1, 4 do
-    local y = -94 - (i - 1) * 30
+    local y = -46 - (i - 1) * 30
     local row = {}
     row.name = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); row.name:SetPoint("TOPLEFT", 12, y)
     row.name:SetWidth(150); row.name:SetJustifyH("LEFT"); row.name:SetWordWrap(false)
@@ -3062,9 +3069,9 @@ RefreshDollPanel = function(d)
     p.ups[1].name:SetText("|cff999999none above +" .. tostring(DB.bagThreshold or 1) .. "%|r"); p.ups[1].name:Show()
     nShown = 1
   end
-  -- dynamic height: title(24) + legend(~44) + gap(8) + upH(20) + rows + bottom pad
+  -- dynamic height: header at 28 + 18 to the first row, 30 per row, 16 bottom pad
   local rowCount = math.max(nShown, 1)
-  local h = 24 + 44 + 8 + 20 + rowCount * 30 + 14
+  local h = 46 + rowCount * 30 + 16
   p:SetHeight(h)
 end
 
