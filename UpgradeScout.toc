@@ -2,7 +2,7 @@
 ## Title: UpgradeScout
 ## Notes: Scores gear upgrades for your spec on item tooltips (WoW Forever)
 ## Author: Claude
-## Version: 0.24.1
+## Version: 0.24.2
 ## IconTexture: Interface\Icons\INV_Misc_Spyglass_02
 ## SavedVariables: UpgradeScoutDB
 

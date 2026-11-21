@@ -10,132 +10,49 @@ local PREFIX = "|cffe6c36aUpgradeScout|r"
 ------------------------------------------------------------------------
 -- Settings
 ------------------------------------------------------------------------
-local DEFAULTS = {
-  enabled   = true,
-  manaCare  = 0.03,   -- score per point of mana: 0.005 low, 0.015 med, 0.03 high
-  manaAuto  = true,   -- measure it from your own play instead (/us mana auto|low|med|high)
-  scale     = true,   -- ratings worth more below 60 (TBC-style, unverified)
-  debug     = false,  -- show parsed item stats in tooltips
-  overrides = {},     -- overrides[profile][stat] = weight
-  caps      = {},     -- caps[profile] = { hit = x, exp = y }
-  profiles  = {},
-  sets      = {},     -- character -> profile -> equipment set name
-  bank      = {},     -- character -> weapon links seen the last time the bank was open
-  track     = nil,    -- spell name shown in the on-screen readout (/us track)     -- profiles["Name-Realm"] = profile key (manual choice)
-  bags      = true,   -- mark upgrades in bags
-  bagThreshold = 1,   -- minimum % damage gain to mark an item in bags
-  doll = true,        -- numbers, colours and glow on the character pane
-  minimap = true,     -- minimap button
-  calOn = true,       -- record combat measurements (Combat tab)
-  dollMode = "adjusted", -- "adjusted" (for its slot) or "raw" (plain %)  -- tank profile: % of the score that is survival (rest is threat)
-}
-
 local DB
-local function InitDB()
-  UpgradeScoutDB = UpgradeScoutDB or {}
-  for k, v in pairs(DEFAULTS) do
-    if UpgradeScoutDB[k] == nil then
-      if type(v) == "table" then UpgradeScoutDB[k] = {} else UpgradeScoutDB[k] = v end
+local InitDB
+do -- scoped: only InitDB reads these (main chunk's 200-local cap, see CLAUDE.md)
+  local DEFAULTS = {
+    enabled   = true,
+    manaCare  = 0.03,   -- score per point of mana: 0.005 low, 0.015 med, 0.03 high
+    manaAuto  = true,   -- measure it from your own play instead (/us mana auto|low|med|high)
+    scale     = true,   -- ratings worth more below 60 (TBC-style, unverified)
+    debug     = false,  -- show parsed item stats in tooltips
+    overrides = {},     -- overrides[profile][stat] = weight
+    caps      = {},     -- caps[profile] = { hit = x, exp = y }
+    profiles  = {},
+    sets      = {},     -- character -> profile -> equipment set name
+    bank      = {},     -- character -> weapon links seen the last time the bank was open
+    track     = nil,    -- spell name shown in the on-screen readout (/us track)     -- profiles["Name-Realm"] = profile key (manual choice)
+    bags      = true,   -- mark upgrades in bags
+    bagThreshold = 1,   -- minimum % damage gain to mark an item in bags
+    doll = true,        -- numbers, colours and glow on the character pane
+    minimap = true,     -- minimap button
+    calOn = true,       -- record combat measurements (Combat tab)
+    dollMode = "adjusted", -- "adjusted" (for its slot) or "raw" (plain %)  -- tank profile: % of the score that is survival (rest is threat)
+  }
+
+  function InitDB()
+    UpgradeScoutDB = UpgradeScoutDB or {}
+    for k, v in pairs(DEFAULTS) do
+      if UpgradeScoutDB[k] == nil then
+        if type(v) == "table" then UpgradeScoutDB[k] = {} else UpgradeScoutDB[k] = v end
+      end
     end
+    UpgradeScoutDB.plan, UpgradeScoutDB.planRespec = nil, nil   -- the talent planner was removed in 0.17
+    -- older versions stored flat overrides / hitCap: drop them
+    for k, v in pairs(UpgradeScoutDB.overrides) do
+      if type(v) ~= "table" then UpgradeScoutDB.overrides[k] = nil end
+    end
+    UpgradeScoutDB.hitCap, UpgradeScoutDB.expCap = nil, nil
+    DB = UpgradeScoutDB
   end
-  UpgradeScoutDB.plan, UpgradeScoutDB.planRespec = nil, nil   -- the talent planner was removed in 0.17
-  -- older versions stored flat overrides / hitCap: drop them
-  for k, v in pairs(UpgradeScoutDB.overrides) do
-    if type(v) ~= "table" then UpgradeScoutDB.overrides[k] = nil end
-  end
-  UpgradeScoutDB.hitCap, UpgradeScoutDB.expCap = nil, nil
-  DB = UpgradeScoutDB
 end
 
 ------------------------------------------------------------------------
 -- Item parsing (reads the item's tooltip text; enUS client)
 ------------------------------------------------------------------------
-local scan = CreateFrame("GameTooltip", "UpgradeScoutScanTip", nil, "GameTooltipTemplate")
-scan:SetOwner(WorldFrame, "ANCHOR_NONE")
-
-local PRIMARY = {
-  ["Strength"] = "str", ["Agility"] = "agi", ["Stamina"] = "sta",
-  ["Intellect"] = "int", ["Spirit"] = "spi", ["Armor"] = "armor",
-}
-
--- Patterns are tried in order on each line; first match wins.
--- Add new ones here if /us debug shows a stat being missed.
--- real schools, for telling "damage done by Frost spells" from "by magical spells"
-local SCHOOL_WORD = {
-  Nature = true, Fire = true, Frost = true, Shadow = true, Arcane = true, Holy = true,
-}
-
--- Trailing qualifier clauses that make a stat line situational rather than
--- always-true: "+30 Attack Power against Beasts", "+5 Agility while in
--- Westfall", "+10 Spell Power when fighting Undead". Tried in order; the
--- matched clause is captured (for disclosure) and stripped so the rest of
--- the line parses normally, but the result is kept out of the plain stat.
-local COND_SUFFIX = {
-  "%s+against (%a[%a' ]-)%.?$",
-  "%s+when fighting (%a[%a' ]-)%.?$",
-  "%s+while fighting (%a[%a' ]-)%.?$",
-  "%s+when in (%a[%a' ]-)%.?$",
-  "%s+while in (%a[%a' ]-)%.?$",
-  "%s+in (%a[%a' ]-) only%.?$",
-}
-
-local PATTERNS = {
-  -- (spell power and healing are handled before this list; see ParseItem)
-  -- defensive stats (tank profile)
-  { "chance to dodge[^%%]-by (%d+)%%",               "dodgep" },
-  { "chance to parry[^%%]-by (%d+)%%",               "parryp" },
-  { "chance to block[^%%]-by (%d+)%%",               "blockp" },
-  { "block value[^%d]-by (%d+)",                     "blockv" },
-  { "[Dd]efense rating by (%d+)",                    "defr" },
-  { "[Dd]odge rating by (%d+)",                      "dodger" },
-  { "[Pp]arry rating by (%d+)",                      "parryr" },
-  { "[Bb]lock rating by (%d+)",                      "blockr" },
-  { "^%+(%d+) Defense Rating",                       "defr" },
-  { "^%+(%d+) Dodge Rating",                         "dodger" },
-  { "^%+(%d+) Parry Rating",                         "parryr" },
-  { "^%+(%d+) Block Rating",                         "blockr" },
-  { "^%+(%d+) Block Value",                          "blockv" },
-  { "Increased Defense %+(%d+)",                     "def" },
-  { "^%+(%d+) Defense$",                             "def" },
-  { "^%+(%d+) Dodge$",                               "dodger" },
-  { "^%+(%d+) Parry$",                               "parryr" },
-  -- school-specific spell damage -> sp_Shadow, sp_Fire, ...
-  { "damage done by (%a+) spells and effects by up to (%d+)", "school" },
-  -- percentages ("Improves your chance to ... by 1%")
-  { "chance to hit[^%%]-by (%d+)%%",                 "hitp" },
-  { "critical strike[^%%]-by (%d+)%%",               "critp" },
-  { "[Ee]xpertise[^%%]-by (%d+%.?%d*)%%",            "expp" },
-  { "^%+?(%d+%.?%d*)%% [Ee]xpertise",                "expp" },
-  -- ratings
-  { "hit rating by (%d+)",                           "hitr" },
-  { "critical strike rating by (%d+)",               "critr" },
-  { "haste rating by (%d+)",                         "haster" },
-  { "expertise rating by (%d+)",                     "expr" },
-  { "^%+(%d+) Hit Rating",                           "hitr" },
-  { "^%+(%d+) Critical Strike Rating",               "critr" },
-  { "^%+(%d+) Crit Rating",                          "critr" },
-  { "^%+(%d+) Haste Rating",                         "haster" },
-  { "^%+(%d+) Expertise Rating",                     "expr" },
-  -- ammo and ranged attack power (before the generic Attack Power patterns)
-  { "Adds ([%d%.]+) damage per second",              "ammodps" },
-  { "[Rr]anged [Aa]ttack [Pp]ower by (%d+)",         "rap" },
-  { "^%+(%d+) Ranged Attack Power",                  "rap" },
-  -- power
-  { "[Aa]ttack [Pp]ower by (%d+)",                   "ap" },
-  { "^%+(%d+) Attack Power",                         "ap" },
-  { "spells and effects by up to (%d+)",             "sp" },
-  { "[Ss]pell [Pp]ower by (%d+)",                    "sp", "heal" },
-  { "^%+(%d+) Spell Power",                          "sp", "heal" },
-  { "^%+(%d+) Spell Damage",                         "sp" },
-  -- mana / misc
-  { "(%d+) mana per 5 sec",                          "mp5" },
-  { "^%+(%d+) Mana [Pp]er 5",                        "mp5" },
-  { "[Ss]pell [Pp]enetration by (%d+)",              "pierce" },
-  { "[Ss]pell [Pp]ierc%a* by (%d+)",                 "pierce" },
-  { "^%+(%d+) Spell Pierc",                          "pierce" },
-  { "^%+(%d+) Spell Penetration",                    "pierce" },
-}
-
 local function ItemStringNoEnchant(link)
   local s = link and link:match("item[%-?%d:]+")
   if not s then return nil end
@@ -143,168 +60,218 @@ local function ItemStringNoEnchant(link)
   return (s:gsub("^(item:%-?%d+):%-?%d*", "%1:"))
 end
 
-local cache = {}
-local function ParseItem(link)
-  local key = ItemStringNoEnchant(link)
-  if not key then return nil end
-  if cache[key] then return cache[key] end
+local ParseItem
+do -- scoped: only ParseItem reads these (main chunk's 200-local cap, see CLAUDE.md)
+  local scan = CreateFrame("GameTooltip", "UpgradeScoutScanTip", nil, "GameTooltipTemplate")
+  scan:SetOwner(WorldFrame, "ANCHOR_NONE")
 
-  local texts = {}
-  if C_TooltipInfo and C_TooltipInfo.GetHyperlink then
-    local data = C_TooltipInfo.GetHyperlink(key)
-    for i, line in ipairs((data and data.lines) or {}) do
-      if i > 1 then texts[#texts + 1] = line.leftText end
-    end
-  else
-    scan:ClearLines()
-    scan:SetOwner(WorldFrame, "ANCHOR_NONE")
-    scan:SetHyperlink(key)
-    for i = 2, (scan:NumLines() or 0) do
-      local fs = _G["UpgradeScoutScanTipTextLeft" .. i]
-      texts[#texts + 1] = fs and fs:GetText()
-    end
-  end
-  if #texts == 0 then return nil end -- item not cached yet
+  local PRIMARY = {
+    ["Strength"] = "str", ["Agility"] = "agi", ["Stamina"] = "sta",
+    ["Intellect"] = "int", ["Spirit"] = "spi", ["Armor"] = "armor",
+  }
 
-  local st, raw = {}, {}
-  for _, t in ipairs(texts) do
-    if t and t ~= "" then
-      raw[#raw + 1] = t
-      local dps = t:match("%(([%d%.]+) damage per second%)")
-      local req = t:match("^Requires Level (%d+)")
-      if req then
-        st._req = tonumber(req)
-      elseif dps then
-        st.wdps = tonumber(dps)
-      elseif t:match("[Cc]hance on hit") or t:match("[Cc]hance on [%a ]*strike") or t:match("^Equip: When ") then
-        st._proc = true -- chance-on-hit effects are not counted
-      elseif t:match("^%(%d") or t:match("Set:") or t:match("^Use:") then
-        -- set bonuses and on-use effects are ignored
-      else
-        local armor = t:match("^(%d+) Armor$")
-        local blockBase = t:match("^(%d+) Block$")
-        local sign, val, name = t:match("^([%+%-])(%d+) (%a+)$")
-        if armor then
-          st.armor = (st.armor or 0) + tonumber(armor)
-        elseif blockBase then
-          st.blockv = (st.blockv or 0) + tonumber(blockBase)
-        elseif sign and PRIMARY[name] then
-          local v = tonumber(val) * (sign == "-" and -1 or 1)
-          st[PRIMARY[name]] = (st[PRIMARY[name]] or 0) + v
+  -- Patterns are tried in order on each line; first match wins.
+  -- Add new ones here if /us debug shows a stat being missed.
+  -- real schools, for telling "damage done by Frost spells" from "by magical spells"
+  local SCHOOL_WORD = {
+    Nature = true, Fire = true, Frost = true, Shadow = true, Arcane = true, Holy = true,
+  }
+
+  -- Trailing qualifier clauses that make a stat line situational rather than
+  -- always-true: "+30 Attack Power against Beasts", "+5 Agility while in
+  -- Westfall", "+10 Spell Power when fighting Undead". Tried in order; the
+  -- matched clause is captured (for disclosure) and stripped so the rest of
+  -- the line parses normally, but the result is kept out of the plain stat.
+  local COND_SUFFIX = {
+    "%s+against (%a[%a' ]-)%.?$",
+    "%s+when fighting (%a[%a' ]-)%.?$",
+    "%s+while fighting (%a[%a' ]-)%.?$",
+    "%s+when in (%a[%a' ]-)%.?$",
+    "%s+while in (%a[%a' ]-)%.?$",
+    "%s+in (%a[%a' ]-) only%.?$",
+  }
+
+  local PATTERNS = {
+    -- (spell power and healing are handled before this list; see ParseItem)
+    -- defensive stats (tank profile)
+    { "chance to dodge[^%%]-by (%d+)%%",               "dodgep" },
+    { "chance to parry[^%%]-by (%d+)%%",               "parryp" },
+    { "chance to block[^%%]-by (%d+)%%",               "blockp" },
+    { "block value[^%d]-by (%d+)",                     "blockv" },
+    { "[Dd]efense rating by (%d+)",                    "defr" },
+    { "[Dd]odge rating by (%d+)",                      "dodger" },
+    { "[Pp]arry rating by (%d+)",                      "parryr" },
+    { "[Bb]lock rating by (%d+)",                      "blockr" },
+    { "^%+(%d+) Defense Rating",                       "defr" },
+    { "^%+(%d+) Dodge Rating",                         "dodger" },
+    { "^%+(%d+) Parry Rating",                         "parryr" },
+    { "^%+(%d+) Block Rating",                         "blockr" },
+    { "^%+(%d+) Block Value",                          "blockv" },
+    { "Increased Defense %+(%d+)",                     "def" },
+    { "^%+(%d+) Defense$",                             "def" },
+    { "^%+(%d+) Dodge$",                               "dodger" },
+    { "^%+(%d+) Parry$",                               "parryr" },
+    -- school-specific spell damage -> sp_Shadow, sp_Fire, ...
+    { "damage done by (%a+) spells and effects by up to (%d+)", "school" },
+    -- percentages ("Improves your chance to ... by 1%")
+    { "chance to hit[^%%]-by (%d+)%%",                 "hitp" },
+    { "critical strike[^%%]-by (%d+)%%",               "critp" },
+    { "[Ee]xpertise[^%%]-by (%d+%.?%d*)%%",            "expp" },
+    { "^%+?(%d+%.?%d*)%% [Ee]xpertise",                "expp" },
+    -- ratings
+    { "hit rating by (%d+)",                           "hitr" },
+    { "critical strike rating by (%d+)",               "critr" },
+    { "haste rating by (%d+)",                         "haster" },
+    { "expertise rating by (%d+)",                     "expr" },
+    { "^%+(%d+) Hit Rating",                           "hitr" },
+    { "^%+(%d+) Critical Strike Rating",               "critr" },
+    { "^%+(%d+) Crit Rating",                          "critr" },
+    { "^%+(%d+) Haste Rating",                         "haster" },
+    { "^%+(%d+) Expertise Rating",                     "expr" },
+    -- ammo and ranged attack power (before the generic Attack Power patterns)
+    { "Adds ([%d%.]+) damage per second",              "ammodps" },
+    { "[Rr]anged [Aa]ttack [Pp]ower by (%d+)",         "rap" },
+    { "^%+(%d+) Ranged Attack Power",                  "rap" },
+    -- power
+    { "[Aa]ttack [Pp]ower by (%d+)",                   "ap" },
+    { "^%+(%d+) Attack Power",                         "ap" },
+    { "spells and effects by up to (%d+)",             "sp" },
+    { "[Ss]pell [Pp]ower by (%d+)",                    "sp", "heal" },
+    { "^%+(%d+) Spell Power",                          "sp", "heal" },
+    { "^%+(%d+) Spell Damage",                         "sp" },
+    -- mana / misc
+    { "(%d+) mana per 5 sec",                          "mp5" },
+    { "^%+(%d+) Mana [Pp]er 5",                        "mp5" },
+    { "[Ss]pell [Pp]enetration by (%d+)",              "pierce" },
+    { "[Ss]pell [Pp]ierc%a* by (%d+)",                 "pierce" },
+    { "^%+(%d+) Spell Pierc",                          "pierce" },
+    { "^%+(%d+) Spell Penetration",                    "pierce" },
+  }
+
+  local cache = {}
+  function ParseItem(link)
+    local key = ItemStringNoEnchant(link)
+    if not key then return nil end
+    if cache[key] then return cache[key] end
+
+    local texts = {}
+    if C_TooltipInfo and C_TooltipInfo.GetHyperlink then
+      local data = C_TooltipInfo.GetHyperlink(key)
+      for i, line in ipairs((data and data.lines) or {}) do
+        if i > 1 then texts[#texts + 1] = line.leftText end
+      end
+    else
+      scan:ClearLines()
+      scan:SetOwner(WorldFrame, "ANCHOR_NONE")
+      scan:SetHyperlink(key)
+      for i = 2, (scan:NumLines() or 0) do
+        local fs = _G["UpgradeScoutScanTipTextLeft" .. i]
+        texts[#texts + 1] = fs and fs:GetText()
+      end
+    end
+    if #texts == 0 then return nil end -- item not cached yet
+
+    local st, raw = {}, {}
+    for _, t in ipairs(texts) do
+      if t and t ~= "" then
+        raw[#raw + 1] = t
+        local dps = t:match("%(([%d%.]+) damage per second%)")
+        local req = t:match("^Requires Level (%d+)")
+        if req then
+          st._req = tonumber(req)
+        elseif dps then
+          st.wdps = tonumber(dps)
+        elseif t:match("[Cc]hance on hit") or t:match("[Cc]hance on [%a ]*strike") or t:match("^Equip: When ") then
+          st._proc = true -- chance-on-hit effects are not counted
+        elseif t:match("^%(%d") or t:match("Set:") or t:match("^Use:") then
+          -- set bonuses and on-use effects are ignored
         else
-          local line = t:gsub("^Equip: ", "")
-          -- A bonus that only applies in some situation (against a creature type,
-          -- in a zone, while fighting something) is real, but not true on every
-          -- pull: "+30 Attack Power against Beasts", "+10 Spell Power against
-          -- Undead", "+5 Agility while in Westfall". Strip the qualifier clause
-          -- first and parse what's left exactly as usual; whatever stat it
-          -- resolves to then lands in st._cond (disclosed, never scored) instead
-          -- of the plain stat, no matter which stat it is.
-          local cond, bare = nil, line
-          for _, pat in ipairs(COND_SUFFIX) do
-            local c = line:match(pat)
-            if c then cond, bare = c, (line:gsub(pat, "")); break end
-          end
-          local function Keep(k, v)
-            if cond then
-              st._cond = st._cond or {}
-              st._cond[#st._cond + 1] = { key = k, amt = v, text = cond }
-            else
-              st[k] = (st[k] or 0) + v
-            end
-          end
-          -- a bare primary stat ("+5 Agility") once "Equip: " and any qualifier
-          -- clause are stripped; an unconditional one never reaches here (it
-          -- already matched the anchored check above on the raw line)
-          local bSign, bVal, bName = bare:match("^([%+%-])(%d+) (%a+)$")
-          -- Spell power comes in three shapes. A caster wants the damage number, a
-          -- healer the healing one, and some items carry both at different values.
-          local hBoth, dBoth = bare:match("healing done by up to (%d+) and damage done by up to (%d+)")
-          local spBoth = not hBoth and bare:match("damage and healing done by.-by up to (%d+)")
-          local healOnly = not hBoth and not spBoth and bare:match("^Increases healing done by up to (%d+)")
-          if bSign and PRIMARY[bName] then
-            Keep(PRIMARY[bName], tonumber(bVal) * (bSign == "-" and -1 or 1))
-          elseif hBoth then
-            Keep("heal", tonumber(hBoth))
-            Keep("sp", tonumber(dBoth))
-          elseif spBoth then
-            Keep("sp", tonumber(spBoth))
-            Keep("heal", tonumber(spBoth))
-          elseif healOnly then
-            Keep("heal", tonumber(healOnly))
+          local armor = t:match("^(%d+) Armor$")
+          local blockBase = t:match("^(%d+) Block$")
+          local sign, val, name = t:match("^([%+%-])(%d+) (%a+)$")
+          if armor then
+            st.armor = (st.armor or 0) + tonumber(armor)
+          elseif blockBase then
+            st.blockv = (st.blockv or 0) + tonumber(blockBase)
+          elseif sign and PRIMARY[name] then
+            local v = tonumber(val) * (sign == "-" and -1 or 1)
+            st[PRIMARY[name]] = (st[PRIMARY[name]] or 0) + v
           else
-          for _, p in ipairs(PATTERNS) do
-            local a, b = bare:match(p[1])
-            if a then
-              if p[2] == "school" then
-                -- "damage done by Frost spells" is one school; "damage done by magical
-                -- spells" is every school, and keying that as sp_magical would invent a
-                -- school no profile weights, scoring the item's spell power at zero.
-                if SCHOOL_WORD[a] then
-                  Keep("sp_" .. a, tonumber(b))
-                else
-                  Keep("sp", tonumber(b))
-                end
-              else
-                Keep(p[2], tonumber(a))
-                -- "Spell Power" is one stat for both; a healer needs it counted as healing too
-                if p[3] then Keep(p[3], tonumber(a)) end
-              end
-              break
+            local line = t:gsub("^Equip: ", "")
+            -- A bonus that only applies in some situation (against a creature type,
+            -- in a zone, while fighting something) is real, but not true on every
+            -- pull: "+30 Attack Power against Beasts", "+10 Spell Power against
+            -- Undead", "+5 Agility while in Westfall". Strip the qualifier clause
+            -- first and parse what's left exactly as usual; whatever stat it
+            -- resolves to then lands in st._cond (disclosed, never scored) instead
+            -- of the plain stat, no matter which stat it is.
+            local cond, bare = nil, line
+            for _, pat in ipairs(COND_SUFFIX) do
+              local c = line:match(pat)
+              if c then cond, bare = c, (line:gsub(pat, "")); break end
             end
-          end
+            local function Keep(k, v)
+              if cond then
+                st._cond = st._cond or {}
+                st._cond[#st._cond + 1] = { key = k, amt = v, text = cond }
+              else
+                st[k] = (st[k] or 0) + v
+              end
+            end
+            -- a bare primary stat ("+5 Agility") once "Equip: " and any qualifier
+            -- clause are stripped; an unconditional one never reaches here (it
+            -- already matched the anchored check above on the raw line)
+            local bSign, bVal, bName = bare:match("^([%+%-])(%d+) (%a+)$")
+            -- Spell power comes in three shapes. A caster wants the damage number, a
+            -- healer the healing one, and some items carry both at different values.
+            local hBoth, dBoth = bare:match("healing done by up to (%d+) and damage done by up to (%d+)")
+            local spBoth = not hBoth and bare:match("damage and healing done by.-by up to (%d+)")
+            local healOnly = not hBoth and not spBoth and bare:match("^Increases healing done by up to (%d+)")
+            if bSign and PRIMARY[bName] then
+              Keep(PRIMARY[bName], tonumber(bVal) * (bSign == "-" and -1 or 1))
+            elseif hBoth then
+              Keep("heal", tonumber(hBoth))
+              Keep("sp", tonumber(dBoth))
+            elseif spBoth then
+              Keep("sp", tonumber(spBoth))
+              Keep("heal", tonumber(spBoth))
+            elseif healOnly then
+              Keep("heal", tonumber(healOnly))
+            else
+            for _, p in ipairs(PATTERNS) do
+              local a, b = bare:match(p[1])
+              if a then
+                if p[2] == "school" then
+                  -- "damage done by Frost spells" is one school; "damage done by magical
+                  -- spells" is every school, and keying that as sp_magical would invent a
+                  -- school no profile weights, scoring the item's spell power at zero.
+                  if SCHOOL_WORD[a] then
+                    Keep("sp_" .. a, tonumber(b))
+                  else
+                    Keep("sp", tonumber(b))
+                  end
+                else
+                  Keep(p[2], tonumber(a))
+                  -- "Spell Power" is one stat for both; a healer needs it counted as healing too
+                  if p[3] then Keep(p[3], tonumber(a)) end
+                end
+                break
+              end
+            end
+            end
           end
         end
       end
     end
+    st._raw = raw
+    cache[key] = st
+    return st
   end
-  st._raw = raw
-  cache[key] = st
-  return st
 end
 
 ------------------------------------------------------------------------
 -- Talents (WoW Forever uses the modern trait API)
 ------------------------------------------------------------------------
--- Talent names per tree, from ForeverTalents' data (CC BY 4.0, Talents Forever).
-local TREES = {
-  MAGE = {
-    { "Wand Specialization","Improved Channeling","Arcane Resilience","Arcane Subtlety","Magic Absorption","Arcane Concentration","Missile Barrage","Arcane Geometry","Arcane Impact","Arcane Blast","Arcane Shielding","Improved Counterspell","Arcane Meditation","Arcane Wrath","Presence of Mind","Arcane Mind","Arcane Instability","Arcane Power" },
-    { "Incineration","Accelerant","Ignite","Flame Throwing","Impact","Burning Soul","Improved Flamestrike","Pyroblast","Improved Fire Blast","Improved Scorch","Improved Fire Ward","Heating Up","Master of Elements","Critical Mass","Blast Wave","Fire Power","Combustion" },
-    { "Frost Warding","Improved Frostbolt","Precision","Ice Shards","Frostbite","Improved Frost Nova","Permafrost","Frost Channeling","Improved Blizzard","Ice Lance","Arctic Reach","Ice Block","Shatter","Improved Cone of Cold","Cold Snap","Fingers of Frost","Winter's Chill","Ice Barrier" },
-  },
-  WARRIOR = {
-    { "Improved Heroic Strike","Deflection","Improved Rend","Improved Charge","Improved Tactical Mastery","Improved Overpower","Anger Management","Deep Wounds","Spearing Strike","Two-Handed Weapon Specialization","Impale","Bloodthrill","Sweeping Strikes","Weaponmaster","Improved Slam","Improved Hamstring","Mortal Strike" },
-    { "Booming Voice","Cruelty","Lingering Rage","Unbridled Wrath","Furious Precision","Piercing Howl","Blood Craze","Enrage","Dual Wield Specialization","Reckless Swings","Improved Execute","Improved Berserker Rage","Death Wish","Gore Drinker","Improved Intercept","Improved Whirlwind","Flurry","Bloodthirst" },
-    { "Improved Bloodrage","Shield Specialization","Iron Will","Anticipation","Improved Revenge","Improved Thunder Clap","Last Stand","Master of Defense","Improved Disarm","Defiance","Improved Sunder Armor","Vanguard","Improved Shield Bash","Improved Shield Wall","Concussion Blow","Focused Rage","Bastion","Shield Slam" },
-  },
-  SHAMAN = {
-    { "Convection","Concussion","Elemental Devastation","Reverberation","Elemental Alacrity","Call of Flame","Elemental Focus","Elemental Warding","Trial by Fire","Eye of the Storm","Earthbound","Elemental Reach","Call of Thunder","Lightning Overload","Elemental Fury","Lightning Mastery" },
-    { "Earth's Grasp","Thundering Strikes","Ancestral Knowledge","Guardian Totems","Mental Dexterity","Improved Lightning Shield","Elemental Weapons","Shamanistic Focus","Anticipation","Toughness","Flurry","Stormstrike","Improved Ghost Wolf","Spirit Weapons","Mental Quickness","Improved Stormstrike","Maelstrom Weapon","Rage of the Farseer" },
-    { "Improved Healing Wave","Tidal Focus","Mindfulness","Natural Grace","Totemic Focus","Improved Reincarnation","Ancestral Healing","Healing Focus","Water Shield","Tidal Mastery","Restorative Totems","Mana Tide Totem","Healing Way","Nature's Swiftness","Purification","Riptide" },
-  },
-  DRUID = {
-    { "Improved Wrath","Genesis","Moonglow","Improved Moonfire","Nature's Majesty","Nature's Reach","Improved Entangling Roots","Nature's Splendor","Insect Swarm","Vengeance","Improved Starfire","Overgrowth","Nature's Grace","Eclipse","Moonfury","Moonkin Form" },
-    { "Ferocity","Furor","Feral Swiftness","Feral Instinct","Brutal Impact","Thick Hide","Shredding Attacks","Savage Fury","Feral Charge","Sharpened Claws","Predatory Strikes","Lacerate","Predatory Discipline","Blood Frenzy","Leader of the Pack","Natural Instinct","Rend and Tear","Natural Reaction","Primal Bite","Shifting Power" },
-    { "Nature's Focus","Heart of the Wild","Naturalist","Reflection","Natural Shapeshifter","Subtlety","Gift of Nature","Bloom","Tranquil Spirit","Improved Rejuvenation","Swiftmend","Nature's Swiftness","Living Spirit","Improved Tranquility","Improved Regrowth","Wild Growth" },
-  },
-  WARLOCK = {
-    { "Improved Life Tap","Suppression","Improved Corruption","Grim Reach","Soul Harvest","Improved Drains","Improved Bane of Agony","Fel Concentration","Amplify Curse","Pandemic","Malevolence","Nightfall","Curse of Exhaustion","Siphon Life","Soul Siphon","Shadow Mastery","Wrack" },
-    { "Improved Health Funnel","Improved Imp","Demonic Embrace","Unholy Power","Demonic Aegis","Improved Voidwalker","Fel Vitality","Demonic Energies","Improved Sayaad","Demonic Sacrifice","Master Summoner","Decimation","Fel Domination","Demonic Brand","Improved Felhunter","Soul Link","Demonic Knowledge","Master Demonologist","Demonic Pact" },
-    { "Destructive Reach","Improved Shadow Bolt","Bane","Molten Skin","Cataclysm","Aftermath","Ruin","Shadowburn","Intensity","Agonizing Flames","Conflagrate","Pyroclasm","Bane of Havoc","Fire and Brimstone","Shadow and Flame","Incinerate" },
-  },
-  HUNTER = {
-    { "Deadly Aspects","Endurance Training","Focused Fire","Improved Aspect of the Monkey","Improved Revive Pet","Pathfinding","Bestial Swiftness","Unleashed Fury","Improved Mend Pet","Ferocity","Summon Hawk","Spirit Bond","Intimidation","Bestial Discipline","Frenzy","Bestial Wrath" },
-    { "Hawk Eye","Improved Concussive Shot","Lethal Attacks","Improved Stings","Efficiency","Careful Aim","Rapid Killing","Improved Arcane Shot","Lone Wolf","Trueshot Aura","Mortal Shots","Rapid Recuperation","Barrage","Scatter Shot","Ranged Weapon Specialization","Sniper Shot" },
-    { "Improved Tracking","Deflection","Entrapment","Savage Strikes","Survivalist","Improved Wing Clip","Clever Traps","Surefooted","Deterrence","Survival Tactics","Predator's Edge","Counterattack","Resourcefulness","Expose Prey","Survivalist's Discipline","Strider Kick","Lightning Reflexes","Lacerating Strikes" },
-  },
-  ROGUE = {
-    { "Improved Gouge","Remorseless Attacks","Malice","Ruthlessness","Improved Expose Armor","Improved Slice and Dice","Vigor","Blood Splatter","Lethality","Vile Poisons","Cold Blood","Improved Poisons","Relentless Strikes","Venom","Improved Kidney Shot","Seal Fate","Mutilate" },
-    { "Coup de Grace","Efficient Strikes","Lightning Reflexes","Puncturing Wounds","Deflection","Precision","Improved Sprint","Endurance","Riposte","Composure","Improved Kick","Flawless Execution","Weapon Expertise","Aggression","Dual Wield Specialization","Blade Flurry","Hack and Slash","Flash of Steel","Adrenaline Rush" },
-    { "Setup","Master of Deception","Opportunity","Dirty Deeds","Camouflage","Improved Ambush","Dirty Tricks","Initiative","Premeditation","Serrated Blades","Elusiveness","Ghostly Strike","Quick Getaway","Heightened Senses","Preparation","Hemorrhage","Boot Knife","Death Mark" },
-  },
-}
-
 local talentCache
 local function SpellName(spellID)
   if not spellID then return nil end
@@ -361,135 +328,138 @@ local function TalentRank(name)
   return talentCache[name] or 0
 end
 
--- Talent values the math relies on, at max rank, as of this version (WoW Forever,
--- after the Nov 10, 2026 hotfixes). The addon reads the live tooltip of each talent
--- and warns if the number changed.
 local ADDON_VERSION = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version"))
   or (GetAddOnMetadata and GetAddOnMetadata(ADDON, "Version")) or "?"
-local TALENT_CHECKS = {
-  SHAMAN = {
-    { "Mental Dexterity", "(%d+)%% of your Intellect", 100 },
-    { "Ancestral Knowledge", "Intellect by (%d+)%%", 10 },
-    { "Mental Quickness", "(%d+)%% of your Intellect", 30 },
-    { "Flurry", "attack speed by (%d+)%%", 30 },
-    { "Elemental Devastation", "melee attacks by (%d+)%%", 9 },
-    { "Stormstrike", "(%d+)%% weapon damage", 100 },
-    { "Elemental Fury", "spells by (%d+)%%", 100 },
-    { "Tidal Focus", "hit by (%d+)%%", 5 },
-    -- tank profile
-    { "Improved Stormstrike", "(%d+)%% chance to reset", 100 },
-    { "Reverberation", "Shock spells by ([%d%.]+) sec", 1.0 },
-    { "Concussion", "Earth Shock spells by (%d+)%%", 5 },
-    { "Toughness", "Stamina by (%d+)%%", 10 },
-    { "Improved Reincarnation", "maximum health by (%d+)%%", 8 },
-    { "Improved Lightning Shield", "orbs by (%d+)%%", 15 },
-  },
-  DRUID = {
-    { "Natural Instinct", "melee abilities by (%d+)%%", 20 },
-  },
-  MAGE = {
-    { "Ignite", "additional (%d+)%%", 40 },
-    { "Critical Mass", "Fire spells by (%d+)%%", 6 },
-    { "Precision", "by (%d+)%%", 6 },
-    { "Master of Elements", "refund (%d+)%%", 30 },
-    { "Arcane Mind", "Intellect by (%d+)%%", 10 },
-  },
-  WARRIOR = {
-    { "Improved Revenge", "Revenge by (%d+)%%", 60 },
-    { "Impale", "by (%d+)%%", 20 },
-    { "Anticipation", "Defense by (%d+)", 20 },
-    { "Cruelty", "by (%d+)%%", 5 },
-  },
-  WARLOCK = {
-    { "Pandemic", "spells by (%d+)%%", 100 },
-    { "Ruin", "spells by (%d+)%%", 100 },
-    { "Suppression", "hit by (%d+)%%", 5 },
-    { "Fel Vitality", "maximum Mana by (%d+)%%", 15 },
-    { "Improved Life Tap", "Life Tap spell by (%d+)%%", 20 },
-    { "Demonic Embrace", "Stamina by (%d+)%%", 15 },
-  },
-  ROGUE = {
-    { "Precision", "hit by (%d+)%%", 3 },
-    { "Dual Wield Specialization", "weapon by (%d+)%%", 50 },
-    { "Weapon Expertise", "Parried by (%d+)%%", 2 },
-    { "Lethality", "abilities by (%d+)%%", 20 },
-  },
-  HUNTER = {
-    { "Unleashed Fury", "hawks by (%d+)%%", 15 },
-    { "Frenzy", "a (%d+)%% attack speed", 30 },
-    { "Careful Aim", "(%d+)%% of your Intellect", 100 },
-    { "Mortal Shots", "abilities by (%d+)%%", 30 },
-    { "Lightning Reflexes", "Agility by (%d+)%%", 15 },
-    { "Surefooted", "hit chance by (%d+)%%", 3 },
-    { "Ranged Weapon Specialization", "weapons by (%d+)%%", 5 },
-  },
-}
 local talentFactor = {}   -- name -> live / expected (only when the change is certain)
 local talentCheck = {}    -- list of { name, status = "ok"|"changed"|"unverified", live, expected }
+local CheckTalents
+do -- scoped: only CheckTalents reads these (main chunk's 200-local cap, see CLAUDE.md)
+  -- Talent values the math relies on, at max rank, as of this version (WoW Forever,
+  -- after the Nov 10, 2026 hotfixes). The addon reads the live tooltip of each talent
+  -- and warns if the number changed.
+  local TALENT_CHECKS = {
+    SHAMAN = {
+      { "Mental Dexterity", "(%d+)%% of your Intellect", 100 },
+      { "Ancestral Knowledge", "Intellect by (%d+)%%", 10 },
+      { "Mental Quickness", "(%d+)%% of your Intellect", 30 },
+      { "Flurry", "attack speed by (%d+)%%", 30 },
+      { "Elemental Devastation", "melee attacks by (%d+)%%", 9 },
+      { "Stormstrike", "(%d+)%% weapon damage", 100 },
+      { "Elemental Fury", "spells by (%d+)%%", 100 },
+      { "Tidal Focus", "hit by (%d+)%%", 5 },
+      -- tank profile
+      { "Improved Stormstrike", "(%d+)%% chance to reset", 100 },
+      { "Reverberation", "Shock spells by ([%d%.]+) sec", 1.0 },
+      { "Concussion", "Earth Shock spells by (%d+)%%", 5 },
+      { "Toughness", "Stamina by (%d+)%%", 10 },
+      { "Improved Reincarnation", "maximum health by (%d+)%%", 8 },
+      { "Improved Lightning Shield", "orbs by (%d+)%%", 15 },
+    },
+    DRUID = {
+      { "Natural Instinct", "melee abilities by (%d+)%%", 20 },
+    },
+    MAGE = {
+      { "Ignite", "additional (%d+)%%", 40 },
+      { "Critical Mass", "Fire spells by (%d+)%%", 6 },
+      { "Precision", "by (%d+)%%", 6 },
+      { "Master of Elements", "refund (%d+)%%", 30 },
+      { "Arcane Mind", "Intellect by (%d+)%%", 10 },
+    },
+    WARRIOR = {
+      { "Improved Revenge", "Revenge by (%d+)%%", 60 },
+      { "Impale", "by (%d+)%%", 20 },
+      { "Anticipation", "Defense by (%d+)", 20 },
+      { "Cruelty", "by (%d+)%%", 5 },
+    },
+    WARLOCK = {
+      { "Pandemic", "spells by (%d+)%%", 100 },
+      { "Ruin", "spells by (%d+)%%", 100 },
+      { "Suppression", "hit by (%d+)%%", 5 },
+      { "Fel Vitality", "maximum Mana by (%d+)%%", 15 },
+      { "Improved Life Tap", "Life Tap spell by (%d+)%%", 20 },
+      { "Demonic Embrace", "Stamina by (%d+)%%", 15 },
+    },
+    ROGUE = {
+      { "Precision", "hit by (%d+)%%", 3 },
+      { "Dual Wield Specialization", "weapon by (%d+)%%", 50 },
+      { "Weapon Expertise", "Parried by (%d+)%%", 2 },
+      { "Lethality", "abilities by (%d+)%%", 20 },
+    },
+    HUNTER = {
+      { "Unleashed Fury", "hawks by (%d+)%%", 15 },
+      { "Frenzy", "a (%d+)%% attack speed", 30 },
+      { "Careful Aim", "(%d+)%% of your Intellect", 100 },
+      { "Mortal Shots", "abilities by (%d+)%%", 30 },
+      { "Lightning Reflexes", "Agility by (%d+)%%", 15 },
+      { "Surefooted", "hit chance by (%d+)%%", 3 },
+      { "Ranged Weapon Specialization", "weapons by (%d+)%%", 5 },
+    },
+  }
 
-local function TalentTooltipText(meta)
-  if C_TooltipInfo and C_TooltipInfo.GetTraitEntry and meta.entryID then
-    local ok, data = pcall(C_TooltipInfo.GetTraitEntry, meta.entryID, meta.maxRanks)
-    if ok and data and data.lines then
-      local t = {}
-      for _, l in ipairs(data.lines) do t[#t + 1] = l.leftText or "" end
-      local text = table.concat(t, " ")
-      if text ~= "" then return text, "trait" end
+  local function TalentTooltipText(meta)
+    if C_TooltipInfo and C_TooltipInfo.GetTraitEntry and meta.entryID then
+      local ok, data = pcall(C_TooltipInfo.GetTraitEntry, meta.entryID, meta.maxRanks)
+      if ok and data and data.lines then
+        local t = {}
+        for _, l in ipairs(data.lines) do t[#t + 1] = l.leftText or "" end
+        local text = table.concat(t, " ")
+        if text ~= "" then return text, "trait" end
+      end
     end
+    local desc
+    if C_Spell and C_Spell.GetSpellDescription then desc = C_Spell.GetSpellDescription(meta.spellID)
+    elseif GetSpellDescription then desc = GetSpellDescription(meta.spellID) end
+    if desc and desc ~= "" then return desc, "spell" end
   end
-  local desc
-  if C_Spell and C_Spell.GetSpellDescription then desc = C_Spell.GetSpellDescription(meta.spellID)
-  elseif GetSpellDescription then desc = GetSpellDescription(meta.spellID) end
-  if desc and desc ~= "" then return desc, "spell" end
-end
 
-local function CheckTalents()
-  wipe(talentFactor); wipe(talentCheck)
-  local _, class = UnitClass("player")
-  if not talentCache then talentCache = ReadTalents() end
-  for _, chk in ipairs(TALENT_CHECKS[class] or {}) do
-    local name, pattern, expected = chk[1], chk[2], chk[3]
-    local meta = TALENT_META[name]
-    local row = { name = name, expected = expected, status = "unverified" }
-    if meta then
-      local text, kind = TalentTooltipText(meta)
-      local v = text and tonumber(text:match(pattern))
-      if v then
-        row.live = v
-        local maxR = meta.maxRanks
-        -- which rank's value is the text showing?
-        local shown = text and tonumber(text:match("Rank (%d+)/%d+"))
-        local candidates
-        if shown and shown > 0 then
-          candidates = { shown }          -- the tooltip says which rank it shows
-        elseif kind == "trait" then
-          candidates = { maxR }           -- we asked for the max rank
-        else
-          candidates = { 1, maxR }        -- a spell description: rank 1 or max rank
-        end
-        local ok, atRank = false, maxR
-        for _, k in ipairs(candidates) do
-          local want = expected * k / maxR
-          local tol = math.max(math.min(1, want * 0.1), 0.01)   -- +-1 for whole %, tighter for small values
-          if math.abs(v - want) <= tol then ok = true end
-        end
-        if ok then
-          row.status = "ok"
-        else
-          row.status = "changed"
-          atRank = candidates[#candidates]
-          -- value scaled to max rank; only trust it when we know which rank was shown
-          if #candidates == 1 then
-            row.live = v * maxR / atRank
-            if row.live >= 5 then row.live = math.floor(row.live + 0.5) end
-            talentFactor[name] = row.live / expected
+  function CheckTalents()
+    wipe(talentFactor); wipe(talentCheck)
+    local _, class = UnitClass("player")
+    if not talentCache then talentCache = ReadTalents() end
+    for _, chk in ipairs(TALENT_CHECKS[class] or {}) do
+      local name, pattern, expected = chk[1], chk[2], chk[3]
+      local meta = TALENT_META[name]
+      local row = { name = name, expected = expected, status = "unverified" }
+      if meta then
+        local text, kind = TalentTooltipText(meta)
+        local v = text and tonumber(text:match(pattern))
+        if v then
+          row.live = v
+          local maxR = meta.maxRanks
+          -- which rank's value is the text showing?
+          local shown = text and tonumber(text:match("Rank (%d+)/%d+"))
+          local candidates
+          if shown and shown > 0 then
+            candidates = { shown }          -- the tooltip says which rank it shows
+          elseif kind == "trait" then
+            candidates = { maxR }           -- we asked for the max rank
+          else
+            candidates = { 1, maxR }        -- a spell description: rank 1 or max rank
+          end
+          local ok, atRank = false, maxR
+          for _, k in ipairs(candidates) do
+            local want = expected * k / maxR
+            local tol = math.max(math.min(1, want * 0.1), 0.01)   -- +-1 for whole %, tighter for small values
+            if math.abs(v - want) <= tol then ok = true end
+          end
+          if ok then
+            row.status = "ok"
+          else
+            row.status = "changed"
+            atRank = candidates[#candidates]
+            -- value scaled to max rank; only trust it when we know which rank was shown
+            if #candidates == 1 then
+              row.live = v * maxR / atRank
+              if row.live >= 5 then row.live = math.floor(row.live + 0.5) end
+              talentFactor[name] = row.live / expected
+            end
           end
         end
       end
+      talentCheck[#talentCheck + 1] = row
     end
-    talentCheck[#talentCheck + 1] = row
+    return talentCheck
   end
-  return talentCheck
 end
 
 -- The game patching is the one staleness signal the addon can see for itself. Talent
@@ -522,14 +492,56 @@ local function TalentRankAdj(name)
   return TalentRank(name) * (talentFactor[name] or 1)
 end
 
-local function TreePoints(class)
-  local trees, pts = TREES[class], { 0, 0, 0 }
-  if not trees then return pts end
-  if not talentCache then talentCache = ReadTalents() end
-  for i, list in ipairs(trees) do
-    for _, n in ipairs(list) do pts[i] = pts[i] + (talentCache[n] or 0) end
+local TreePoints
+do -- scoped: only TreePoints reads these (main chunk's 200-local cap, see CLAUDE.md)
+  -- Talent names per tree, from ForeverTalents' data (CC BY 4.0, Talents Forever).
+  local TREES = {
+    MAGE = {
+      { "Wand Specialization","Improved Channeling","Arcane Resilience","Arcane Subtlety","Magic Absorption","Arcane Concentration","Missile Barrage","Arcane Geometry","Arcane Impact","Arcane Blast","Arcane Shielding","Improved Counterspell","Arcane Meditation","Arcane Wrath","Presence of Mind","Arcane Mind","Arcane Instability","Arcane Power" },
+      { "Incineration","Accelerant","Ignite","Flame Throwing","Impact","Burning Soul","Improved Flamestrike","Pyroblast","Improved Fire Blast","Improved Scorch","Improved Fire Ward","Heating Up","Master of Elements","Critical Mass","Blast Wave","Fire Power","Combustion" },
+      { "Frost Warding","Improved Frostbolt","Precision","Ice Shards","Frostbite","Improved Frost Nova","Permafrost","Frost Channeling","Improved Blizzard","Ice Lance","Arctic Reach","Ice Block","Shatter","Improved Cone of Cold","Cold Snap","Fingers of Frost","Winter's Chill","Ice Barrier" },
+    },
+    WARRIOR = {
+      { "Improved Heroic Strike","Deflection","Improved Rend","Improved Charge","Improved Tactical Mastery","Improved Overpower","Anger Management","Deep Wounds","Spearing Strike","Two-Handed Weapon Specialization","Impale","Bloodthrill","Sweeping Strikes","Weaponmaster","Improved Slam","Improved Hamstring","Mortal Strike" },
+      { "Booming Voice","Cruelty","Lingering Rage","Unbridled Wrath","Furious Precision","Piercing Howl","Blood Craze","Enrage","Dual Wield Specialization","Reckless Swings","Improved Execute","Improved Berserker Rage","Death Wish","Gore Drinker","Improved Intercept","Improved Whirlwind","Flurry","Bloodthirst" },
+      { "Improved Bloodrage","Shield Specialization","Iron Will","Anticipation","Improved Revenge","Improved Thunder Clap","Last Stand","Master of Defense","Improved Disarm","Defiance","Improved Sunder Armor","Vanguard","Improved Shield Bash","Improved Shield Wall","Concussion Blow","Focused Rage","Bastion","Shield Slam" },
+    },
+    SHAMAN = {
+      { "Convection","Concussion","Elemental Devastation","Reverberation","Elemental Alacrity","Call of Flame","Elemental Focus","Elemental Warding","Trial by Fire","Eye of the Storm","Earthbound","Elemental Reach","Call of Thunder","Lightning Overload","Elemental Fury","Lightning Mastery" },
+      { "Earth's Grasp","Thundering Strikes","Ancestral Knowledge","Guardian Totems","Mental Dexterity","Improved Lightning Shield","Elemental Weapons","Shamanistic Focus","Anticipation","Toughness","Flurry","Stormstrike","Improved Ghost Wolf","Spirit Weapons","Mental Quickness","Improved Stormstrike","Maelstrom Weapon","Rage of the Farseer" },
+      { "Improved Healing Wave","Tidal Focus","Mindfulness","Natural Grace","Totemic Focus","Improved Reincarnation","Ancestral Healing","Healing Focus","Water Shield","Tidal Mastery","Restorative Totems","Mana Tide Totem","Healing Way","Nature's Swiftness","Purification","Riptide" },
+    },
+    DRUID = {
+      { "Improved Wrath","Genesis","Moonglow","Improved Moonfire","Nature's Majesty","Nature's Reach","Improved Entangling Roots","Nature's Splendor","Insect Swarm","Vengeance","Improved Starfire","Overgrowth","Nature's Grace","Eclipse","Moonfury","Moonkin Form" },
+      { "Ferocity","Furor","Feral Swiftness","Feral Instinct","Brutal Impact","Thick Hide","Shredding Attacks","Savage Fury","Feral Charge","Sharpened Claws","Predatory Strikes","Lacerate","Predatory Discipline","Blood Frenzy","Leader of the Pack","Natural Instinct","Rend and Tear","Natural Reaction","Primal Bite","Shifting Power" },
+      { "Nature's Focus","Heart of the Wild","Naturalist","Reflection","Natural Shapeshifter","Subtlety","Gift of Nature","Bloom","Tranquil Spirit","Improved Rejuvenation","Swiftmend","Nature's Swiftness","Living Spirit","Improved Tranquility","Improved Regrowth","Wild Growth" },
+    },
+    WARLOCK = {
+      { "Improved Life Tap","Suppression","Improved Corruption","Grim Reach","Soul Harvest","Improved Drains","Improved Bane of Agony","Fel Concentration","Amplify Curse","Pandemic","Malevolence","Nightfall","Curse of Exhaustion","Siphon Life","Soul Siphon","Shadow Mastery","Wrack" },
+      { "Improved Health Funnel","Improved Imp","Demonic Embrace","Unholy Power","Demonic Aegis","Improved Voidwalker","Fel Vitality","Demonic Energies","Improved Sayaad","Demonic Sacrifice","Master Summoner","Decimation","Fel Domination","Demonic Brand","Improved Felhunter","Soul Link","Demonic Knowledge","Master Demonologist","Demonic Pact" },
+      { "Destructive Reach","Improved Shadow Bolt","Bane","Molten Skin","Cataclysm","Aftermath","Ruin","Shadowburn","Intensity","Agonizing Flames","Conflagrate","Pyroclasm","Bane of Havoc","Fire and Brimstone","Shadow and Flame","Incinerate" },
+    },
+    HUNTER = {
+      { "Deadly Aspects","Endurance Training","Focused Fire","Improved Aspect of the Monkey","Improved Revive Pet","Pathfinding","Bestial Swiftness","Unleashed Fury","Improved Mend Pet","Ferocity","Summon Hawk","Spirit Bond","Intimidation","Bestial Discipline","Frenzy","Bestial Wrath" },
+      { "Hawk Eye","Improved Concussive Shot","Lethal Attacks","Improved Stings","Efficiency","Careful Aim","Rapid Killing","Improved Arcane Shot","Lone Wolf","Trueshot Aura","Mortal Shots","Rapid Recuperation","Barrage","Scatter Shot","Ranged Weapon Specialization","Sniper Shot" },
+      { "Improved Tracking","Deflection","Entrapment","Savage Strikes","Survivalist","Improved Wing Clip","Clever Traps","Surefooted","Deterrence","Survival Tactics","Predator's Edge","Counterattack","Resourcefulness","Expose Prey","Survivalist's Discipline","Strider Kick","Lightning Reflexes","Lacerating Strikes" },
+    },
+    ROGUE = {
+      { "Improved Gouge","Remorseless Attacks","Malice","Ruthlessness","Improved Expose Armor","Improved Slice and Dice","Vigor","Blood Splatter","Lethality","Vile Poisons","Cold Blood","Improved Poisons","Relentless Strikes","Venom","Improved Kidney Shot","Seal Fate","Mutilate" },
+      { "Coup de Grace","Efficient Strikes","Lightning Reflexes","Puncturing Wounds","Deflection","Precision","Improved Sprint","Endurance","Riposte","Composure","Improved Kick","Flawless Execution","Weapon Expertise","Aggression","Dual Wield Specialization","Blade Flurry","Hack and Slash","Flash of Steel","Adrenaline Rush" },
+      { "Setup","Master of Deception","Opportunity","Dirty Deeds","Camouflage","Improved Ambush","Dirty Tricks","Initiative","Premeditation","Serrated Blades","Elusiveness","Ghostly Strike","Quick Getaway","Heightened Senses","Preparation","Hemorrhage","Boot Knife","Death Mark" },
+    },
+  }
+
+  function TreePoints(class)
+    local trees, pts = TREES[class], { 0, 0, 0 }
+    if not trees then return pts end
+    if not talentCache then talentCache = ReadTalents() end
+    for i, list in ipairs(trees) do
+      for _, n in ipairs(list) do pts[i] = pts[i] + (talentCache[n] or 0) end
+    end
+    return pts
   end
-  return pts
 end
 
 local function KnowsSpell(name)
@@ -744,16 +756,6 @@ PROFILES.enhancement = {
   intAPName = "Mental Dexterity",
 }
 
--- Highest learned rank's base value at your level: { learn level, value }.
--- Values are Forever's level-60 tooltip numbers (Wowhead Forever data).
-local function RankValue(tbl, L)
-  local v = 0
-  for _, r in ipairs(tbl) do if L >= r[1] then v = r[2] end end
-  return v
-end
-local EARTH_SHOCK = { {4,22},{8,40},{14,71},{24,135},{36,248},{48,391},{60,548} }
-local FIRE_NOVA   = { {12,35},{22,58},{32,134},{42,207},{52,313} }
-local LIGHT_SHIELD = { {8,13},{16,24},{24,40},{32,64},{40,96},{48,134},{56,178} }
 local TANK = {
   esUse = 0.5,      -- Earth Shock cast on half its cooldowns (mana)
   esThreat = 2,     -- Earth Shock threat = 2x its damage (Classic value; Forever: "high amount of threat")
@@ -767,73 +769,87 @@ local TANK = {
   mobLevels = 2,    -- mobs are this many levels above you (dungeon bosses)
 }
 
--- Threat part of the tank score. Threat in AP units (14 AP = 1 damage per second),
--- x 1.3 from Spirit Weapons on everything (cancels out in the %).
--- Melee with Rockbiter + Earth Shock + Fire Nova + Lightning Shield.
-local function TankThreat(c, manaW)
-  local lsUp = Uptime(c, "Lightning Shield", TANK.lsUse)
-  local w, Dm = EnhWeights(c, manaW, true)
-  local L = c.level
-  local es = KnowsSpell("Earth Shock") and RankValue(EARTH_SHOCK, L) or 0
-  local fn = KnowsSpell("Fire Nova") and RankValue(FIRE_NOVA, L) or 0
-  local ls = KnowsSpell("Lightning Shield") and RankValue(LIGHT_SHIELD, L) or 0
-  local ils = 1 + 0.05 * c.t("Improved Lightning Shield")
-  local T = TANK
-  -- per-second threat, converted to AP units (x14)
-  local esCD = 6 - 0.2 * c.t("Reverberation")                  -- 5/5: 5 sec cooldown
-  local conc = 1 + 0.01 * c.t("Concussion")
-  es = es * conc
-  local esD = 14 * T.esThreat * es / esCD * T.esUse
-  local fnD = 14 * fn * T.fnTargets / 10 * T.fnUse
-  local lsD = 14 * ls * ils / 3.5 * lsUp
-  local spES = es > 0 and 14 * T.esThreat * T.esCoef * conc / esCD * T.esUse or 0
-  local spFN = fn > 0 and 14 * T.fnCoef * T.fnTargets / 10 * T.fnUse or 0
-  local spLS = ls > 0 and 14 * T.lsCoef * ils / 3.5 * lsUp or 0
-  local D = Dm + esD + fnD + lsD
-  local sp = spES + spFN + spLS
-  w.sp = sp
-  w.sp_Nature = spES + spLS
-  w.sp_Fire = spFN
-  -- Mental Quickness: Intellect as spell damage
-  w.int = w.int + 0.15 * c.t("Mental Quickness") * (1 + 0.02 * c.t("Ancestral Knowledge")) * sp
-  -- Forever unifies hit and crit: they also apply to the spell share of your threat
-  local spellD = D - Dm
-  w.hitp = w.hitp + spellD / 100
-  w.hitr = w.hitp / ratingPer(10, L)
-  w.expp = w.expp                                               -- expertise is melee only
-  w.critp = w.critp + spellD / 100 * 0.5                          -- spell crits: +50%
-  w.critr = w.critp / ratingPer(14, L)
-  -- Improved Stormstrike: each dodge or parry has a 50% (per rank) chance to reset
-  -- Stormstrike. Extra Stormstrikes per second per +1% avoidance, at ~0.5 enemy
-  -- swings per second, with Stormstrike on cooldown ~80% of the time.
-  local iss = c.t("Improved Stormstrike")
-  if iss > 0 and c.t("Stormstrike") > 0 then
-    local speed = 2.5
-    if UnitAttackSpeed then
-      local ok, v = pcall(UnitAttackSpeed, "player")
-      if ok and type(v) == "number" and v > 0 then speed = v end
-    end
-    local ssHit = speed * ((c.wdps or 0) + (c.ap or 0) / 14)      -- 100% weapon damage
-    -- Enemy swings per second: 0.5 is the model's guess, but if the avoidance counter has
-    -- seen real fights, use what actually swung at you. Killing things that die in three
-    -- hits is nothing like standing in melee, and this talent is worth what your exposure
-    -- says it is, not what a default assumes.
-    local swings = 0.5
-    local meas = c.cal and c.cal.avoid
-    if meas and meas.swings >= 50 and (c.cal.fightLen or 0) > 0 then
-      swings = Mix(0.5, meas.perFight / c.cal.fightLen, c.cal.b or 0)
-    end
-    local perPct = swings * 0.01 * 0.5 * iss * 0.8 * ssHit * 14    -- AP units per +1%
-    local parry = (c.parry or 0) > 0
-    w.dodgep = (w.dodgep or 0) + perPct
-    w.parryp = (w.parryp or 0) + (parry and perPct or 0)
-    w.dodger = (w.dodger or 0) + perPct / ratingPer(12, L)
-    w.parryr = (w.parryr or 0) + (parry and perPct / ratingPer(15, L) or 0)
-    w.agi = w.agi + perPct / 20
-    w.def = (w.def or 0) + perPct * 0.04 * (parry and 2 or 1)
-    w.defr = (w.defr or 0) + perPct * 0.04 * (parry and 2 or 1)
+local TankThreat
+do -- scoped: only TankThreat reads these (main chunk's 200-local cap, see CLAUDE.md)
+  -- Highest learned rank's base value at your level: { learn level, value }.
+  -- Values are Forever's level-60 tooltip numbers (Wowhead Forever data).
+  local function RankValue(tbl, L)
+    local v = 0
+    for _, r in ipairs(tbl) do if L >= r[1] then v = r[2] end end
+    return v
   end
-  return w, D, { melee = Dm, es = esD, fn = fnD, ls = lsD }
+  local EARTH_SHOCK = { {4,22},{8,40},{14,71},{24,135},{36,248},{48,391},{60,548} }
+  local FIRE_NOVA   = { {12,35},{22,58},{32,134},{42,207},{52,313} }
+  local LIGHT_SHIELD = { {8,13},{16,24},{24,40},{32,64},{40,96},{48,134},{56,178} }
+
+  -- Threat part of the tank score. Threat in AP units (14 AP = 1 damage per second),
+  -- x 1.3 from Spirit Weapons on everything (cancels out in the %).
+  -- Melee with Rockbiter + Earth Shock + Fire Nova + Lightning Shield.
+  function TankThreat(c, manaW)
+    local lsUp = Uptime(c, "Lightning Shield", TANK.lsUse)
+    local w, Dm = EnhWeights(c, manaW, true)
+    local L = c.level
+    local es = KnowsSpell("Earth Shock") and RankValue(EARTH_SHOCK, L) or 0
+    local fn = KnowsSpell("Fire Nova") and RankValue(FIRE_NOVA, L) or 0
+    local ls = KnowsSpell("Lightning Shield") and RankValue(LIGHT_SHIELD, L) or 0
+    local ils = 1 + 0.05 * c.t("Improved Lightning Shield")
+    local T = TANK
+    -- per-second threat, converted to AP units (x14)
+    local esCD = 6 - 0.2 * c.t("Reverberation")                  -- 5/5: 5 sec cooldown
+    local conc = 1 + 0.01 * c.t("Concussion")
+    es = es * conc
+    local esD = 14 * T.esThreat * es / esCD * T.esUse
+    local fnD = 14 * fn * T.fnTargets / 10 * T.fnUse
+    local lsD = 14 * ls * ils / 3.5 * lsUp
+    local spES = es > 0 and 14 * T.esThreat * T.esCoef * conc / esCD * T.esUse or 0
+    local spFN = fn > 0 and 14 * T.fnCoef * T.fnTargets / 10 * T.fnUse or 0
+    local spLS = ls > 0 and 14 * T.lsCoef * ils / 3.5 * lsUp or 0
+    local D = Dm + esD + fnD + lsD
+    local sp = spES + spFN + spLS
+    w.sp = sp
+    w.sp_Nature = spES + spLS
+    w.sp_Fire = spFN
+    -- Mental Quickness: Intellect as spell damage
+    w.int = w.int + 0.15 * c.t("Mental Quickness") * (1 + 0.02 * c.t("Ancestral Knowledge")) * sp
+    -- Forever unifies hit and crit: they also apply to the spell share of your threat
+    local spellD = D - Dm
+    w.hitp = w.hitp + spellD / 100
+    w.hitr = w.hitp / ratingPer(10, L)
+    w.expp = w.expp                                               -- expertise is melee only
+    w.critp = w.critp + spellD / 100 * 0.5                          -- spell crits: +50%
+    w.critr = w.critp / ratingPer(14, L)
+    -- Improved Stormstrike: each dodge or parry has a 50% (per rank) chance to reset
+    -- Stormstrike. Extra Stormstrikes per second per +1% avoidance, at ~0.5 enemy
+    -- swings per second, with Stormstrike on cooldown ~80% of the time.
+    local iss = c.t("Improved Stormstrike")
+    if iss > 0 and c.t("Stormstrike") > 0 then
+      local speed = 2.5
+      if UnitAttackSpeed then
+        local ok, v = pcall(UnitAttackSpeed, "player")
+        if ok and type(v) == "number" and v > 0 then speed = v end
+      end
+      local ssHit = speed * ((c.wdps or 0) + (c.ap or 0) / 14)      -- 100% weapon damage
+      -- Enemy swings per second: 0.5 is the model's guess, but if the avoidance counter has
+      -- seen real fights, use what actually swung at you. Killing things that die in three
+      -- hits is nothing like standing in melee, and this talent is worth what your exposure
+      -- says it is, not what a default assumes.
+      local swings = 0.5
+      local meas = c.cal and c.cal.avoid
+      if meas and meas.swings >= 50 and (c.cal.fightLen or 0) > 0 then
+        swings = Mix(0.5, meas.perFight / c.cal.fightLen, c.cal.b or 0)
+      end
+      local perPct = swings * 0.01 * 0.5 * iss * 0.8 * ssHit * 14    -- AP units per +1%
+      local parry = (c.parry or 0) > 0
+      w.dodgep = (w.dodgep or 0) + perPct
+      w.parryp = (w.parryp or 0) + (parry and perPct or 0)
+      w.dodger = (w.dodger or 0) + perPct / ratingPer(12, L)
+      w.parryr = (w.parryr or 0) + (parry and perPct / ratingPer(15, L) or 0)
+      w.agi = w.agi + perPct / 20
+      w.def = (w.def or 0) + perPct * 0.04 * (parry and 2 or 1)
+      w.defr = (w.defr or 0) + perPct * 0.04 * (parry and 2 or 1)
+    end
+    return w, D, { melee = Dm, es = esD, fn = fnD, ls = lsD }
+  end
 end
 
 -- Survival part of the tank score: how much each stat raises your effective
@@ -1063,24 +1079,27 @@ PROFILES.elemental = {
 -- for the spell's own base divided by its share of your healing power, plus your
 -- healing power. A spell's share is its cast time / 3.5, so Healing Wave's is
 -- about 0.86 (Forever keeps the Classic formula).
--- { level learned, base healing, share of healing power, mana }
-local HEAL_WAVE = { {1,42,0.429,25}, {6,76,0.571,45}, {12,139,0.714,80}, {18,268,0.857,155},
-  {24,356,0.857,200}, {32,501,0.857,265}, {40,705,0.857,340}, {48,996,0.857,440},
-  {56,1366,0.857,560}, {60,1615,0.857,620} }
-local function HealSpell(c)
-  local base, coef, mana = 42, 0.429, 25
-  for _, r in ipairs(HEAL_WAVE) do
-    if c.level >= r[1] then base, coef, mana = r[2], r[3], r[4] end
+local HealParts
+do -- scoped: only HealParts reads these (main chunk's 200-local cap, see CLAUDE.md)
+  -- { level learned, base healing, share of healing power, mana }
+  local HEAL_WAVE = { {1,42,0.429,25}, {6,76,0.571,45}, {12,139,0.714,80}, {18,268,0.857,155},
+    {24,356,0.857,200}, {32,501,0.857,265}, {40,705,0.857,340}, {48,996,0.857,440},
+    {56,1366,0.857,560}, {60,1615,0.857,620} }
+  local function HealSpell(c)
+    local base, coef, mana = 42, 0.429, 25
+    for _, r in ipairs(HEAL_WAVE) do
+      if c.level >= r[1] then base, coef, mana = r[2], r[3], r[4] end
+    end
+    return base, coef, mana
   end
-  return base, coef, mana
-end
 
-local function HealParts(c)
-  local base, coef = HealSpell(c)
-  local mul = (1 + 0.02 * c.t("Purification")) * (1 + 0.06 * c.t("Healing Way"))
-  local own = base * mul / coef
-  local D = own + math.max(c.heal or 0, 0)
-  return D, own
+  function HealParts(c)
+    local base, coef = HealSpell(c)
+    local mul = (1 + 0.02 * c.t("Purification")) * (1 + 0.06 * c.t("Healing Way"))
+    local own = base * mul / coef
+    local D = own + math.max(c.heal or 0, 0)
+    return D, own
+  end
 end
 
 PROFILES.healing = {
@@ -1308,16 +1327,6 @@ PROFILES.beastmastery = {
 }
 
 for k, p in pairs(PROFILES) do p.key = k end
--- class -> tree index -> profile key (most points decides)
-local AUTO = {
-  SHAMAN  = { "elemental", "enhancement", "healing" },
-  DRUID   = { "feral", "feral", "feral" },
-  WARLOCK = { "affliction", "affliction", "destruction" },
-  ROGUE   = { "combat", "combat", "combat" },
-  HUNTER  = { "beastmastery", "beastmastery", "beastmastery" },
-  WARRIOR = { false, false, "protection" },   -- Arms and Fury have no profile yet
-  MAGE    = { false, "fire", false },         -- Arcane and Frost have no profile yet
-}
 local ORDER = { "enhancement", "enhtank", "healing", "protection", "elemental", "feral", "affliction", "destruction", "combat", "beastmastery", "fire" }
 
 local function CharKey()
@@ -1333,26 +1342,40 @@ local function ShieldEquipped()
   return ok and equipLoc == "INVTYPE_SHIELD"
 end
 
-local function ActiveProfile()
-  local _, class = UnitClass("player")
-  local manual = DB.profiles[CharKey()]
-  if manual and PROFILES[manual] then return manual, PROFILES[manual], true end
-  local map = AUTO[class]
-  if not map then return nil end
-  local pts = TreePoints(class)
-  local best = 1
-  for i = 2, 3 do if pts[i] > pts[best] then best = i end end
-  if pts[best] == 0 then
-    -- no talents yet: pick the class's main damage profile
-    best = (class == "SHAMAN" and 2) or (class == "WARLOCK" and 1) or (class == "HUNTER" and 1) or 2
+local ActiveProfile
+do -- scoped: only ActiveProfile reads these (main chunk's 200-local cap, see CLAUDE.md)
+  -- class -> tree index -> profile key (most points decides)
+  local AUTO = {
+    SHAMAN  = { "elemental", "enhancement", "healing" },
+    DRUID   = { "feral", "feral", "feral" },
+    WARLOCK = { "affliction", "affliction", "destruction" },
+    ROGUE   = { "combat", "combat", "combat" },
+    HUNTER  = { "beastmastery", "beastmastery", "beastmastery" },
+    WARRIOR = { false, false, "protection" },   -- Arms and Fury have no profile yet
+    MAGE    = { false, "fire", false },         -- Arcane and Frost have no profile yet
+  }
+
+  function ActiveProfile()
+    local _, class = UnitClass("player")
+    local manual = DB.profiles[CharKey()]
+    if manual and PROFILES[manual] then return manual, PROFILES[manual], true end
+    local map = AUTO[class]
+    if not map then return nil end
+    local pts = TreePoints(class)
+    local best = 1
+    for i = 2, 3 do if pts[i] > pts[best] then best = i end end
+    if pts[best] == 0 then
+      -- no talents yet: pick the class's main damage profile
+      best = (class == "SHAMAN" and 2) or (class == "WARLOCK" and 1) or (class == "HUNTER" and 1) or 2
+    end
+    local key = map[best]
+    -- a warrior with a shield on is tanking, whatever the talents say
+    if class == "WARRIOR" and ShieldEquipped() then key = "protection" end
+    if not key then return nil end
+    -- Enhancement with a shield equipped = tanking
+    if key == "enhancement" and ShieldEquipped() then key = "enhtank" end
+    return key, PROFILES[key], false
   end
-  local key = map[best]
-  -- a warrior with a shield on is tanking, whatever the talents say
-  if class == "WARRIOR" and ShieldEquipped() then key = "protection" end
-  if not key then return nil end
-  -- Enhancement with a shield equipped = tanking
-  if key == "enhancement" and ShieldEquipped() then key = "enhtank" end
-  return key, PROFILES[key], false
 end
 
 local function Caps(key, prof)
@@ -1627,73 +1650,61 @@ local function GetChar(prof, gear)
   return c
 end
 
--- Racial passives that change what a stat is worth (WoW Forever, from game data).
--- Flat bonuses (Human +1% crit, Skyborne +2% haste) don't change weights; Dwarf +1% hit
--- counts toward the hit cap; Orc Command (+5% pet damage) is in the hunter pet share.
-local RACIALS = {
-  Human    = "Ruthless +1% crit (flat), The Human Spirit +10% Spirit (Spirit worth 10% more)",
-  Dwarf    = "Artisan's Precision +1% hit (counted toward your hit cap)",
-  NightElf = "Elune's Light +10% crit for 15 sec (cooldown, not counted)",
-  Gnome    = "Expansive Mind +5% max mana (Intellect's mana worth 5% more)",
-  Orc      = "Command +5% pet damage (hunter pet share); Blood Fury cooldown not counted",
-  Scourge  = "no stat-related racials",
-  Tauren   = "Endurance +5% health (no stat effect)",
-  Troll    = "Berserking cooldown (not counted)",
-  Skyborne = "Wind Blessed +2% haste (flat)",
-}
-
-local MAGIC = { "Nature", "Fire", "Frost", "Shadow", "Arcane" }
-local function Weights(key, prof, c)
-  local cal = c.cal
-  -- how much mana matters: measured from your own play unless you set it yourself
-  local manaW, manaAuto = DB.manaCare, false
-  if cal and cal.care and DB.manaAuto ~= false then manaW, manaAuto = cal.care, true end
-  c.manaUsed, c.manaAuto = manaW, manaAuto
-  local w, D, x = prof.weights(c, manaW)
-  c.calNotes = nil
-  if cal then
-    local notes = {}
-    if manaAuto then
-      notes[#notes + 1] = { "How much mana limits you", DB.manaCare / 0.03, cal.care / 0.03, manaW / 0.03 }
-    end
-    for _, b in ipairs({ { "Shield Block", 0.7 }, { "Flurry", 0.6 }, { "Heating Up", 0.5 }, { "Lightning Shield", 0.5 } }) do
-      local u = cal.buffs and cal.buffs[b[1]]
-      if u and math.abs(u - b[2]) >= 0.05 then
-        notes[#notes + 1] = { b[1] .. " up", b[2], u, Mix(b[2], u, cal.b or 0) }
+local Weights
+do -- scoped: only Weights reads these (main chunk's 200-local cap, see CLAUDE.md)
+  local MAGIC = { "Nature", "Fire", "Frost", "Shadow", "Arcane" }
+  function Weights(key, prof, c)
+    local cal = c.cal
+    -- how much mana matters: measured from your own play unless you set it yourself
+    local manaW, manaAuto = DB.manaCare, false
+    if cal and cal.care and DB.manaAuto ~= false then manaW, manaAuto = cal.care, true end
+    c.manaUsed, c.manaAuto = manaW, manaAuto
+    local w, D, x = prof.weights(c, manaW)
+    c.calNotes = nil
+    if cal then
+      local notes = {}
+      if manaAuto then
+        notes[#notes + 1] = { "How much mana limits you", DB.manaCare / 0.03, cal.care / 0.03, manaW / 0.03 }
       end
-    end
-    if cal.healScales and prof.healing and cal.healScales < 0.995 then
-      notes[#notes + 1] = { "Healing that grows with your gear", 1, cal.healScales, cal.healScales }
-    end
-    -- which school your spell damage really is
-    if cal.schools and not prof.tank and (w.sp or 0) > 0 then
-      for _, S in ipairs(MAGIC) do
-        local k = "sp_" .. S
-        local model, meas = (w[k] or 0) / w.sp, cal.schools[S] or 0
-        if model > 0 or meas > 0.005 then
-          local used = Mix(model, meas, cal.b)
-          w[k] = w.sp * used
-          if math.abs(meas - model) >= 0.02 then notes[#notes + 1] = { S .. " share of your spell damage", model, meas, used } end
+      for _, b in ipairs({ { "Shield Block", 0.7 }, { "Flurry", 0.6 }, { "Heating Up", 0.5 }, { "Lightning Shield", 0.5 } }) do
+        local u = cal.buffs and cal.buffs[b[1]]
+        if u and math.abs(u - b[2]) >= 0.05 then
+          notes[#notes + 1] = { b[1] .. " up", b[2], u, Mix(b[2], u, cal.b or 0) }
         end
       end
+      if cal.healScales and prof.healing and cal.healScales < 0.995 then
+        notes[#notes + 1] = { "Healing that grows with your gear", 1, cal.healScales, cal.healScales }
+      end
+      -- which school your spell damage really is
+      if cal.schools and not prof.tank and (w.sp or 0) > 0 then
+        for _, S in ipairs(MAGIC) do
+          local k = "sp_" .. S
+          local model, meas = (w[k] or 0) / w.sp, cal.schools[S] or 0
+          if model > 0 or meas > 0.005 then
+            local used = Mix(model, meas, cal.b)
+            w[k] = w.sp * used
+            if math.abs(meas - model) >= 0.02 then notes[#notes + 1] = { S .. " share of your spell damage", model, meas, used } end
+          end
+        end
+      end
+      -- a warlock's demon: its damage doesn't grow with your gear, so every item is a smaller % of the total
+      if prof.class == "WARLOCK" and cal.pet and cal.pet > 0.005 then
+        local used = Mix(0, cal.pet, cal.b)
+        D = D / (1 - math.min(used, 0.8))
+        notes[#notes + 1] = { "Demon's share of your damage", 0, cal.pet, used }
+      end
+      if x and x.model and cal.spell then notes[#notes + 1] = { "Spells' share of your damage", x.model, cal.spell, x.spell } end
+      if prof.petShare and cal.pet then
+        local model = prof.petShare(c)
+        if model > 0 then notes[#notes + 1] = { "Pet's share of your damage", model, cal.pet, Mix(model, cal.pet, cal.b) } end
+      end
+      c.calNotes = notes
     end
-    -- a warlock's demon: its damage doesn't grow with your gear, so every item is a smaller % of the total
-    if prof.class == "WARLOCK" and cal.pet and cal.pet > 0.005 then
-      local used = Mix(0, cal.pet, cal.b)
-      D = D / (1 - math.min(used, 0.8))
-      notes[#notes + 1] = { "Demon's share of your damage", 0, cal.pet, used }
-    end
-    if x and x.model and cal.spell then notes[#notes + 1] = { "Spells' share of your damage", x.model, cal.spell, x.spell } end
-    if prof.petShare and cal.pet then
-      local model = prof.petShare(c)
-      if model > 0 then notes[#notes + 1] = { "Pet's share of your damage", model, cal.pet, Mix(model, cal.pet, cal.b) } end
-    end
-    c.calNotes = notes
+    if c.race == "Human" and w.spi then w.spi = w.spi * 1.1 end
+    if c.race == "Gnome" and w.int then w.int = w.int + 15 * DB.manaCare * 0.05 end
+    for k, v in pairs(DB.overrides[key] or {}) do w[k] = v end
+    return w, D
   end
-  if c.race == "Human" and w.spi then w.spi = w.spi * 1.1 end
-  if c.race == "Gnome" and w.int then w.int = w.int + 15 * DB.manaCare * 0.05 end
-  for k, v in pairs(DB.overrides[key] or {}) do w[k] = v end
-  return w, D
 end
 
 ------------------------------------------------------------------------
@@ -1882,12 +1893,15 @@ local function color(d)
   return "|cffe6c36a"
 end
 
--- Talent-tree icons, as shown at the top of each tree in the talent window
--- (verified against the WoW Forever talent calculator).
-local function TreeIcon(prof) return "Interface\\Icons\\" .. prof.icon end
-local function IconOf(prof)
-  if not prof then return "" end
-  return "|T" .. TreeIcon(prof) .. ":16:16:0:0|t"
+local IconOf
+do -- scoped: only IconOf reads these (main chunk's 200-local cap, see CLAUDE.md)
+  -- Talent-tree icons, as shown at the top of each tree in the talent window
+  -- (verified against the WoW Forever talent calculator).
+  local function TreeIcon(prof) return "Interface\\Icons\\" .. prof.icon end
+  function IconOf(prof)
+    if not prof then return "" end
+    return "|T" .. TreeIcon(prof) .. ":16:16:0:0|t"
+  end
 end
 local function Header(tt, prof)
   tt:AddLine(" ")
@@ -3173,148 +3187,166 @@ local function CapBar(label, now, cap)
     done and string.format("|cff7fe08acapped|r (%.1f%%)", cap) or string.format("%.1f / %.1f%%", now, cap))
 end
 
-local function TabCharacter(key, prof, manual, c, D, hitCap, expCap)
-  local _, class = UnitClass("player")
-  local pts = TreePoints(class)
-  local mc = c.manaUsed or DB.manaCare
-  local manaName = ((mc <= 0.008 and "low") or (mc <= 0.02 and "medium") or "high")
-    .. (c.manaAuto and " (measured from your play)" or "")
-  local t = {}
-  if c.level < 10 then
-    t[#t + 1] = string.format("%s%s|r %s(%s; talents unlock at level 10)|r", WHITE, prof.name, GRAY, manual and "set manually" or "chosen by class")
-  else
-    t[#t + 1] = string.format("%s%s|r %s(%s, talents %d / %d / %d)|r", WHITE, prof.name, GRAY, manual and "set manually" or "chosen automatically", pts[1], pts[2], pts[3])
-  end
-  -- the numbers below describe the gear this profile is judged against, which is
-  -- its own equipment set when you keep one, so say which
-  if c.setUnread then
-    t[#t + 1] = string.format("|cffff8080Your '%s' set isn't loaded|r %s(in the bank, most likely), so these are the stats you have on. Visit the bank once and it will use the set.|r", c.setUnread, GRAY)
-  end
-  if c.setName then
-    t[#t + 1] = string.format("%sStats from your '%s' equipment set, not what you have on.|r", GRAY, c.setName)
-    if c.setMissing then
-      t[#t + 1] = string.format("|cffff8080%d slot%s of that set the game hasn't loaded yet|r %s(it is in the bank, most likely). Those slots are missing from these numbers. Visit the bank once, or reopen this in a moment.|r",
-        c.setMissing, c.setMissing == 1 and "" or "s", GRAY)
-    end
-  end
-  t[#t + 1] = ""
+local TabCharacter
+do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLAUDE.md)
+  -- Racial passives that change what a stat is worth (WoW Forever, from game data).
+  -- Flat bonuses (Human +1% crit, Skyborne +2% haste) don't change weights; Dwarf +1% hit
+  -- counts toward the hit cap; Orc Command (+5% pet damage) is in the hunter pet share.
+  local RACIALS = {
+    Human    = "Ruthless +1% crit (flat), The Human Spirit +10% Spirit (Spirit worth 10% more)",
+    Dwarf    = "Artisan's Precision +1% hit (counted toward your hit cap)",
+    NightElf = "Elune's Light +10% crit for 15 sec (cooldown, not counted)",
+    Gnome    = "Expansive Mind +5% max mana (Intellect's mana worth 5% more)",
+    Orc      = "Command +5% pet damage (hunter pet share); Blood Fury cooldown not counted",
+    Scourge  = "no stat-related racials",
+    Tauren   = "Endurance +5% health (no stat effect)",
+    Troll    = "Berserking cooldown (not counted)",
+    Skyborne = "Wind Blessed +2% haste (flat)",
+  }
 
-  -- stat chips
-  local chips = { "Level=" .. c.level }
-  if prof.weapons == "hunter" then
-    chips[#chips + 1] = "Ranged AP=" .. c.rap
-    chips[#chips + 1] = string.format("Ranged DPS=%.1f", c.rdps)
-  elseif prof.healing then
-    chips[#chips + 1] = "Healing power=" .. (c.heal or 0)
-    chips[#chips + 1] = string.format("Mana=%d", UnitPowerMax and UnitPowerMax("player", 0) or 0)
-    chips[#chips + 1] = "Health=" .. (c.hp or 0)
-  elseif prof.unit == "spell power" then
-    chips[#chips + 1] = "Spell power=" .. c.sp
-    chips[#chips + 1] = string.format("Mana=%d", UnitPowerMax and UnitPowerMax("player", 0) or 0)
-  else
-    chips[#chips + 1] = "Attack Power=" .. c.ap
-    chips[#chips + 1] = string.format("Weapon DPS=%.1f", c.wdps)
-  end
-  if prof.tank then
-    chips[#chips + 1] = "Health=" .. (c.hp or 0)
-    chips[#chips + 1] = "score per +1% overall=10"
-  else
-    chips[#chips + 1] = string.format("score per +1%% %s=%.1f", prof.pctLabel or "damage", D / 100)
-  end
-  t[#t + 1] = "@@chips~" .. table.concat(chips, ";")
-
-  -- where the value comes from
-  if prof.tank then
-    local list, Dt, note = prof.threatParts(c)
-    local seg = {}
-    for _, e in ipairs(list) do
-      if e[2] > 0 then seg[#seg + 1] = string.format("%s:%.4f:%s", e[1], e[2] / Dt, COL[e[3]]) end
-    end
-    t[#t + 1] = H("Where your threat comes from")
-    t[#t + 1] = "@@stack~" .. table.concat(seg, ";")
-    t[#t + 1] = GRAY .. note .. "|r"
-    local sv = (DB.tankSurvival or prof.mix or 50) / 100
-    t[#t + 1] = H("Score mix")
-    t[#t + 1] = string.format("@@stack~Survival:%.3f:%s;Threat:%.3f:%s", sv, COL.green, 1 - sv, COL.gold)
-    t[#t + 1] = GRAY .. "Change it with /us tank <survival %>.|r"
-  elseif prof.weapons == "hunter" then
-    local share = prof.petShare(c)
-    t[#t + 1] = H("Where your damage comes from")
-    if share > 0 then
-      t[#t + 1] = string.format("@@stack~Your shots:%.3f:%s;Pet:%.3f:%s", 1 - share, COL.blue, share, COL.orange)
-      t[#t + 1] = GRAY .. "Crit helps both. Hit and haste only help your shots.|r"
+  function TabCharacter(key, prof, manual, c, D, hitCap, expCap)
+    local _, class = UnitClass("player")
+    local pts = TreePoints(class)
+    local mc = c.manaUsed or DB.manaCare
+    local manaName = ((mc <= 0.008 and "low") or (mc <= 0.02 and "medium") or "high")
+      .. (c.manaAuto and " (measured from your play)" or "")
+    local t = {}
+    if c.level < 10 then
+      t[#t + 1] = string.format("%s%s|r %s(%s; talents unlock at level 10)|r", WHITE, prof.name, GRAY, manual and "set manually" or "chosen by class")
     else
-      t[#t + 1] = string.format("@@stack~Your shots:1:%s", COL.blue)
-      t[#t + 1] = GRAY .. (c.level < 10 and "No pet yet: hunters get one at level 10. Until then all your damage is your own, and the weights count it that way."
-        or "No pet counted (Lone Wolf, or Tame Beast not learned yet).") .. "|r"
+      t[#t + 1] = string.format("%s%s|r %s(%s, talents %d / %d / %d)|r", WHITE, prof.name, GRAY, manual and "set manually" or "chosen automatically", pts[1], pts[2], pts[3])
     end
-  elseif prof.healing then
-    local Dh, own = prof.healParts(c)
-    t[#t + 1] = H("Where one heal comes from")
-    t[#t + 1] = string.format("@@stack~Your healing power:%.3f:%s;The spell's own base:%.3f:%s",
-      math.max(Dh - own, 0) / Dh, COL.purple, own / Dh, COL.gray)
-    t[#t + 1] = GRAY .. "Healing Wave takes about 86% of your healing power per cast (its 3 second cast / 3.5). The bigger the spell's own base, the less each extra point of healing power adds in %.|r"
-  elseif prof.unit == "spell power" then
-    local base = math.max(D - c.sp, 0)
-    t[#t + 1] = H("Your damage base: " .. math.floor(D + 0.5) .. " score")
-    t[#t + 1] = string.format("@@stack~Spell power:%.3f:%s;Spells' base damage:%.3f:%s", c.sp / D, COL.purple, base / D, COL.gray)
-    t[#t + 1] = GRAY .. "The bigger the base, the less each extra point of spell power adds in %.|r"
-  else
-    local oShare, oLabel = 0, nil
-    if prof.other then oShare, oLabel = prof.other(c) end
-    local wpart = math.max(D * (1 - oShare) - c.ap, 0)
-    t[#t + 1] = H("Your damage base: " .. math.floor(D + 0.5) .. " score")
-    t[#t + 1] = string.format("@@stack~Attack Power:%.3f:%s;Weapon DPS x14:%.3f:%s", c.ap / D, COL.gold, wpart / D, COL.orange)
-      .. (oLabel and string.format(";%s:%.3f:%s", oLabel, oShare, COL.purple) or "")
-    t[#t + 1] = GRAY .. "Crit, hit and haste are valued as a % of this base.|r"
-  end
-
-  -- caps
-  t[#t + 1] = H("Caps")
-  t[#t + 1] = CapBar("Hit", c.hitNow, hitCap)
-  local eb = CapBar("Expertise", c.expNow, expCap)
-  if eb then t[#t + 1] = eb end
-  t[#t + 1] = GRAY .. "Includes gear, talents and racials. Stats past the cap score 0.|r"
-
-  -- tank defenses
-  if prof.tank then
-    local _, d = prof.survival(c)
-    local _, _, defCap = Caps(key, prof)
-    if defCap > 0 and c.defense then
-      local done = c.defense >= defCap
-      t[#t + 1] = string.format("@@bar~Defense~%.3f~%s~%s", math.min(c.defense / defCap, 1), done and COL.green or COL.blue,
-        done and string.format("|cff7fe08acapped|r (%d): bosses can't crit you", defCap) or string.format("%d / %d: bosses can still crit you", c.defense, defCap))
+    -- the numbers below describe the gear this profile is judged against, which is
+    -- its own equipment set when you keep one, so say which
+    if c.setUnread then
+      t[#t + 1] = string.format("|cffff8080Your '%s' set isn't loaded|r %s(in the bank, most likely), so these are the stats you have on. Visit the bank once and it will use the set.|r", c.setUnread, GRAY)
     end
-    t[#t + 1] = H("Defenses")
-    t[#t + 1] = string.format("@@bar~Armor~%.3f~%s~%d%% less physical (vs %d)", d.dr / 0.75, COL.gold, Pct(d.dr), d.mob)
-    local dodge, parry = (c.dodge or 0) / 100, ((c.parry or 0) > 0 and c.parry or 0) / 100
-    t[#t + 1] = string.format("@@stack~Dodge:%.4f:%s;Parry:%.4f:%s;Miss:%.4f:%s;Hit you:%.4f:%s",
-      dodge, COL.green, parry, COL.teal, 0.05, COL.blue, math.max(1 - dodge - parry - 0.05, 0), "3a3222")
-    t[#t + 1] = string.format("%sBlock %.1f%%%s. Health %d.|r", GRAY, c.block or 0,
-      c.shield and string.format(" (block value %d)", c.blockTotal or c.blockValue or 0) or " (no shield)", d.hp)
-  end
-
-  -- talent data check
-  if #talentCheck > 0 and c.level >= 10 then
-    t[#t + 1] = H("Talent data check")
-    for _, r in ipairs(talentCheck) do
-      if r.status == "ok" then
-        t[#t + 1] = string.format("@@dot~%s~%s %s%s|r", COL.green, r.name, GRAY, TalentValue(r.name, r.expected))
-      elseif r.status == "changed" then
-        t[#t + 1] = string.format("@@dot~%s~|cfff0a35a%s: %s (expected %s)|r", COL.orange, r.name, TalentValue(r.name, r.live), TalentValue(r.name, r.expected))
-      else
-        t[#t + 1] = string.format("@@dot~%s~%s%s: couldn't read|r", COL.gray, GRAY, r.name)
+    if c.setName then
+      t[#t + 1] = string.format("%sStats from your '%s' equipment set, not what you have on.|r", GRAY, c.setName)
+      if c.setMissing then
+        t[#t + 1] = string.format("|cffff8080%d slot%s of that set the game hasn't loaded yet|r %s(it is in the bank, most likely). Those slots are missing from these numbers. Visit the bank once, or reopen this in a moment.|r",
+          c.setMissing, c.setMissing == 1 and "" or "s", GRAY)
       end
     end
-  end
+    t[#t + 1] = ""
 
-  t[#t + 1] = H("Racials")
-  t[#t + 1] = (c.race or "?") .. ": " .. (RACIALS[c.race or ""] or "none that affect stats")
-  t[#t + 1] = H("Settings")
-  t[#t + 1] = string.format("Mana importance: %s\nRatings scale with level: %s\nBag upgrade marks: %s (at least +%s%%)\nCharacter pane numbers: %s (/us doll)\nWeight overrides for this profile: %d",
-    manaName, DB.scale and "on" or "off", DB.bags and "on" or "off", tostring(DB.bagThreshold or 1),
-    DB.doll and "on" or "off", (function() local n = 0; for _ in pairs(DB.overrides[key] or {}) do n = n + 1 end; return n end)())
-  return table.concat(t, "\n")
+    -- stat chips
+    local chips = { "Level=" .. c.level }
+    if prof.weapons == "hunter" then
+      chips[#chips + 1] = "Ranged AP=" .. c.rap
+      chips[#chips + 1] = string.format("Ranged DPS=%.1f", c.rdps)
+    elseif prof.healing then
+      chips[#chips + 1] = "Healing power=" .. (c.heal or 0)
+      chips[#chips + 1] = string.format("Mana=%d", UnitPowerMax and UnitPowerMax("player", 0) or 0)
+      chips[#chips + 1] = "Health=" .. (c.hp or 0)
+    elseif prof.unit == "spell power" then
+      chips[#chips + 1] = "Spell power=" .. c.sp
+      chips[#chips + 1] = string.format("Mana=%d", UnitPowerMax and UnitPowerMax("player", 0) or 0)
+    else
+      chips[#chips + 1] = "Attack Power=" .. c.ap
+      chips[#chips + 1] = string.format("Weapon DPS=%.1f", c.wdps)
+    end
+    if prof.tank then
+      chips[#chips + 1] = "Health=" .. (c.hp or 0)
+      chips[#chips + 1] = "score per +1% overall=10"
+    else
+      chips[#chips + 1] = string.format("score per +1%% %s=%.1f", prof.pctLabel or "damage", D / 100)
+    end
+    t[#t + 1] = "@@chips~" .. table.concat(chips, ";")
+
+    -- where the value comes from
+    if prof.tank then
+      local list, Dt, note = prof.threatParts(c)
+      local seg = {}
+      for _, e in ipairs(list) do
+        if e[2] > 0 then seg[#seg + 1] = string.format("%s:%.4f:%s", e[1], e[2] / Dt, COL[e[3]]) end
+      end
+      t[#t + 1] = H("Where your threat comes from")
+      t[#t + 1] = "@@stack~" .. table.concat(seg, ";")
+      t[#t + 1] = GRAY .. note .. "|r"
+      local sv = (DB.tankSurvival or prof.mix or 50) / 100
+      t[#t + 1] = H("Score mix")
+      t[#t + 1] = string.format("@@stack~Survival:%.3f:%s;Threat:%.3f:%s", sv, COL.green, 1 - sv, COL.gold)
+      t[#t + 1] = GRAY .. "Change it with /us tank <survival %>.|r"
+    elseif prof.weapons == "hunter" then
+      local share = prof.petShare(c)
+      t[#t + 1] = H("Where your damage comes from")
+      if share > 0 then
+        t[#t + 1] = string.format("@@stack~Your shots:%.3f:%s;Pet:%.3f:%s", 1 - share, COL.blue, share, COL.orange)
+        t[#t + 1] = GRAY .. "Crit helps both. Hit and haste only help your shots.|r"
+      else
+        t[#t + 1] = string.format("@@stack~Your shots:1:%s", COL.blue)
+        t[#t + 1] = GRAY .. (c.level < 10 and "No pet yet: hunters get one at level 10. Until then all your damage is your own, and the weights count it that way."
+          or "No pet counted (Lone Wolf, or Tame Beast not learned yet).") .. "|r"
+      end
+    elseif prof.healing then
+      local Dh, own = prof.healParts(c)
+      t[#t + 1] = H("Where one heal comes from")
+      t[#t + 1] = string.format("@@stack~Your healing power:%.3f:%s;The spell's own base:%.3f:%s",
+        math.max(Dh - own, 0) / Dh, COL.purple, own / Dh, COL.gray)
+      t[#t + 1] = GRAY .. "Healing Wave takes about 86% of your healing power per cast (its 3 second cast / 3.5). The bigger the spell's own base, the less each extra point of healing power adds in %.|r"
+    elseif prof.unit == "spell power" then
+      local base = math.max(D - c.sp, 0)
+      t[#t + 1] = H("Your damage base: " .. math.floor(D + 0.5) .. " score")
+      t[#t + 1] = string.format("@@stack~Spell power:%.3f:%s;Spells' base damage:%.3f:%s", c.sp / D, COL.purple, base / D, COL.gray)
+      t[#t + 1] = GRAY .. "The bigger the base, the less each extra point of spell power adds in %.|r"
+    else
+      local oShare, oLabel = 0, nil
+      if prof.other then oShare, oLabel = prof.other(c) end
+      local wpart = math.max(D * (1 - oShare) - c.ap, 0)
+      t[#t + 1] = H("Your damage base: " .. math.floor(D + 0.5) .. " score")
+      t[#t + 1] = string.format("@@stack~Attack Power:%.3f:%s;Weapon DPS x14:%.3f:%s", c.ap / D, COL.gold, wpart / D, COL.orange)
+        .. (oLabel and string.format(";%s:%.3f:%s", oLabel, oShare, COL.purple) or "")
+      t[#t + 1] = GRAY .. "Crit, hit and haste are valued as a % of this base.|r"
+    end
+
+    -- caps
+    t[#t + 1] = H("Caps")
+    t[#t + 1] = CapBar("Hit", c.hitNow, hitCap)
+    local eb = CapBar("Expertise", c.expNow, expCap)
+    if eb then t[#t + 1] = eb end
+    t[#t + 1] = GRAY .. "Includes gear, talents and racials. Stats past the cap score 0.|r"
+
+    -- tank defenses
+    if prof.tank then
+      local _, d = prof.survival(c)
+      local _, _, defCap = Caps(key, prof)
+      if defCap > 0 and c.defense then
+        local done = c.defense >= defCap
+        t[#t + 1] = string.format("@@bar~Defense~%.3f~%s~%s", math.min(c.defense / defCap, 1), done and COL.green or COL.blue,
+          done and string.format("|cff7fe08acapped|r (%d): bosses can't crit you", defCap) or string.format("%d / %d: bosses can still crit you", c.defense, defCap))
+      end
+      t[#t + 1] = H("Defenses")
+      t[#t + 1] = string.format("@@bar~Armor~%.3f~%s~%d%% less physical (vs %d)", d.dr / 0.75, COL.gold, Pct(d.dr), d.mob)
+      local dodge, parry = (c.dodge or 0) / 100, ((c.parry or 0) > 0 and c.parry or 0) / 100
+      t[#t + 1] = string.format("@@stack~Dodge:%.4f:%s;Parry:%.4f:%s;Miss:%.4f:%s;Hit you:%.4f:%s",
+        dodge, COL.green, parry, COL.teal, 0.05, COL.blue, math.max(1 - dodge - parry - 0.05, 0), "3a3222")
+      t[#t + 1] = string.format("%sBlock %.1f%%%s. Health %d.|r", GRAY, c.block or 0,
+        c.shield and string.format(" (block value %d)", c.blockTotal or c.blockValue or 0) or " (no shield)", d.hp)
+    end
+
+    -- talent data check
+    if #talentCheck > 0 and c.level >= 10 then
+      t[#t + 1] = H("Talent data check")
+      for _, r in ipairs(talentCheck) do
+        if r.status == "ok" then
+          t[#t + 1] = string.format("@@dot~%s~%s %s%s|r", COL.green, r.name, GRAY, TalentValue(r.name, r.expected))
+        elseif r.status == "changed" then
+          t[#t + 1] = string.format("@@dot~%s~|cfff0a35a%s: %s (expected %s)|r", COL.orange, r.name, TalentValue(r.name, r.live), TalentValue(r.name, r.expected))
+        else
+          t[#t + 1] = string.format("@@dot~%s~%s%s: couldn't read|r", COL.gray, GRAY, r.name)
+        end
+      end
+    end
+
+    t[#t + 1] = H("Racials")
+    t[#t + 1] = (c.race or "?") .. ": " .. (RACIALS[c.race or ""] or "none that affect stats")
+    t[#t + 1] = H("Settings")
+    t[#t + 1] = string.format("Mana importance: %s\nRatings scale with level: %s\nBag upgrade marks: %s (at least +%s%%)\nCharacter pane numbers: %s (/us doll)\nWeight overrides for this profile: %d",
+      manaName, DB.scale and "on" or "off", DB.bags and "on" or "off", tostring(DB.bagThreshold or 1),
+      DB.doll and "on" or "off", (function() local n = 0; for _ in pairs(DB.overrides[key] or {}) do n = n + 1 end; return n end)())
+    return table.concat(t, "\n")
+  end
 end
 
 local function Priority(prof, c, w, hitCap, expCap)
