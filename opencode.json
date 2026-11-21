@@ -1,0 +1,29 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "permission": {
+    "edit": {
+      "UpgradeScout.toc": "ask",
+      "*": "allow"
+    },
+    "bash": {
+      "python3 tests/run_all.py": "allow",
+      "python3 tests/check_*.py": "allow",
+      "python tests/run_all.py": "allow",
+      "python tests/check_*.py": "allow",
+      "git status*": "allow",
+      "git diff*": "allow",
+      "git log*": "allow",
+      "git show*": "allow",
+      "sha256sum*": "allow",
+      "git commit*": "ask",
+      "git push*": "ask",
+      "git reset*": "ask",
+      "git checkout*": "ask",
+      "git restore*": "ask",
+      "git clean*": "ask",
+      "rm *": "ask",
+      "*": "ask"
+    },
+    "webfetch": "allow"
+  }
+}
