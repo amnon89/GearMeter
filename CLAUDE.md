@@ -1,0 +1,146 @@
+# UpgradeScout — notes for whoever (or whatever) works on this next
+
+A World of Warcraft Forever addon. On an item's tooltip, it scores whether
+that item is an upgrade for your character's spec, using a per-spec weight
+model checked against published sim weights, refined by your own measured
+play where the game actually lets an addon measure anything (it mostly
+doesn't — see "What the game won't give an addon" below).
+
+Single source file: `UpgradeScout.lua`, plus `UpgradeScout.toc` and
+`README.md` (the player-facing docs — read that one for what the addon
+actually does; this file is for editing the code).
+
+## Before changing anything
+
+1. Read `UpgradeScout.lua`'s relevant section. It's one big file organized
+   into tables (`Cal`, `Sets`, `Pair`, `Doll`, `PROFILES`) — grep for the
+   table name, not the whole file.
+2. Make the change.
+3. Add a regression test in `tests/` that would have caught the bug or
+   proves the feature (see "Testing" below). Don't skip this — several
+   real bugs this project hit were architectural footguns (see "Known
+   footguns") that only a test catches before a player does.
+4. Run `python3 tests/run_all.py`. It must pass clean.
+5. Bump the version in `UpgradeScout.toc`.
+6. Update `README.md` if player-visible behavior changed.
+
+## The 200-local ceiling (read this before adding a top-level `local`)
+
+Lua 5.1 (what WoW's client embeds) caps a chunk's main function at **200
+local variables**. This file is close to it on purpose — it's been hit
+twice already. `tests/check_locals.py` counts them and exits non-zero
+(treated as a test failure by `run_all.py`) once you're past 190, as an
+early-warning gate well before the real ceiling.
+
+**Do not add a new top-level `local`** for a new feature. Instead hang it
+off one of the existing tables the way the file already does:
+
+```lua
+-- wrong: a new top-level local
+local function MyNewThing() ... end
+
+-- right: hung off an existing table
+function Cal.MyNewThing() ... end
+```
+
+`Cal`, `Sets`, `Pair`, and `Doll` are the existing grouping tables. If none
+fits, that's a sign the feature needs its own `do ... end` block that
+declares exactly one new top-level local (a table) and defines everything
+else as fields on it — see how `Pair` or `Cal.Track` are structured for the
+pattern.
+
+If `check_locals.py` ever reports you're *over* 200, the file won't load in
+game at all — not a bug report, a dead addon until fixed.
+
+## Testing
+
+```
+python3 tests/run_all.py
+```
+
+Rebuilds a test harness from the live `UpgradeScout.lua` (via
+`tests/build.py`, which appends a block of test-only exports — `__EC_ALL()`
+— to a copy of the source, never to the shipped file) and runs every
+`tests/run*.lua` against it with a real Lua interpreter, plus the three
+static checks (`check_locals.py`, `check_crit.py`, `check_pipes.py`).
+
+Needs `python3` and the `lupa` package (`pip install --break-system-packages
+lupa`). **Use a real Lua runtime** (`lupa.LuaRuntime()`, the default — Lua
+5.4/5.5), not `lupa.lua51`. `lupa.lua51` silently tolerated a chunk over the
+200-local ceiling in testing once; the real client's Lua 5.1 does not, and
+that gap hid a real compile-blocking bug for a while.
+
+`tests/harness.lua` is a minimal mock of the WoW API (`CreateFrame`,
+tooltip scanning, talent/trait API, container API, etc.) — extend it when a
+test needs something it doesn't stub yet, rather than reaching for the real
+game's globals.
+
+When fixing a reported bug, write the regression test to reproduce the
+*exact* reported item/scenario where practical (see `tests/run50.lua` for
+the Dog Training Gloves case) — a test that only exercises a simplified
+version of the bug is easy to satisfy without actually fixing the reported
+case.
+
+## Known footguns (already paid for once; don't reintroduce)
+
+- **Random-suffix items**: `GetItemInfo(id)` on a bare numeric item ID
+  returns the *base* item, losing any random suffix (e.g. "...of the
+  Channeler"). Always resolve the real link via
+  `EquipmentManager_UnpackLocation` + container/inventory link APIs first;
+  `GetItemInfo` is a last-resort fallback only.
+- **Install verification by file size**: two different `.toc` versions were
+  once byte-identical in size. Compare installs by **content hash**
+  (`sha256sum`), never size or mtime alone.
+- **A weight function that returns early**: `Improved Stormstrike` was
+  priced at zero for the live DPS/Enhancement profile for an entire session
+  because its pricing code lived after a `return` in a code path the DPS
+  branch never reached (the pricing only existed in the tank-threat
+  branch). When adding pricing for something that should apply to a
+  profile, make sure the code is actually on a path that profile executes
+  — add a test that calls the real weight function for that profile, not
+  just the model in isolation.
+- **Declaring a cache key after the cache that reads it**: `gearGen` was
+  once declared *after* the per-profile cache that closed over it, making
+  gear-change invalidation a silent no-op. Declare state right before the
+  thing that captures it, with a comment saying why the ordering matters.
+- **Conditional/situational stat lines**: a tooltip line like `+30 Attack
+  Power against Beasts`, `+10 Spell Power against Undead`, or `+5 Agility
+  while in Westfall` is real but not true on every pull. The parser
+  (`ParseItem` in `UpgradeScout.lua`, `COND_SUFFIX` table) strips the
+  qualifier clause and routes the value into `st._cond` (disclosed, never
+  scored) instead of the plain stat — this has to stay general (any stat,
+  any qualifier wording), not special-cased per item. See `tests/run50.lua`.
+
+## What the game won't give an addon
+
+WoW Forever (the modern engine running Classic-era content) **blocks
+`COMBAT_LOG_EVENT_UNFILTERED` from addons entirely** — it's not filtered,
+it's forbidden, and registering for it raises a UI popup. There is no
+per-swing combat log available to this addon, full stop.
+
+The only thing still available is `UNIT_COMBAT`, a plain unit event
+(`RegisterUnitEvent(frame, "UNIT_COMBAT", "player", "target")`) that
+reports DODGE/PARRY/BLOCK/MISS/WOUND outcomes for the player and target,
+with **no spell name attached**. All of the addon's avoidance/crit/hit
+measurement (`Cal.Avoid`, the Combat tab's "what actually hit you"
+section) is built on this one event. Attributing a specific proc (e.g.
+which Windfury swing was which) means correlating `UNIT_COMBAT` timing
+against `UNIT_SPELLCAST_SUCCEEDED` — unconfirmed whether this is reliable
+enough in practice; `Cal.Trace` exists to gather evidence on that, not as
+a finished feature.
+
+Aggregate damage-by-spell is readable via `C_DamageMeter.GetCombatSessionSourceFromType`
+(see `Cal.Probe`), which is how the addon gets per-spell damage totals
+without a combat log.
+
+Don't propose a feature that assumes a real combat log is available here.
+It isn't, and won't be.
+
+## Relationship to `wowsync`
+
+This repo is the addon's **source**. It is unrelated to `wowsync.sh` /
+`wowsync.ps1` (a separate tool, in a separate private repo, that syncs the
+*installed* WTF/AddOns folders between the player's two machines). Don't
+confuse "push this repo" with "run a sync" — they solve different
+problems. Installing a built version onto a machine for actual play is a
+separate step from committing source here.
