@@ -4,6 +4,9 @@
   "agents": {
     "general": {
       "model": "claude-agent/sonnet"
+    },
+    "explore": {
+      "model": "claude-agent/haiku"
     }
   },
   "providers": {
