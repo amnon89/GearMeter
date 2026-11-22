@@ -2926,6 +2926,13 @@ DollSlotInfo = function(link)
   end
 end
 
+-- declared before DollOverlay: the slot-button hover hooks below close over it
+local function SetEdges(f, hex)
+  if not hex then for i = 1, 4 do f.edges[i]:Hide() end return end
+  local r, g, b = HexRGB(hex)
+  for i = 1, 4 do f.edges[i]:SetColorTexture(r, g, b, 1); f.edges[i]:Show() end
+end
+
 Doll.frames = {}
 local function DollOverlay(slot)
   local f = Doll.frames[slot]
@@ -2954,14 +2961,19 @@ local function DollOverlay(slot)
   f.up:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 10, "OUTLINE")
   f.up:SetPoint("TOPLEFT", 2, -2)
   f.up:SetTextColor(0.5, 1, 0.55)
+  -- traffic-light borders: hovering ANY slot lights every slot's border
+  -- (f.hex is the color Doll.Refresh last computed for each); leaving turns all off
+  f.btn = btn
+  f.hex = false -- false, not nil: "no color yet" must be a stored value
+  SetEdges(f, nil)
+  btn:HookScript("OnEnter", function() Doll.Light(true) end)
+  btn:HookScript("OnLeave", function() Doll.Light(false) end)
   Doll.frames[slot] = f
   return f
 end
 
-local function SetEdges(f, hex)
-  if not hex then for i = 1, 4 do f.edges[i]:Hide() end return end
-  local r, g, b = HexRGB(hex)
-  for i = 1, 4 do f.edges[i]:SetColorTexture(r, g, b, 1); f.edges[i]:Show() end
+function Doll.Light(on)
+  for _, fr in pairs(Doll.frames) do SetEdges(fr, (on and fr.hex) or nil) end
 end
 
 local function RefreshDollPanel(d) end -- set below
@@ -2970,19 +2982,22 @@ function Doll.Refresh()
   if not PaperDollFrame or not PaperDollFrame:IsVisible() then return end
   local on = DB and DB.enabled and DB.doll
   local d = on and Doll.Data()
+  local hovered = false
   for _, slot in ipairs(DOLL_SLOTS) do
     local f = DollOverlay(slot)
     if f then
+      if f.btn:IsMouseOver() then hovered = true end
       local r = d and d.rows[slot]
       if not r then
+        f.hex = false
         f:Hide()
       else
         f:Show()
         local up = d.ups[slot]
         if r.empty then
-          SetEdges(f, "e08a3a"); f.pct:SetText("")
+          f.hex = "e08a3a"; f.pct:SetText("")
         else
-          SetEdges(f, (up and "4fbf5f") or (not r.weapon and TIER_COL[r.tier]) or nil)
+          f.hex = (up and "4fbf5f") or (not r.weapon and TIER_COL[r.tier]) or false
           f.pct:SetText(string.format("%+.1f%%", r.pct))
           f.pct:SetTextColor(1, 1, 1)
         end
@@ -2991,6 +3006,7 @@ function Doll.Refresh()
       end
     end
   end
+  Doll.Light(hovered)
   RefreshDollPanel(d)
 end
 
