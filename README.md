@@ -34,8 +34,18 @@ Type `/us` to open the UpgradeScout window:
 - **Explain**: with this tab open, shift-click an item (or type its name) to see its full calculation, stat by stat
 - **Weights** also shows a recommended stat priority for your character right now
 
+## Settings
+The **Overview** tab has a Settings section, so you rarely need chat commands: tick boxes for the addon, bag marks, character pane numbers, minimap button, level scaling and combat measurements; number boxes for the bag-mark threshold, hit/expertise/defense caps, tank mix, equipment set and tracked spell (press Enter or click away to apply; bad input is ignored); buttons for the profile, what you score items for and mana importance. Changes made by chat commands show up in the window too.
+
+A collapsed **Danger zone** at the bottom holds the things that delete data: clearing combat measurements (this character or all), clearing manual weights, and resetting the character pane panel position. Each one asks you to confirm first, in plain words, and can't be undone.
+
+The **Weights** tab has an editor for individual stat weights. It starts locked; you confirm once to unlock it (it locks again whenever the window is reopened). Type a number to override a stat, clear the box or press Default to go back to the calculated value, or Clear all to drop every override for the profile.
+
+`/us help` lists every chat command, including the diagnostics (`debug`, `trace`, `probe`, `errors`) that have no button.
+
 ## Commands
 - `/us`: open the window
+- `/us help`: list all commands
 - `/us status`: print profile and weights in chat
 - `/us profile auto|enhancement|enhtank|healing|protection|elemental|feral|affliction|destruction|combat|beastmastery|fire` (or Shift-click the minimap button)
 - `/us gearset`: which equipment set each profile is judged against

@@ -3162,8 +3162,9 @@ local function TabOverview(expanded)
   t[#t + 1] = "- Hover any item: UpgradeScout shows whether it's an upgrade for your spec, as a " .. WHITE .. "score|r and an estimated % damage change."
   t[#t + 1] = "- Score = all of an item's stats combined into one number for your character. Higher is better; the % is the estimated change."
   t[#t + 1] = "- Hold " .. WHITE .. "Shift|r on a tooltip for the stat-by-stat breakdown. " .. WHITE .. "Weights|r = your stat priority, " .. WHITE .. "Explain|r = the full math for any item."
-  t[#t + 1] = "- Items in your bags that are upgrades of at least " .. (DB.bagThreshold or 1) .. "% damage get an upgrade mark (/us threshold to change)."
+  t[#t + 1] = "- Items in your bags that are upgrades of at least " .. (DB.bagThreshold or 1) .. "% damage get an upgrade mark (change the threshold in Settings below)."
   t[#t + 1] = "- Big differences are reliable; a few score either way is a close call."
+  t[#t + 1] = "- Every setting below is also a chat command: type " .. WHITE .. "/us help|r to list them."
   if not expanded then return table.concat(t, "\n") end
   t[#t + 1] = H("What UpgradeScout does")
   t[#t + 1] = "When you hover an item, it compares it with what you're wearing in that slot and shows whether it's an upgrade for your spec, using your actual level, talents and gear."
@@ -3176,9 +3177,7 @@ local function TabOverview(expanded)
   t[#t + 1] = H("What is NOT counted")
   t[#t + 1] = "- Enchants (they stay on your old item), set bonuses, \"Use:\" effects and chance-on-hit procs (the tooltip tells you when an item has one)\n- Items your class can't wear or wield are skipped\n- Hit and expertise above your cap"
   t[#t + 1] = H("How much to trust it")
-  t[#t + 1] = "The conversions (Strength to AP, rating to %, talent effects) come from WoW Forever's talent data and stat guides. Some values are estimates, marked in the Math tab: how much 1% crit or 1% damage is worth, and the caster base damage. Small differences (a few score) are close calls; big ones are reliable. Every weight can be overridden with /us set."
-  t[#t + 1] = H("Commands")
-  t[#t + 1] = "/us  open this window\n/us status  print profile and weights in chat\n/us profile auto||enhancement||enhtank||healing||protection||elemental||feral||affliction||destruction||combat||beastmastery||fire\n/us track <spell>||off  on-screen running total and biggest hit for one spell\n/us probe  what the game's damage meter will tell us\n/us trace on||off  record raw swing and cast events, then /us trace to read them\n/us gearset  which equipment set each profile is judged against\n/us gearset <profile> <set name>||auto  bind one by hand, or back to matching by name\n/us gear solo||dungeon||raid||auto  which kind of play your item scores are for (default: where you have fought the most)\n/us log apply on||off  adjust weights to your combat measurements\n/us hitcap <n>, /us expcap <n>  caps for the current profile\n/us defcap <n>  Protection Warrior: defense needed so bosses can't crit you (default 440 at 60; 435 for dungeons)\n/us mana auto||low||med||high  how much mana matters (auto = measured from whether you actually run dry)\n/us scale on||off  ratings worth more below 60\n/us set <stat> <value>, /us unset <stat>, /us reset  weight overrides\n/us bags on||off  upgrade marks on bag items\n/us threshold <pct>  minimum % gain to mark an item\n/us tank <0-100>  tank profile: % survival vs threat (default 50; Protection Warrior 45)\n/us doll on||off||reset  character pane numbers, reset the panel position\n/us minimap on||off  show or hide the minimap button\n/us log on||off||reset||solo||dungeon||raid||auto  combat measurements (Combat tab)\n/us debug  show the stats read from each item\n/us errors  show recent errors\n/us on||off"
+  t[#t + 1] = "The conversions (Strength to AP, rating to %, talent effects) come from WoW Forever's talent data and stat guides. Some values are estimates, marked in the Math tab: how much 1% crit or 1% damage is worth, and the caster base damage. Small differences (a few score) are close calls; big ones are reliable. Every weight can be overridden in the Weights tab (Edit weights)."
   return table.concat(t, "\n")
 end
 
@@ -4024,6 +4023,17 @@ do
     return total
   end
 
+  -- the meter's own spelling of a source it has recorded under exactly this name
+  -- (case-insensitive), or nil. Procs like Windfury Attack are never in the spellbook,
+  -- so this is the only way to know they are real for this character.
+  function Cal.TrackName(name)
+    local s = name and Store(false)
+    if not s or not s.src then return nil end
+    local want = name:lower()
+    for n in pairs(s.src) do if n:lower() == want then return n end end
+    return nil
+  end
+
   -- what the meter is willing to tell us about a spell, so we stop guessing
   function Cal.Probe()
     local out = { "UNIT_COMBAT: " .. (Cal.sawUnitCombat and "firing" or "not seen yet")
@@ -4559,6 +4569,21 @@ local function ShowText(text, overviewMore)
   for i = 1, texUsed do texPool[i]:Hide() end
   texUsed = 0
   local y = Layout(text, -4)
+  -- Settings block (Overview) and stat-weight editor (Weights) sit under the text; their
+  -- heights come from win.SyncSettings / win.SyncWeights, run by RefreshWindow just before
+  local showS = currentTab == 1 and type(win.settingsH) == "number"
+  local showW = currentTab == 3 and type(win.weightH) == "number"
+  if win.settings then win.settings:SetShown(showS) end
+  if win.weightEd then win.weightEd:SetShown(showW) end
+  if showS then
+    y = y - 6
+    win.settings:ClearAllPoints(); win.settings:SetPoint("TOPLEFT", 4, y)
+    y = y - win.settingsH
+  elseif showW then
+    y = y - 6
+    win.weightEd:ClearAllPoints(); win.weightEd:SetPoint("TOPLEFT", 4, y)
+    y = y - win.weightH
+  end
   if win.moreBtn then
     win.moreBtn:SetShown(overviewMore ~= nil)
     if overviewMore ~= nil then
@@ -4576,7 +4601,7 @@ end
 local function RefreshWindow()
   if not win then return end
   local key, prof, manual = ActiveProfile()
-  local text, more
+  local text, more, swt
   if currentTab == 1 then
     text = TabOverview(false)
     more = TabOverview(true):sub(#text + 1)
@@ -4585,6 +4610,7 @@ local function RefreshWindow()
   else
     talentCache = nil
     local c, w, D, hitCap, expCap = CharFor(key, prof)
+    swt = w
     if currentTab == 2 then text = TabCharacter(key, prof, manual, c, D, hitCap, expCap)
     elseif currentTab == 3 then text = TabWeights(key, prof, c, w, hitCap, expCap)
     elseif currentTab == 4 then text = TabTalents(key, prof)
@@ -4612,6 +4638,10 @@ local function RefreshWindow()
         if on then b:LockHighlight() else b:UnlockHighlight() end
       end
     end
+  end
+  if type(win.SyncSettings) == "function" and win.settings then
+    if currentTab == 1 then win.SyncSettings(key, prof) end
+    if currentTab == 3 then win.SyncWeights(key, prof, swt) end
   end
   ShowText(text, more)
   for i, b in ipairs(tabButtons) do
@@ -4727,8 +4757,362 @@ local function BuildWindow()
   end)
   f.moreBtn = more
 
+  ----------------------------------------------------------------------
+  -- Settings (Overview tab) and the stat-weight editor (Weights tab).
+  -- No setting logic lives here: every control runs the matching slash command
+  -- (f.Run), so the window and chat can never disagree. Widgets are laid out by
+  -- f.SyncSettings / f.SyncWeights on every RefreshWindow; ShowText places the frames.
+  ----------------------------------------------------------------------
+  -- quiet: HandleSlash's Print stays silent while a control drives it (SlashCmdList wraps
+  -- the handler in SafeCall, so quiet is always reset). The slash handler is looked up at
+  -- click time because HandleSlash is defined after this function.
+  f.Run = function(msg)
+    f.quiet = true
+    SlashCmdList.UPGRADESCOUT(msg)
+    f.quiet = false
+    SafeCall("window", RefreshWindow)
+  end
+  if StaticPopupDialogs then
+    StaticPopupDialogs["UPGRADESCOUT_CONFIRM"] = {
+      text = "%s", button1 = YES or "Yes", button2 = NO or "No",
+      OnAccept = function(_, data) if type(data) == "function" then data() end end,
+      timeout = 0, whileDead = 1, hideOnEscape = 1, showAlert = 1, preferredIndex = 3,
+    }
+  end
+  local function Confirm(text, fn)
+    if StaticPopup_Show then StaticPopup_Show("UPGRADESCOUT_CONFIRM", text, nil, fn) end
+  end
+  local function Fmt(n) return type(n) == "number" and string.format("%.10g", n) or "" end -- caps can be nil for some profiles
+  local function Trim(t) return ((t or ""):match("^%s*(.-)%s*$")) end
+  local function Num(t) -- a number >= 0, or nil
+    local n = tonumber(Trim(t))
+    if n and n == n and n >= 0 and n < 1e9 then return n end
+  end
+  local function Lbl(parent, text, font, width)
+    local fs = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlight")
+    fs:SetJustifyH("LEFT"); fs:SetWidth(width or (WIDTH - 8)); fs:SetText(text)
+    return fs
+  end
+  local function Btn(parent, name, text, w, fn)
+    local b = CreateFrame("Button", name, parent, "UIPanelButtonTemplate")
+    b:SetSize(w, 22); b:SetText(text); b:SetScript("OnClick", fn)
+    return b
+  end
+  local function Pos(parent, w, x, y) w:ClearAllPoints(); w:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y) end
+  local function Box(parent, name, w, get, commit)
+    local b = CreateFrame("EditBox", name, parent, "InputBoxTemplate")
+    b:SetSize(w, 20); b:SetAutoFocus(false)
+    b.get = get
+    b:SetScript("OnEnterPressed", function(self)
+      commit(self, self:GetText())
+      -- ClearFocus fires OnEditFocusLost right away; committing a second time there would
+      -- see the box already reset and undo what Enter did (e.g. wipe a rejection message)
+      self.skip = true; self:ClearFocus(); self.skip = nil
+    end)
+    b:SetScript("OnEditFocusLost", function(self)
+      if self.skip then self.skip = nil; return end
+      commit(self, self:GetText())
+    end)
+    b:SetScript("OnEditFocusGained", function(self) self.skip = nil end)
+    b:SetScript("OnEscapePressed", function(self)
+      self.skip = true -- the ClearFocus below fires OnEditFocusLost; don't commit a cancelled edit
+      self:SetText(self.get()); self:ClearFocus()
+    end)
+    return b
+  end
+  local function NumCommit(cmd)
+    return function(self, text)
+      local n = Num(text)
+      if n then f.Run(cmd .. " " .. Fmt(n)) else self:SetText(self.get()) end
+    end
+  end
+
+  local s = CreateFrame("Frame", nil, child)
+  s:SetSize(WIDTH, 400); s:Hide()
+  f.settings = s
+  local hdr = Lbl(s, GOLD .. "Settings|r", "GameFontNormal", 300)
+
+  local function Check(name, text, get, fn)
+    local cb = CreateFrame("CheckButton", name, s, "UICheckButtonTemplate")
+    cb:SetSize(24, 24)
+    cb:SetScript("OnClick", function(self) fn(self:GetChecked() and true or false) end)
+    local l = Lbl(s, text, nil, 230)
+    l:SetPoint("LEFT", cb, "RIGHT", 2, 0)
+    cb.get = get
+    return cb
+  end
+  local function OnOff(v) return v and "on" or "off" end
+  local checks = {
+    Check("UpgradeScoutOptEnabled", "UpgradeScout enabled", function() return DB.enabled end, function(v) f.Run(OnOff(v)) end),
+    Check("UpgradeScoutOptBags", "Upgrade marks on bag items", function() return DB.bags end, function(v) f.Run("bags " .. OnOff(v)) end),
+    Check("UpgradeScoutOptDoll", "Numbers on the character pane", function() return DB.doll end, function(v) f.Run("doll " .. OnOff(v)) end),
+    Check("UpgradeScoutOptMinimap", "Minimap button", function() return DB.minimap ~= false end, function(v) f.Run("minimap " .. OnOff(v)) end),
+    Check("UpgradeScoutOptScale", "Ratings worth more below 60", function() return DB.scale end, function(v) f.Run("scale " .. OnOff(v)) end),
+    Check("UpgradeScoutOptCalOn", "Record combat measurements", function() return DB.calOn end, function(v) f.Run("log " .. OnOff(v)) end),
+    Check("UpgradeScoutOptCalApply", "Adjust weights to measurements", function() return DB.calApply ~= false end, function(v) f.Run("log apply " .. OnOff(v)) end),
+  }
+
+  local function Row(label, name, w, scoring, get, commit)
+    return { lbl = Lbl(s, label, nil, 290), box = Box(s, name, w, get, commit), scoring = scoring }
+  end
+  local function CapGet(i)
+    return function() local k, p = ActiveProfile(); return p and Fmt((select(i, Caps(k, p)))) or "" end
+  end
+  local setRow
+  local rows = {
+    Row("Mark bag upgrades of at least (% damage)", "UpgradeScoutOptThreshold", 70, false,
+      function() return Fmt(DB.bagThreshold or 1) end, NumCommit("threshold")),
+    Row("Hit cap (%)", "UpgradeScoutOptHitCap", 70, true, CapGet(1), NumCommit("hitcap")),
+    Row("Expertise cap (%)", "UpgradeScoutOptExpCap", 70, true, CapGet(2), NumCommit("expcap")),
+    Row("Defense cap (Protection Warrior)", "UpgradeScoutOptDefCap", 70, true, CapGet(3), NumCommit("defcap")),
+    Row("Tank score: % survival (rest is threat)", "UpgradeScoutOptTank", 70, true,
+      function() local _, p = ActiveProfile(); return p and Fmt(DB.tankSurvival or p.mix or 50) or "" end, NumCommit("tank")),
+  }
+  -- the box shows your own choice, else the set picked by name; leaving the picked name
+  -- as it is must not turn it into a manual choice
+  local function SetChoice(k)
+    local mine = DB.sets and DB.sets[CharKey()]
+    return mine and mine[k]
+  end
+  setRow = Row("Equipment set", "UpgradeScoutOptGearSet", 200, true,
+    function()
+      local k = ActiveProfile()
+      if not k then return "" end
+      local g = Sets.For(k)
+      return SetChoice(k) or (g and g.name) or ""
+    end,
+    function(self, text)
+      local k = ActiveProfile()
+      if not k then return end
+      text = Trim(text)
+      local mine = SetChoice(k)
+      if text == "" then
+        if mine then f.Run("gearset " .. k .. " auto") else self:SetText(self.get()) end
+        return
+      end
+      if text:lower() == (mine or self.get()):lower() then return end
+      f.Run("gearset " .. k .. " " .. text)
+    end)
+  rows[#rows + 1] = setRow
+  rows[#rows + 1] = Row("On-screen counter for one spell (blank = off)", "UpgradeScoutOptTrack", 200, false,
+    function() return DB.track or "" end,
+    function(self, text)
+      text = Trim(text)
+      f.Run("track " .. (text == "" and "off" or text))
+      if type(f.trackErr) == "string" then self:SetText(self.get()) end -- rejected: show what is really tracked
+    end)
+  local trackErr = Lbl(s, "")
+
+  -- groups of buttons: the active one is highlighted
+  local function Group(label, scoring, w, per, specs)
+    local g = { lbl = Lbl(s, label, "GameFontNormal", 300), btns = {}, scoring = scoring, w = w, per = per }
+    for i, sp in ipairs(specs) do
+      local b = Btn(s, sp[1], sp[2], w, function() f.Run(sp[3]) end)
+      b.opt, b.label = sp[4], sp[2]
+      g.btns[i] = b
+    end
+    return g
+  end
+  local profSpecs = { { "UpgradeScoutOptProfile_auto", "Auto", "profile auto", "auto" } }
+  for _, k in ipairs(ClassProfiles()) do
+    profSpecs[#profSpecs + 1] = { "UpgradeScoutOptProfile_" .. k, PROFILES[k].name, "profile " .. k, k }
+  end
+  local gProf = Group("Profile (which spec scores your gear)", true, 126, 4, profSpecs)
+  local gGear = Group("Score items for", true, 100, 5, {
+    { "UpgradeScoutOptGear_auto", "Auto", "gear auto", "auto" }, { "UpgradeScoutOptGear_solo", "Solo", "gear solo", "solo" },
+    { "UpgradeScoutOptGear_dungeon", "Dungeons", "gear dungeon", "dungeon" }, { "UpgradeScoutOptGear_raid", "Raids", "gear raid", "raid" } })
+  local gMana = Group("How much mana matters", false, 100, 5, {
+    { "UpgradeScoutOptMana_auto", "Auto", "mana auto", "auto" }, { "UpgradeScoutOptMana_low", "Low", "mana low", "low" },
+    { "UpgradeScoutOptMana_med", "Medium", "mana med", "med" }, { "UpgradeScoutOptMana_high", "High", "mana high", "high" } })
+  local function PlaceGroup(g, show, y)
+    g.lbl:SetShown(show)
+    for _, b in ipairs(g.btns) do b:SetShown(show) end
+    if not show then return y end
+    Pos(s, g.lbl, 4, y); y = y - 20
+    for i, b in ipairs(g.btns) do
+      Pos(s, b, 4 + ((i - 1) % g.per) * (g.w + 4), y - math.floor((i - 1) / g.per) * 25)
+    end
+    return y - math.ceil(#g.btns / g.per) * 25 - 6
+  end
+  local function Light(b, on) if on then b:LockHighlight() else b:UnlockHighlight() end end
+
+  local bagNote = Lbl(s, GRAY .. "Using Baganator: to see the marks, enable UpgradeScout in Baganator's settings - pick it as the upgrade"
+    .. " source for the arrow, and turn on the \"UpgradeScout: upgrade %\" corner icon for the number.|r")
+  local note = Lbl(s, GRAY .. "Diagnostics (debug, trace, probe, errors) and every setting above: /us help|r")
+
+  -- danger zone: each button only asks; the command runs when the player accepts
+  local RED = "|cffe3725f"
+  f.dangerOpen = false
+  local dangerToggle = Btn(s, "UpgradeScoutOptDangerToggle", "", 200, function()
+    f.dangerOpen = not f.dangerOpen
+    SafeCall("window", RefreshWindow)
+  end)
+  local function ProfName() local _, p = ActiveProfile(); return p and p.name or "this profile" end
+  local dangers = {
+    { "UpgradeScoutOptDangerCalChar", "Clear this character's measurements", "log reset", function()
+      return "Delete all combat measurements recorded for this character? Your weights go back to the model's values until new data is gathered. This can't be undone." end },
+    { "UpgradeScoutOptDangerCalAll", "Clear every character's measurements", "log resetall", function()
+      return "Delete the combat measurements of ALL your characters? Their weights go back to the model's values until new data is gathered. This can't be undone." end },
+    { "UpgradeScoutOptDangerOverrides", "Clear manual weights (this profile)", "reset", function()
+      return "Remove every stat weight you set by hand for " .. ProfName() .. "? They go back to UpgradeScout's calculated values. This can't be undone." end },
+    { "UpgradeScoutOptDangerDollPos", "Reset character pane panel position", "doll reset", function()
+      return "Move the character pane numbers panel back to its default position? Your current position is forgotten and can't be restored." end },
+  }
+  local dangerBtns = {}
+  for i, d in ipairs(dangers) do
+    dangerBtns[i] = Btn(s, d[1], RED .. d[2] .. "|r", 300, function()
+      Confirm(d[4](), function() f.Run(d[3]) end)
+    end)
+  end
+
+  f.SyncSettings = function(key, prof)
+    local y = 0
+    Pos(s, hdr, 4, y); y = y - 22
+    for i, cb in ipairs(checks) do
+      Pos(s, cb, (i % 2 == 1) and 0 or 270, y)
+      cb:SetChecked(cb.get() and true or false)
+      if i % 2 == 0 or i == #checks then y = y - 26 end
+    end
+    -- Baganator draws the bag marks itself, and only once the player turns them on there
+    local bag = (Baganator and Baganator.API) and true or false
+    bagNote:SetShown(bag)
+    if bag then Pos(s, bagNote, 4, y); y = y - bagNote:GetStringHeight() - 6 end
+    y = y - 4
+    if prof then
+      setRow.lbl:SetText("Equipment set for " .. prof.name
+        .. (SetChoice(key) and " (your choice; blank = match by name)" or " (matched by name)"))
+    end
+    for _, r in ipairs(rows) do
+      local show = prof ~= nil or not r.scoring
+      r.lbl:SetShown(show); r.box:SetShown(show)
+      if show then
+        Pos(s, r.lbl, 4, y - 3); Pos(s, r.box, 300, y)
+        if not r.box:HasFocus() then r.box:SetText(r.box.get()) end
+        y = y - 26
+      end
+    end
+    -- why the last spell name typed into the counter box was refused (set by /us track)
+    local terr = type(f.trackErr) == "string" -- a type check: frame fields can be methods
+    trackErr:SetShown(terr)
+    if terr then
+      trackErr:SetText("|cffe3725f" .. f.trackErr .. "|r")
+      Pos(s, trackErr, 4, y); y = y - trackErr:GetStringHeight() - 6
+    end
+    y = PlaceGroup(gProf, prof ~= nil, y)
+    if prof then
+      local forced = DB.profiles[CharKey()]
+      for _, b in ipairs(gProf.btns) do
+        b:SetText((b.opt == "auto" and not forced) and ("Auto: " .. prof.name) or b.label)
+        Light(b, (b.opt == "auto" and not forced) or b.opt == forced)
+      end
+    end
+    y = PlaceGroup(gGear, prof ~= nil, y)
+    if prof and key then
+      local g, auto = Cal.GearCtx(key)
+      for _, b in ipairs(gGear.btns) do
+        b:SetText((b.opt == "auto" and auto) and ("Auto: " .. g) or b.label)
+        Light(b, (auto and b.opt == "auto") or (not auto and b.opt == g))
+      end
+    end
+    y = PlaceGroup(gMana, true, y)
+    local mc = DB.manaCare or 0.03
+    local auto = DB.manaAuto ~= false
+    for _, b in ipairs(gMana.btns) do
+      Light(b, (b.opt == "auto" and auto) or (not auto and ((b.opt == "low" and mc <= 0.005)
+        or (b.opt == "med" and mc > 0.005 and mc <= 0.015) or (b.opt == "high" and mc > 0.015))))
+    end
+    Pos(s, note, 4, y); y = y - note:GetStringHeight() - 8
+    Pos(s, dangerToggle, 4, y)
+    dangerToggle:SetText(RED .. (f.dangerOpen and "Danger zone (hide)" or "Danger zone (show)") .. "|r")
+    y = y - 26
+    for i, b in ipairs(dangerBtns) do
+      b:SetShown(f.dangerOpen)
+      if f.dangerOpen then Pos(s, b, 20, y); y = y - 26 end
+    end
+    f.settingsH = -y + 4
+    s:SetHeight(f.settingsH)
+  end
+
+  -- Weights tab: locked until the player confirms, then one box per stat
+  local we = CreateFrame("Frame", nil, child)
+  we:SetSize(WIDTH, 100); we:Hide()
+  f.weightEd = we
+  f.weightsUnlocked, f.weightsAll = false, false
+  local whead = Lbl(we, GOLD .. "Edit stat weights|r", "GameFontNormal", 300)
+  local wwarn = Lbl(we, GRAY .. "Manual weights replace UpgradeScout's calculated values for this profile until you clear them.|r", nil, WIDTH - 12)
+  local wEdit = Btn(we, "UpgradeScoutWeightsEdit", "Edit weights...", 150, function()
+    Confirm("Manual weights replace UpgradeScout's calculated values for this profile until you clear them, and every item score and upgrade mark follows your numbers. Unlock the editor?",
+      function() f.weightsUnlocked = true; SafeCall("window", RefreshWindow) end)
+  end)
+  local wLock = Btn(we, "UpgradeScoutWeightsLock", "Lock", 80, function()
+    f.weightsUnlocked = false; SafeCall("window", RefreshWindow)
+  end)
+  local wClearAll = Btn(we, "UpgradeScoutWeightsClearAll", "Clear all manual weights", 190, function()
+    Confirm("Remove every stat weight you set by hand for " .. ProfName() .. "? They go back to UpgradeScout's calculated values. This can't be undone.",
+      function() f.Run("reset") end)
+  end)
+  local wAll = CreateFrame("CheckButton", "UpgradeScoutWeightsAll", we, "UICheckButtonTemplate")
+  wAll:SetSize(24, 24)
+  wAll:SetScript("OnClick", function(self) f.weightsAll = self:GetChecked() and true or false; SafeCall("window", RefreshWindow) end)
+  local wAllLbl = Lbl(we, "Show every stat", nil, 130)
+  wAllLbl:SetPoint("LEFT", wAll, "RIGHT", 2, 0)
+  local wrows = {}
+  for _, k in ipairs(STAT_ORDER) do
+    local r = { k = k }
+    r.name = Lbl(we, STAT_NAMES[k] or k, nil, 200)
+    r.star = Lbl(we, "", "GameFontNormal", 14)
+    r.box = Box(we, "UpgradeScoutWeight_" .. k, 70, function() return r.cur or "" end, function(self, text)
+      if not f.weightsUnlocked then return end
+      text = Trim(text)
+      if text == r.cur then return end -- left the box without changing it: don't pin the calculated value
+      if text == "" then f.Run("unset " .. k); return end
+      local n = Num(text)
+      if n then f.Run("set " .. k .. " " .. Fmt(n)) else self:SetText(r.cur or "") end
+    end)
+    r.clear = Btn(we, "UpgradeScoutWeightClear_" .. k, "Default", 70, function()
+      if f.weightsUnlocked then f.Run("unset " .. k) end
+    end)
+    wrows[#wrows + 1] = r
+  end
+
+  f.SyncWeights = function(key, prof, w)
+    if not (prof and w) then f.weightH = nil; return end
+    local un = f.weightsUnlocked
+    local y = 0
+    Pos(we, whead, 4, y); y = y - 20
+    Pos(we, wwarn, 4, y); y = y - wwarn:GetStringHeight() - 6
+    wEdit:SetShown(not un)
+    for _, o in ipairs({ wLock, wClearAll, wAll, wAllLbl }) do o:SetShown(un) end
+    if not un then
+      Pos(we, wEdit, 4, y); y = y - 28
+    else
+      Pos(we, wAll, 0, y); Pos(we, wLock, 190, y); Pos(we, wClearAll, 276, y)
+      wAll:SetChecked(f.weightsAll)
+      y = y - 28
+    end
+    local ov = DB.overrides[key] or {}
+    for _, r in ipairs(wrows) do
+      local k = r.k
+      local show = un and ((w[k] and w[k] > 0) or ov[k] ~= nil or f.weightsAll)
+      show = show and true or false
+      r.name:SetShown(show); r.star:SetShown(show); r.box:SetShown(show); r.clear:SetShown(show)
+      if show then
+        r.cur = string.format("%.2f", ov[k] ~= nil and ov[k] or w[k] or 0)
+        r.star:SetText(ov[k] ~= nil and "*" or "")
+        Pos(we, r.name, 4, y - 3); Pos(we, r.box, 210, y); Pos(we, r.star, 288, y - 3); Pos(we, r.clear, 306, y)
+        if not r.box:HasFocus() then r.box:SetText(r.cur) end
+        y = y - 26
+      end
+    end
+    f.weightH = -y + 4
+    we:SetHeight(f.weightH)
+  end
+
   f:Hide() -- new frames start visible; start hidden so the first /us opens it
-  f:SetScript("OnShow", function() SafeCall("window", RefreshWindow) end)
+  f:SetScript("OnShow", function()
+    f.dangerOpen = false; f.weightsUnlocked = false -- risky controls start closed every time
+    SafeCall("window", RefreshWindow)
+  end)
   win = f
 end
 
@@ -4740,7 +5124,11 @@ end
 ------------------------------------------------------------------------
 -- Slash commands
 ------------------------------------------------------------------------
-local function Print(msg) DEFAULT_CHAT_FRAME:AddMessage(PREFIX .. " " .. msg) end
+-- win.quiet: the window's own controls run slash commands without chatter (see BuildWindow, f.Run)
+local function Print(msg)
+  if win and win.quiet then return end
+  DEFAULT_CHAT_FRAME:AddMessage(PREFIX .. " " .. msg)
+end
 
 local function PrintStatus()
   local key, prof, manual = ActiveProfile()
@@ -4907,6 +5295,7 @@ do
     f:SetSize(190, 40)
     f:SetPoint("CENTER", UIParent, "CENTER", DB.trackX or 260, DB.trackY or 160)
     f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton")
+    f:SetClampedToScreen(true)
     f:SetScript("OnDragStart", f.StartMoving)
     f:SetScript("OnDragStop", function(self)
       self:StopMovingOrSizing()
@@ -4941,10 +5330,42 @@ do
 
   function Cal.Track.Set(name)
     DB.track = name
+    -- the spell is per character (a Hunter can't track Stormstrike); DB.track is only
+    -- this session's copy, reloaded from trackBy at login (Cal.Track.Login)
+    DB.trackBy = DB.trackBy or {}
+    DB.trackBy[CharKey()] = name
     if not name then if f then f:Hide() end return end
+    -- where it appears: where you dragged it last; else, never dragged, beside the open
+    -- UpgradeScout window (otherwise it opens behind it); else the old default spot
+    local fr = Build()
+    fr:ClearAllPoints()
+    if DB.trackX and DB.trackY then
+      fr:SetPoint("CENTER", UIParent, "CENTER", DB.trackX, DB.trackY)
+    elseif win and win:IsShown() and win:GetRight() then
+      if win:GetRight() + 8 + 190 <= UIParent:GetWidth() then
+        fr:SetPoint("TOPLEFT", win, "TOPRIGHT", 8, 0)
+      else
+        fr:SetPoint("TOPRIGHT", win, "TOPLEFT", -8, 0)
+      end
+    else
+      fr:SetPoint("CENTER", UIParent, "CENTER", 260, 160)
+    end
     Refresh()
   end
   function Cal.Track.Shown() return f and f:IsShown() end
+
+  -- at login: this character's own spell. Before 0.26.5 one spell was saved for the whole
+  -- account; it goes to the first character that can actually produce it.
+  function Cal.Track.Login()
+    if DB.trackBy == nil then DB.trackLegacy, DB.trackBy = DB.track, {} end
+    local ck = CharKey()
+    local name = DB.trackBy[ck]
+    local old = DB.trackLegacy
+    if not name and old and (KnowsSpell(old) or Cal.TrackName(old)) then
+      name, DB.trackLegacy = old, nil
+    end
+    if name then Cal.Track.Set(name) else DB.track = nil; if f then f:Hide() end end
+  end
   Cal.TrackRefresh = Refresh          -- Cal runs earlier in the file and calls back here
 end
 
@@ -5018,15 +5439,48 @@ end
 local function HandleSlash(msg)
   local cmd, a, b = (msg or ""):lower():match("^(%S*)%s*(%S*)%s*(%S*)")
   local key, prof = ActiveProfile()
+  local function PrintHelp()
+    Print("commands:")
+    for line in ([[/us  open this window
+/us help  this list
+/us status  print profile and weights in chat
+/us profile auto||]] .. table.concat(ORDER, "||") .. [[
+
+/us track <spell>||off  on-screen running total and biggest hit for one spell
+/us probe  what the game's damage meter will tell us
+/us trace on||off  record raw swing and cast events, then /us trace to read them
+/us gearset  which equipment set each profile is judged against
+/us gearset <profile> <set name>||auto  bind one by hand, or back to matching by name
+/us gear solo||dungeon||raid||auto  which kind of play your item scores are for (default: where you have fought the most)
+/us log apply on||off  adjust weights to your combat measurements
+/us hitcap <n>, /us expcap <n>  caps for the current profile
+/us defcap <n>  Protection Warrior: defense needed so bosses can't crit you (default 440 at 60; 435 for dungeons)
+/us mana auto||low||med||high  how much mana matters (auto = measured from whether you actually run dry)
+/us scale on||off  ratings worth more below 60
+/us set <stat> <value>, /us unset <stat>, /us reset  weight overrides
+/us bags on||off  upgrade marks on bag items
+/us threshold <pct>  minimum % gain to mark an item
+/us tank <0-100>  tank profile: % survival vs threat (default 50; Protection Warrior 45)
+/us doll on||off||reset  character pane numbers, reset the panel position
+/us minimap on||off  show or hide the minimap button
+/us log on||off||reset||resetall||solo||dungeon||raid||auto  combat measurements (Combat tab)
+/us talents  re-read the talent data
+/us debug  show the stats read from each item
+/us errors  show recent errors
+/us on||off]] .. "\n"):gmatch("(.-)\n") do
+      if line ~= "" then Print(line) end
+    end
+  end
   if cmd == "on" or cmd == "off" then
     DB.enabled = (cmd == "on"); Print(DB.enabled and "enabled" or "disabled")
   elseif cmd == "profile" then
     if a == "" then
       Print("profile: " .. (prof and prof.name or "none") .. ". Options: auto, " .. table.concat(ORDER, ", "))
     elseif a == "auto" then
-      DB.profiles[CharKey()] = nil; local _, p = ActiveProfile(); Print("profile: auto (" .. (p and p.name or "none") .. ")")
+      DB.profiles[CharKey()] = nil; InvalidateUpgrades(); local _, p = ActiveProfile(); Print("profile: auto (" .. (p and p.name or "none") .. ")")
     elseif PROFILES[a] then
       DB.profiles[CharKey()] = a; Print("profile set to " .. PROFILES[a].name .. " for this character")
+      InvalidateUpgrades()
     else
       Print("unknown profile. Options: auto, " .. table.concat(ORDER, ", "))
     end
@@ -5052,11 +5506,17 @@ local function HandleSlash(msg)
       DB.overrides[key] = DB.overrides[key] or {}
       DB.overrides[key][stat] = tonumber(b); Print(prof.name .. ": " .. STAT_NAMES[stat] .. " set to " .. b)
     else Print("usage: /us set <stat> <value>") end
+    InvalidateUpgrades()
+    if win and win:IsShown() then SafeCall("window", RefreshWindow) end
   elseif cmd == "unset" and key then
     for k in pairs(STAT_NAMES) do if k:lower() == a and DB.overrides[key] then DB.overrides[key][k] = nil end end
     Print(prof.name .. ": " .. a .. " back to calculated")
+    InvalidateUpgrades()
+    if win and win:IsShown() then SafeCall("window", RefreshWindow) end
   elseif cmd == "reset" and key then
     DB.overrides[key] = nil; Print(prof.name .. ": all overrides cleared")
+    InvalidateUpgrades()
+    if win and win:IsShown() then SafeCall("window", RefreshWindow) end
   elseif cmd == "bags" and (a == "on" or a == "off") then
     DB.bags = (a == "on"); InvalidateUpgrades(); Print("bag upgrade marks " .. a)
   elseif cmd == "log" or cmd == "combat" then
@@ -5107,9 +5567,26 @@ local function HandleSlash(msg)
     end
   elseif cmd == "track" then
     local rest = (msg or ""):match("^%s*%S+%s+(.+)$")
-    if not rest or rest:lower() == "off" then
+    rest = rest and rest:match("^(.-)%s*$")
+    if win then win.trackErr = nil end
+    if not rest or rest == "" or rest:lower() == "off" then
       Cal.Track.Set(nil); Print("spell readout off")
     else
+      -- only a spell this character knows, or a name the damage meter has actually
+      -- recorded (procs, melee), stored in the game's own spelling
+      local real
+      if KnowsSpell(rest) then
+        local info = C_Spell and C_Spell.GetSpellInfo and C_Spell.GetSpellInfo(rest)
+        real = (info and info.name) or (GetSpellInfo and GetSpellInfo(rest)) or rest
+      end
+      real = real or Cal.TrackName(rest)
+      if not real then
+        local why = "'" .. rest .. "' isn't a spell you know, and nothing by that name has done damage this session - check the spelling"
+        if win then win.trackErr = why end
+        Print(why)
+        return
+      end
+      rest = real
       Cal.Track.Set(rest)
       Print("tracking '" .. rest .. "' - drag the box to move it, /us track off to hide")
       local t = Cal.TrackTotal and Cal.TrackTotal(rest)
@@ -5167,25 +5644,22 @@ local function HandleSlash(msg)
     PrintStatus()
   elseif cmd == "" or cmd == "window" or cmd == "show" then
     ToggleWindow()
+  elseif cmd == "help" then
+    PrintHelp()
   else
-    Print("commands:")
-    Print("/us  - open the UpgradeScout window (help, weights, talents, math)")
-    Print("/us status  - profile, your stats and score per point")
-    Print("/us profile [auto||" .. table.concat(ORDER, "||") .. "]")
-    Print("/us hitcap <n>, /us expcap <n>  - caps for the current profile")
-    Print("/us mana auto||low||med||high  - how much mana matters")
-    Print("/us scale on||off  - ratings worth more below 60")
-    Print("/us set <stat> <value>, /us unset <stat>, /us reset  - weight overrides")
-    Print("/us bags on||off, /us threshold <pct>  - upgrade marks on bag items")
-    Print("/us doll, /us minimap, /us log  - character pane, minimap button, combat measurements")
-    Print("/us talents, /us debug, /us errors, /us on||off")
+    PrintHelp() -- "help" and anything unknown
   end
 end
 
 SLASH_UPGRADESCOUT1 = "/us"
 SLASH_UPGRADESCOUT2 = "/scout"
 SLASH_UPGRADESCOUT3 = "/upgradescout"
-SlashCmdList.UPGRADESCOUT = function(msg) SafeCall("command", HandleSlash, msg) end
+SlashCmdList.UPGRADESCOUT = function(msg)
+  SafeCall("command", HandleSlash, msg)
+  -- a typed command shows up in the open window right away (the window's own controls
+  -- refresh in win.Run, so skip it while they drive the handler)
+  if win and win:IsShown() and not win.quiet then SafeCall("window", RefreshWindow) end
+end
 
 ------------------------------------------------------------------------
 local ev = CreateFrame("Frame")
@@ -5207,6 +5681,7 @@ ev:SetScript("OnEvent", function(self, event, name)
     SafeCall("character pane", Doll.Hook)
     SafeCall("minimap button", CreateMinimapButton)
     SafeCall("combat meter", Cal.Hook)
+    SafeCall("spell readout", Cal.Track.Login)
     local function check()
       SafeCall("talent check", function()
         talentCache = nil
