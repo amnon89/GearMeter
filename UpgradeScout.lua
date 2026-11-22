@@ -2688,7 +2688,7 @@ local INFO = {
       "Spell power therefore counts for much more than for DPS: your shocks, Fire Nova and Lightning Shield are a big share of your threat. The Character tab shows the split at your level.",
       "Survival = effective health: damage you can take before dying, after armor and avoidance. Uses your live health, armor, dodge, parry and block, against mobs 2 levels above you.",
       "Stamina = 10 health (+2% per Toughness rank, +4% health per Improved Reincarnation rank). Agility = 2 armor + 1% dodge per 20. Armor uses the game's own armor formula.",
-      "Talent values (Improved Stormstrike reset chance, Reverberation, Concussion, Toughness, Improved Reincarnation, Improved Lightning Shield) are read from your own talent tooltips at login; if Blizzard changes them, the math follows (Talents tab).",
+      "Talent values (Improved Stormstrike reset chance, Reverberation, Concussion, Toughness, Improved Reincarnation, Improved Lightning Shield) are read from your own talent tooltips at login; if Blizzard changes them, the math follows.",
       "Forever ratings: 12 dodge, 15 parry, 5 block = 1% (level 60). 1 Defense Rating = 1 defense = 0.04% dodge, miss, parry, block and 0.04% fewer crits taken; fewer crits count double (spike damage). Strength adds block value (20 = 1) with a shield.",
       "Hit and crit help your spells' threat too (one Hit and one Crit stat in Forever). Reverberation shortens Earth Shock's cooldown and Concussion raises its damage, so both raise spell power's value.",
       "Expertise cap is 10% while leveling: from the front, mobs both dodge and parry. At level 60 the defaults are 8% hit and 6.5% expertise (raid bosses).",
@@ -3154,10 +3154,6 @@ end
 
 local function TabOverview(expanded)
   local t = {}
-  local changed = ChangedTalents()
-  if #changed > 0 then
-    t[#t + 1] = "|cffff8040Talent changes detected - UpgradeScout needs an update. See the Talents tab.|r"
-  end
   t[#t + 1] = H("TL;DR")
   t[#t + 1] = "- Hover any item: UpgradeScout shows whether it's an upgrade for your spec, as a " .. WHITE .. "score|r and an estimated % damage change."
   t[#t + 1] = "- Score = all of an item's stats combined into one number for your character. Higher is better; the % is the estimated change."
@@ -3333,20 +3329,6 @@ do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLA
         c.shield and string.format(" (block value %d)", c.blockTotal or c.blockValue or 0) or " (no shield)", d.hp)
     end
 
-    -- talent data check
-    if #talentCheck > 0 and c.level >= 10 then
-      t[#t + 1] = H("Talent data check")
-      for _, r in ipairs(talentCheck) do
-        if r.status == "ok" then
-          t[#t + 1] = string.format("@@dot~%s~%s %s%s|r", COL.green, r.name, GRAY, TalentValue(r.name, r.expected))
-        elseif r.status == "changed" then
-          t[#t + 1] = string.format("@@dot~%s~|cfff0a35a%s: %s (expected %s)|r", COL.orange, r.name, TalentValue(r.name, r.live), TalentValue(r.name, r.expected))
-        else
-          t[#t + 1] = string.format("@@dot~%s~%s%s: couldn't read|r", COL.gray, GRAY, r.name)
-        end
-      end
-    end
-
     t[#t + 1] = H("Racials")
     t[#t + 1] = (c.race or "?") .. ": " .. (RACIALS[c.race or ""] or "none that affect stats")
     t[#t + 1] = H("Settings")
@@ -3429,29 +3411,6 @@ local function TabWeights(key, prof, c, w, hitCap, expCap)
   return table.concat(t, "\n")
 end
 
-local function TalentCheckText()
-  local t = {}
-  if #talentCheck == 0 then return "" end
-  t[#t + 1] = H("Talent data check (UpgradeScout " .. ADDON_VERSION .. ")")
-  if DB.build then
-    t[#t + 1] = string.format("%sGame build %s.|r", GRAY, DB.build)
-  end
-  for _, r in ipairs(talentCheck) do
-    if r.status == "ok" then
-      t[#t + 1] = string.format("- %s%s|r: %s at max rank, as expected", GREEN, r.name, TalentValue(r.name, r.expected))
-    elseif r.status == "changed" then
-      t[#t + 1] = string.format("- |cffff8040%s: now %s, expected %s|r%s", r.name, TalentValue(r.name, r.live), TalentValue(r.name, r.expected),
-        talentFactor[r.name] and " (math adjusted automatically)" or " (couldn't adjust; values may be off)")
-    else
-      t[#t + 1] = string.format("- %s%s: couldn't read its tooltip|r", GRAY, r.name)
-    end
-  end
-  if #ChangedTalents() > 0 then
-    t[#t + 1] = "|cffff8040A talent changed since this version was made, so UpgradeScout needs an update.|r"
-  end
-  return table.concat(t, "\n")
-end
-
 local function TabTalents(key, prof)
   local info = INFO[key]
   local t = {}
@@ -3459,9 +3418,6 @@ local function TabTalents(key, prof)
   if UnitLevel("player") < 10 then
     t[#t + 1] = H("Talents")
     t[#t + 1] = "Talents unlock at level 10. Until then the weights use no talents; the list below shows what will change the math once you take them."
-  else
-    local check = TalentCheckText()
-    if check ~= "" then t[#t + 1] = check end
   end
   t[#t + 1] = H("Talents that change the math (" .. prof.name .. ")")
   for _, row in ipairs(info.talents) do
@@ -5686,19 +5642,23 @@ ev:SetScript("OnEvent", function(self, event, name)
       SafeCall("talent check", function()
         talentCache = nil
         CheckTalents()
-        local changed = ChangedTalents()
-        if #changed > 0 then
-          local parts = {}
-          for _, r in ipairs(changed) do parts[#parts + 1] = string.format("%s is now %s (expected %s)", r.name, TalentValue(r.name, r.live), TalentValue(r.name, r.expected)) end
+        -- changes the math adjusted for on its own are silent; only warn about the ones it couldn't
+        local parts = {}
+        for _, r in ipairs(ChangedTalents()) do
+          if not talentFactor[r.name] then
+            parts[#parts + 1] = string.format("%s is now %s (expected %s)", r.name, TalentValue(r.name, r.live), TalentValue(r.name, r.expected))
+          end
+        end
+        if #parts > 0 then
           DEFAULT_CHAT_FRAME:AddMessage(PREFIX .. " |cffff8040Talent changes detected:|r " .. table.concat(parts, "; ")
-            .. ". |cffff8040UpgradeScout " .. ADDON_VERSION .. " needs an update|r; until then the math uses the new values where it can. Details: /us, Talents tab.")
+            .. ". |cffff8040UpgradeScout " .. ADDON_VERSION .. " needs an update|r; the math can't adjust for these, so some numbers may be off.")
         end
         local was, now = BuildNote()
         if was then
           DEFAULT_CHAT_FRAME:AddMessage(PREFIX .. " |cffff8040The game updated|r (build " .. was .. " -> " .. now
             .. "). UpgradeScout " .. ADDON_VERSION .. " was researched against the older one, so the profile"
             .. " baselines may be behind. Your own combat measurements are kept and still override them."
-            .. " Check /us, Talents tab.")
+            .. " ")
         end
         InvalidateUpgrades()
       end)
