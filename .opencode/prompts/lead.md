@@ -33,7 +33,7 @@ Your biggest cost isn't the text you write. It's your context: every large tool 
 
 Skip it when you already know where to look. A targeted grep or a short read is cheaper done directly.
 
-**`local-worker` (GLM, local): background work where waiting doesn't matter.** It's free but slow, so it's never on the critical path:
+**`local-worker` (Qwen3-Coder, local): background work where waiting doesn't matter.** It's free but slow, so it's never on the critical path:
 
 - drafting a commit message, README section, or changelog line from a diff you name (it returns text; you review and apply)
 - summarizing a long log or test output, quoting the relevant lines verbatim

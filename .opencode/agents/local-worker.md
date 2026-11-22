@@ -1,7 +1,7 @@
 ---
-description: Local GLM worker. Reads and searches the code to answer a precise question in a short digest with file:line references; drafts commit messages and docs from a diff; summarizes long logs. Never edits the addon.
+description: Local Qwen worker. Reads and searches the code to answer a precise question in a short digest with file:line references; drafts commit messages and docs from a diff; summarizes long logs. Never edits the addon.
 mode: subagent
-model: ollama/glm-4.7-flash:latest
+model: ollama/qwen3-coder:30b
 steps: 40
 permissions:
   - action: browser

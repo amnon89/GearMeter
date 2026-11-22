@@ -36,6 +36,12 @@
         "chunkTimeout": 1800000
       },
       "models": {
+        "qwen3-coder:30b": {
+          "limit": {
+            "context": 65536,
+            "output": 8192
+          }
+        },
         "glm-4.7-flash:latest": {
           "limit": {
             "context": 65536,
