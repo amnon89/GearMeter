@@ -99,8 +99,18 @@ class MemApi(K.Api):
             return self._page(items, params, params.get("parentID"))[0]
         if op == "session.message.list":
             def items(sid):
-                return [{"id": f"msg_{sid}_{i}", "type": "assistant", "finish": "tool-calls"}
-                        for i in range(self.messages.get(sid, 0))]
+                spec = self.messages.get(sid, 0)
+                if isinstance(spec, int):  # bare count: 1s spans
+                    spec = [(1000 * i, 1000 * i + 1000) for i in range(spec)]
+                out = []
+                for i, (c, done) in enumerate(spec):
+                    t = {}
+                    if c is not None:
+                        t["created"] = c
+                    if done is not None:
+                        t["completed"] = done
+                    out.append({"id": f"msg_{sid}_{i}", "type": "assistant", "time": t})
+                return out
             return self._page(items, params, params["sessionID"])[0]
         if op == "experimental.session.stats":
             return self.stats
@@ -180,7 +190,9 @@ class PricingTests(unittest.TestCase):
         self.assertAlmostEqual(w.opus_equiv, 0.036)
         self.assertAlmostEqual(w.spared, 0.036)
         self.assertEqual(w.family, "local")
-        self.assertEqual(w.wall_ms, 3725000)
+        # real data: updated - created was 3,109,448 ms (51:49); active is the sum of message spans
+        self.assertEqual(w.wall_ms, 144842)
+        self.assertNotEqual(w.wall_ms, w.sess.updated - w.sess.created)
 
     def test_run_totals(self):
         api = FixtureApi()
@@ -194,7 +206,8 @@ class PricingTests(unittest.TestCase):
         self.assertAlmostEqual(run.spared, 0.087 + 0.036 + (0.0024 - 0.00006))
         self.assertAlmostEqual(run.waste, 0.0)
         self.assertEqual(run.tok["glm"], 5800)
-        self.assertEqual(run.tok["other"], 200)  # haiku grandchild
+        self.assertEqual(run.tok["haiku"], 200)  # haiku grandchild
+        self.assertEqual(run.tok["other"], 0)
         self.assertEqual(run.tok["sonnet"], 123500)
 
     def test_pattern_and_exact_model_mapping(self):
@@ -268,6 +281,86 @@ class WasteTests(unittest.TestCase):
         # busy later than idle also means running
         run, _ = run_for([child("ses_run", outcome=None, busy=3000, idle=2000)])
         self.assertEqual(run.workers[0].status, "running")
+
+
+def glm_child(sid, agent="local-worker", **kw):
+    return child(sid, agent=agent, provider="ollama", model="glm-4.7-flash:latest",
+                 tok=(5000, 800, 0, 0, 0), **kw)
+
+
+# --------------------------------------------------------------------------
+# Active time
+# --------------------------------------------------------------------------
+class ActiveTimeTests(unittest.TestCase):
+    def test_resumed_session_sums_spans_only(self):
+        # Mode 1 then Mode 2 hours later in the same session; updated - created is huge
+        msgs = {"ses_g": [(1000, 61000), (9_000_000, 9_030_000)]}
+        run, _ = run_for([glm_child("ses_g", created=1000, updated=9_100_000)], msgs)
+        self.assertEqual(run.workers[0].wall_ms, 60000 + 30000)
+
+    def test_running_message_without_completed_is_skipped(self):
+        msgs = {"ses_g": [(1000, 6000), (7000, None)]}
+        run, _ = run_for([glm_child("ses_g", outcome=None, idle=None, busy=1500)], msgs)
+        w = run.workers[0]
+        self.assertEqual(w.status, "running")
+        self.assertEqual(w.wall_ms, 5000)
+        self.assertAlmostEqual(w.spared, 0.0)
+        self.assertIn("0:00:05", K.render([run], PRICES, None, ""))
+
+    def test_paging_adds_both_pages(self):
+        # page size is 2, so 5 messages span three pages
+        msgs = {"ses_g": [(0, 1000), (2000, 4000), (5000, 8000), (9000, 13000), (14000, 19000)]}
+        run, api = run_for([glm_child("ses_g")], msgs)
+        self.assertEqual(run.workers[0].wall_ms, 1000 + 2000 + 3000 + 4000 + 5000)
+        msg_calls = [c for c in api.calls if c[0] == "session.message.list"]
+        self.assertGreaterEqual(len([c for c in msg_calls if "cursor" in c[1]]), 2)
+
+    def test_message_without_created_raises(self):
+        with self.assertRaises(K.KpiError) as cm:
+            run_for([glm_child("ses_g")], {"ses_g": [(None, 5000)]})
+        self.assertIn("time.created", str(cm.exception))
+        self.assertIn("ses_g", str(cm.exception))
+
+    def test_messages_fetched_once_with_step_cap(self):
+        # a capped local agent needs both step count and active time: one fetch
+        run, api = run_for([glm_child("ses_g", agent="capped-worker")], {"ses_g": 2})
+        msg_calls = [c for c in api.calls if c[0] == "session.message.list"]
+        self.assertEqual(len([c for c in msg_calls if "cursor" not in c[1]]), 1)
+        self.assertEqual(run.workers[0].wall_ms, 2000)
+
+
+# --------------------------------------------------------------------------
+# Haiku column / explore child
+# --------------------------------------------------------------------------
+class HaikuTests(unittest.TestCase):
+    def test_explore_child_in_haiku_column(self):
+        tok = (1000, 2000, 500, 100000, 20000)
+        run, _ = run_for([child("ses_x", agent="explore", model="haiku", tok=tok),
+                          child("ses_s")])
+        w = {x.sess.id: x for x in run.workers}["ses_x"]
+        n = K.total_tokens(w.sess.tokens)
+        self.assertEqual(w.family, "haiku")
+        self.assertEqual(run.tok["haiku"], n)
+        self.assertEqual(run.tok["other"], 0)
+        # spared like any worker: opus equivalent minus actual haiku cost
+        self.assertAlmostEqual(w.spared, w.opus_equiv - w.actual)
+        self.assertGreater(w.spared, 0)
+        t = K.totals([run])
+        self.assertEqual(t["tok"]["haiku"], n)
+        out = K.render([run], PRICES, None, "")
+        lines = out.splitlines()
+        hdr = [l for l in lines if l.startswith("Date")][0]
+        self.assertLess(hdr.index("Sonnet tok"), hdr.index("Haiku tok"))
+        self.assertLess(hdr.index("Haiku tok"), hdr.index("GLM tok"))
+        total = [l for l in lines if l.startswith("TOTAL") and "run(s)" in l][0]
+        self.assertIn(K.fmt_tok(n), total.split())
+
+    def test_explore_child_collected_regardless_of_agent(self):
+        api = FixtureApi()
+        run = K.build_run(api, api.load("roots_p1.json")["data"][1], PROJECT, PRICES, FIX_AGENTS)
+        self.assertIn("ses_gcA", {w.sess.id for w in run.workers})  # haiku grandchild
+        run, _ = run_for([child("ses_x", agent="explore", model="haiku")])
+        self.assertEqual([w.sess.agent for w in run.workers], ["explore"])
 
 
 # --------------------------------------------------------------------------
@@ -371,7 +464,9 @@ class OutputTests(unittest.TestCase):
         self.assertIn("2 run(s)", out)
         self.assertIn("Fake run A", out)
         self.assertNotIn("Fake plan root", out)
-        self.assertIn("1:02:05", out)  # GLM wall clock
+        self.assertIn("0:02:24", out)  # GLM active time
+        self.assertIn("Haiku tok", out)
+        self.assertNotIn("1:02:05", out)
         self.assertIn("server stats, all sessions in window (cross-check)", out)
         # stats: opus 1M input * $4 = $4.00 ; sonnet 100k out*10 + 1M cache.read*0.1 = $1.10
         self.assertIn("$4.00", out)
