@@ -13,6 +13,7 @@
   "session.list|cursor=cur_C_2|project=proj_test": "empty.json",
   "session.list|parentID=ses_gcA|project=proj_test": "empty.json",
   "session.list|parentID=ses_wGlmA1|project=proj_test": "empty.json",
+  "session.message.list|sessionID=ses_wGlmA1|type=assistant": "messages_glm.json",
   "session.list|parentID=ses_wB1|project=proj_test": "empty.json",
   "session.list|parentID=ses_wC|project=proj_test": "empty.json",
   "experimental.session.stats|project=proj_test": "stats.json"

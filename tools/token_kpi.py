@@ -307,12 +307,24 @@ def agent_step_cap(agents_dir, agent):
     return None
 
 
-def count_steps(api, sid):
+def fetch_assistant_msgs(api, sid):
     msgs = paged(api, "session.message.list",
                  {"sessionID": sid, "type": "assistant", "limit": PAGE_LIMIT, "order": "asc"},
                  {"sessionID": sid, "type": "assistant", "limit": PAGE_LIMIT},
                  f"message list of session {sid}")
-    return len(msgs)
+    return [m for m in msgs if m.get("type", "assistant") == "assistant"]
+
+
+def active_ms(msgs, sid):
+    """Sum of (completed - created) over assistant messages; unfinished ones are skipped."""
+    total = 0
+    for m in msgs:
+        ctx = f"message {m['id']} of session {sid}"
+        created = req(m, "time.created", ctx)
+        completed = opt(m, "time.completed", ctx)
+        if completed is not None:
+            total += completed - created
+    return total
 
 
 @dataclass
@@ -343,12 +355,16 @@ def eval_worker(api, s, prices, agents_dir):
     else:
         status = outcome
     wasted, reason = False, ""
+    cap = agent_step_cap(agents_dir, s.agent) if status == "succeeded" else None
+    msgs = None
+    if cap is not None or p["family"] == "local":
+        msgs = fetch_assistant_msgs(api, s.id)  # one fetch shared by step cap and active time
+    wall = active_ms(msgs, s.id) if msgs is not None and p["family"] == "local" else 0
     if status in ("failed", "interrupted"):
         wasted, reason = True, status
     elif status == "succeeded":
-        cap = agent_step_cap(agents_dir, s.agent)
         if cap is not None:
-            n = count_steps(api, s.id)
+            n = len(msgs)
             if n >= cap:
                 wasted, reason = True, f"step cap {n}/{cap}"
     if status == "running":
@@ -358,7 +374,7 @@ def eval_worker(api, s, prices, agents_dir):
     else:
         spared, waste = equiv - actual, 0.0
     return Worker(s, p["family"], actual, equiv, status, wasted, reason, spared, waste,
-                  s.updated - s.created)
+                  wall)
 
 
 @dataclass
@@ -401,11 +417,11 @@ def build_run(api, root_raw, project, prices, agents_dir):
     rp = prices.lookup(root.model_key, f"session {root.id}")
     run.arch_actual = cost(root.tokens, rp)
     run.arch_opus = cost(root.tokens, prices.baseline)
-    run.tok = {"architect": total_tokens(root.tokens), "sonnet": 0, "glm": 0, "other": 0}
+    run.tok = {"architect": total_tokens(root.tokens), "sonnet": 0, "haiku": 0, "glm": 0, "other": 0}
     for raw in descendants(api, root.id, project):
         w = eval_worker(api, parse_session(raw), prices, agents_dir)
         run.workers.append(w)
-        bucket = {"sonnet": "sonnet", "local": "glm"}.get(w.family, "other")
+        bucket = {"sonnet": "sonnet", "haiku": "haiku", "local": "glm"}.get(w.family, "other")
         run.tok[bucket] += total_tokens(w.sess.tokens)
         run.spared += w.spared
         run.waste += w.waste
@@ -525,7 +541,7 @@ def trunc(s, n=40):
 
 def totals(runs):
     t = {"arch": 0.0, "spared": 0.0, "waste": 0.0, "all": 0.0,
-         "tok": {"architect": 0, "sonnet": 0, "glm": 0, "other": 0}}
+         "tok": {"architect": 0, "sonnet": 0, "haiku": 0, "glm": 0, "other": 0}}
     for r in runs:
         t["arch"] += r.arch_actual
         t["spared"] += r.spared
@@ -546,27 +562,27 @@ def oneline(run):
 
 def render(runs, prices, stats_rows, stats_note):
     out = [f"Token-savings KPI (ESTIMATE, USD at Anthropic API list prices fetched {prices.fetched})", ""]
-    headers = ["Date", "Run title", "Arch tok", "Sonnet tok", "GLM tok", "Other tok",
+    headers = ["Date", "Run title", "Arch tok", "Sonnet tok", "Haiku tok", "GLM tok", "Other tok",
                "All-Opus $", "Arch $ (%)", "Spared $ (%)", "Waste $ (%)", "Flags"]
     rows = []
     for r in runs:
         date = dt.datetime.fromtimestamp(r.root.created / 1000).strftime("%Y-%m-%d %H:%M")
         flags = ("W" if r.has_wasted else "") + ("R" if r.has_running else "")
         rows.append([date, trunc(r.root.title), fmt_tok(r.tok["architect"]), fmt_tok(r.tok["sonnet"]),
-                     fmt_tok(r.tok["glm"]), fmt_tok(r.tok["other"]), f"${r.all_opus:,.2f}",
+                     fmt_tok(r.tok["haiku"]), fmt_tok(r.tok["glm"]), fmt_tok(r.tok["other"]), f"${r.all_opus:,.2f}",
                      money_pct(r.arch_actual, r.all_opus), money_pct(r.spared, r.all_opus),
                      money_pct(r.waste, r.all_opus), flags])
     t = totals(runs)
     rows.append(["TOTAL", f"{len(runs)} run(s)", fmt_tok(t["tok"]["architect"]), fmt_tok(t["tok"]["sonnet"]),
-                 fmt_tok(t["tok"]["glm"]), fmt_tok(t["tok"]["other"]), f"${t['all']:,.2f}",
+                 fmt_tok(t["tok"]["haiku"]), fmt_tok(t["tok"]["glm"]), fmt_tok(t["tok"]["other"]), f"${t['all']:,.2f}",
                  money_pct(t["arch"], t["all"]), money_pct(t["spared"], t["all"]),
                  money_pct(t["waste"], t["all"]), ""])
-    out += table(headers, rows, right={2, 3, 4, 5, 6, 7, 8, 9})
+    out += table(headers, rows, right={2, 3, 4, 5, 6, 7, 8, 9, 10})
     out.append("Flags: W = run has wasted worker session(s) (failed / interrupted / hit step cap); "
                "R = run has still-running session(s), excluded from spared and waste.")
     out.append("")
 
-    out.append("GLM (local-model) worker wall clock:")
+    out.append("GLM (local-model) worker active time (sum of assistant message spans):")
     glm = [(r, w) for r in runs for w in r.workers if w.family == "local"]
     if not glm:
         out.append("  none")
@@ -578,7 +594,7 @@ def render(runs, prices, stats_rows, stats_note):
             grows.append([trunc(r.root.title, 30), trunc(w.sess.title, 30), w.sess.agent, st,
                           fmt_tok(total_tokens(w.sess.tokens)), fmt_dur(w.wall_ms)])
         grows.append(["TOTAL", "", "", "", "", fmt_dur(total_ms)])
-        out += ["  " + l for l in table(["Run", "Session", "Agent", "Outcome", "Tokens", "Wall"],
+        out += ["  " + l for l in table(["Run", "Session", "Agent", "Outcome", "Tokens", "Active"],
                                         grows, right={4, 5})]
     out.append("")
 
