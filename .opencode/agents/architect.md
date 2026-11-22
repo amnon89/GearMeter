@@ -106,12 +106,12 @@ When a task that changed `UpgradeScout.lua` or `UpgradeScout.toc` is verified, d
 - for Full: QA's manual in-game test plan, verbatim, starting with "type `/reload` in game"
 - a reminder that `/rollback` rolls the game install back to the previous deployed version
 - what is still uncommitted (you never commit without approval)
-- token KPI for this run: the single line printed by `py -3.12 tools/token_kpi.py --this-run --oneline` (spared / waste / architect cost, an estimate). If it prints an error, paste the error line instead.
+- token KPI for this run: the single line printed by `C:\Users\Amnon\AppData\Local\Programs\Python\Python312\python.exe tools/token_kpi.py --this-run --oneline` (spared / waste / architect cost, an estimate). If it prints an error, paste the error line instead.
 
 ## Project rules (from CLAUDE.md)
 
 - Every behavior change needs a regression test in `tests/` reproducing the exact reported scenario.
-- The test command for this platform is in AGENTS.md (on Windows: `py -3.12 tests/run_all.py`).
+- The test command for this platform is in AGENTS.md (on Windows: `C:\Users\Amnon\AppData\Local\Programs\Python\Python312\python.exe tests/run_all.py`).
 - Bump `UpgradeScout.toc` version on any shipped change.
 - Compare installs by sha256, never by file size.
 - Never add a new top-level `local`; hang state off existing tables.

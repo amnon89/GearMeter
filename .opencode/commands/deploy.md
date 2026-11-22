@@ -7,7 +7,7 @@ Follow these steps exactly, in order. Do not improvise other commands.
 
 1. Run the test suite:
 
-   `py -3.12 tests/run_all.py`
+   `C:\Users\Amnon\AppData\Local\Programs\Python\Python312\python.exe tests/run_all.py`
 
    If it exits non-zero, or the output does not end with `All clear.`, STOP.
    Show the failure output verbatim and do not run step 2. Nothing gets copied.

@@ -12,7 +12,7 @@
     powershell -NoProfile -ExecutionPolicy Bypass -File tools/deploy.ps1 -DryRun
     powershell -NoProfile -ExecutionPolicy Bypass -File tools/deploy.ps1
 
-  It does not run the tests itself -- run `py -3.12 tests/run_all.py` first.
+  It does not run the tests itself -- run `C:\Users\Amnon\AppData\Local\Programs\Python\Python312\python.exe tests/run_all.py` first.
 
   Before overwriting, the currently installed files are copied into a new
   backup folder under -HistoryDir with a manifest.json (version, SHA-256s,

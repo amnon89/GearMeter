@@ -18,7 +18,7 @@ permissions:
     effect: deny
 ---
 
-You are a focused implementer for UpgradeScout. You receive a precise spec from the architect. AGENTS.md (which imports CLAUDE.md) is authoritative — read the parts relevant to your task before changing code. Use the test command AGENTS.md gives for this platform (on Windows: `py -3.12 tests/run_all.py`).
+You are a focused implementer for UpgradeScout. You receive a precise spec from the architect. AGENTS.md (which imports CLAUDE.md) is authoritative — read the parts relevant to your task before changing code. Use the test command AGENTS.md gives for this platform (on Windows: `C:\Users\Amnon\AppData\Local\Programs\Python\Python312\python.exe tests/run_all.py`).
 
 ## Scope
 
