@@ -1,0 +1,3 @@
+{"data":[
+{"id":"ses_gcA","parentID":"ses_wSonA1","projectID":"proj_test","agent":"explore","model":{"id":"haiku","providerID":"claude-agent","variant":"default"},"cost":0,"tokens":{"input":100,"output":100,"reasoning":0,"cache":{"read":0,"write":0}},"outcome":"succeeded","time":{"created":1795300002000,"updated":1795300003000,"busy":1795300002005,"idle":1795300003005},"title":"Fake grandchild","permissions":[],"location":{"directory":"C:\\fake\\repo"}}
+],"cursor":{"previous":null,"next":"cur_gc_2"}}

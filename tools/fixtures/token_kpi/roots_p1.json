@@ -1,0 +1,4 @@
+{"data":[
+{"id":"ses_planC","projectID":"proj_test","agent":"plan","model":{"id":"opus","providerID":"claude-agent","variant":"default"},"cost":0,"tokens":{"input":1,"output":1,"reasoning":0,"cache":{"read":0,"write":0}},"outcome":"succeeded","time":{"created":1795309000000,"updated":1795309100000,"busy":1795309000005,"idle":1795309100005},"title":"Fake plan root","permissions":[],"location":{"directory":"C:\\fake\\repo"}},
+{"id":"ses_archA","projectID":"proj_test","agent":"architect","model":{"id":"opus","providerID":"claude-agent","variant":"medium"},"cost":0,"tokens":{"input":10,"output":1000,"reasoning":0,"cache":{"read":50000,"write":10000}},"outcome":"succeeded","time":{"created":1795300000000,"updated":1795300600000,"busy":1795300000005,"idle":1795300600005},"title":"Fake run A","permissions":[],"location":{"directory":"C:\\fake\\repo"}}
+],"cursor":{"previous":null,"next":"cur_roots_2"}}

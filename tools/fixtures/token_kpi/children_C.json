@@ -1,0 +1,3 @@
+{"data":[
+{"id":"ses_wC","parentID":"ses_planC","projectID":"proj_test","agent":"sonnet-worker","model":{"id":"sonnet","providerID":"claude-agent","variant":"default"},"cost":0,"tokens":{"input":1,"output":1,"reasoning":0,"cache":{"read":0,"write":0}},"outcome":"succeeded","time":{"created":1795309001000,"updated":1795309002000,"busy":1795309001005,"idle":1795309002005},"title":"Fake plan child","permissions":[],"location":{"directory":"C:\\fake\\repo"}}
+],"cursor":{"previous":null,"next":"cur_C_2"}}

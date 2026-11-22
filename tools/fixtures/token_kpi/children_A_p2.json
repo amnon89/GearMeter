@@ -1,0 +1,3 @@
+{"data":[
+{"id":"ses_wGlmA1","parentID":"ses_archA","projectID":"proj_test","agent":"local-worker","model":{"id":"glm-4.7-flash:latest","providerID":"ollama","variant":"default"},"cost":0,"tokens":{"input":5000,"output":800,"reasoning":0,"cache":{"read":0,"write":0}},"outcome":"succeeded","time":{"created":1795300001000,"updated":1795303726000,"busy":1795300001005,"idle":1795303726005},"title":"Fake glm worker A1","permissions":[],"location":{"directory":"C:\\fake\\repo"}}
+],"cursor":{"previous":null,"next":"cur_A_3"}}
