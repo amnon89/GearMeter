@@ -17,5 +17,4 @@ C_Traits.GetTreeNodes = function() return nodes end
 C_Traits.GetNodeInfo = function(_, n) return { ranksPurchased = RANKS[n][1], maxRanks = RANKS[n][2], entryIDs = { n }, activeEntry = { entryID = n } } end
 C_TooltipInfo.GetTraitEntry = function(eid) if TEXT[eid] then return { lines = { { leftText = TEXT[eid] } } } end end
 local A = __EC_ALL()
-A.CheckTalents()
-print((A.TalentCheckText():gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r","")))
+for _, r in ipairs(A.CheckTalents()) do print(r.name, r.status, r.live, r.expected) end

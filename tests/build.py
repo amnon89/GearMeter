@@ -12,7 +12,7 @@ function __EC_ALL() return { Cal=Cal, PROFILES=PROFILES, ItemValue=ItemValue, Pa
   GetChar=GetChar, Weights=Weights, Caps=Caps, TabCharacter=TabCharacter, ExplainItem=ExplainItem,
   Invalidate=InvalidateUpgrades, SetTab=function(i) currentTab=i end, ToggleWindow=ToggleWindow,
   RefreshWindow=RefreshWindow, PrintStatus=PrintStatus, CheckTalents=CheckTalents,
-  TalentCheckText=TalentCheckText, MinimapTooltip=MinimapTooltip, CreateMinimapButton=CreateMinimapButton,
+  MinimapTooltip=MinimapTooltip, CreateMinimapButton=CreateMinimapButton,
   HookDoll=Doll.Hook, RefreshDoll=Doll.Refresh, TabMath=TabMath,
   Frames=function() return Doll.frames end, Stats=function() return STAT_NAMES end,
   MinimapTip=function() local t={lines={}} function t:AddLine(x) self.lines[#self.lines+1]=x end

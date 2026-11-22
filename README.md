@@ -63,7 +63,7 @@ The **Weights** tab has an editor for individual stat weights. It starts locked;
 - `/us on|off`
 
 ## Talent data check
-On login, UpgradeScout reads the in-game tooltip of every talent its math uses and compares the numbers with the values it was built for. If Blizzard changed one (like the Nov 10 Mental Dexterity nerf), you get a chat warning that the addon needs an update, the Talents tab shows old vs new, and the math switches to the new value where it can.
+On login, UpgradeScout reads the in-game tooltip of every talent its math uses and compares the numbers with the values it was built for. If Blizzard changed one (like the Nov 10 Mental Dexterity nerf), the math switches to the new value on its own, silently. Only if it can't adjust (it can't tell which rank the tooltip shows) do you get a chat warning that the addon needs an update.
 
 ## Notes
 - English game client only (it reads tooltip text).
