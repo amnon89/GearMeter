@@ -355,6 +355,23 @@ class HaikuTests(unittest.TestCase):
         total = [l for l in lines if l.startswith("TOTAL") and "run(s)" in l][0]
         self.assertIn(K.fmt_tok(n), total.split())
 
+    def test_sonnet_lead_run(self):
+        # A run led by the Sonnet `lead` agent is a run, and its own Opus-vs-Sonnet
+        # difference counts as spared; an Opus architect root spares nothing itself.
+        tok = (1000, 2000, 500, 100000, 20000)
+        root = sess("ses_lead", None, "lead", "claude-agent", "sonnet", tok)
+        kid = sess("ses_lk", "ses_lead", "qa", "claude-agent", "sonnet", tok)
+        api = MemApi([root, kid])
+        self.assertEqual([r["id"] for r in K.list_architect_roots(api, PROJECT)], ["ses_lead"])
+        run = K.build_run(api, root, PROJECT, PRICES, FIX_AGENTS)
+        self.assertGreater(run.arch_opus, run.arch_actual)
+        self.assertAlmostEqual(run.spared,
+                               (run.arch_opus - run.arch_actual) + run.workers[0].spared)
+        self.assertAlmostEqual(run.spared + run.arch_actual + run.workers[0].actual,
+                               run.all_opus)
+        arch, _ = run_for([child("ses_s")], root_tok=tok)
+        self.assertAlmostEqual(arch.spared, arch.workers[0].spared)
+
     def test_explore_child_collected_regardless_of_agent(self):
         api = FixtureApi()
         run = K.build_run(api, api.load("roots_p1.json")["data"][1], PROJECT, PRICES, FIX_AGENTS)
@@ -496,7 +513,7 @@ class OutputTests(unittest.TestCase):
         code, out, err = run_main(["--project", PROJECT, "--this-run"],
                                   env={"OPENCODE_SESSION_ID": "ses_planC"})
         self.assertEqual(code, 2)
-        self.assertIn("not an architect run", err)
+        self.assertIn("not a lead run", err)
 
     def test_oneline_requires_run(self):
         code, out, err = run_main(["--project", PROJECT, "--oneline"])

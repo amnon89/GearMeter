@@ -1,7 +1,27 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "default_agent": "architect",
+  "default_agent": "lead",
   "agents": {
+    "lead": {
+      "description": "Default lead on Sonnet for routine UpgradeScout work: UI/text tweaks, localized fixes, tooling, docs. Hands Hard-tier work to architect.",
+      "mode": "primary",
+      "model": "claude-agent/sonnet",
+      "system": "{file:./.opencode/prompts/lead.md}",
+      "permissions": [
+        { "action": "subagent", "resource": "*", "effect": "allow" },
+        { "action": "edit", "resource": "UpgradeScout.toc", "effect": "allow" }
+      ]
+    },
+    "architect": {
+      "description": "Lead engineer on Opus for Hard-tier UpgradeScout work: scoring/weights, parsing, the local-variable ceiling, WoW API limits. Delegates the rest.",
+      "mode": "primary",
+      "model": "claude-agent/opus",
+      "system": "{file:./.opencode/prompts/lead.md}",
+      "permissions": [
+        { "action": "subagent", "resource": "*", "effect": "allow" },
+        { "action": "edit", "resource": "UpgradeScout.toc", "effect": "allow" }
+      ]
+    },
     "general": {
       "model": "claude-agent/sonnet"
     },

@@ -418,6 +418,9 @@ def build_run(api, root_raw, project, prices, agents_dir):
     run.arch_actual = cost(root.tokens, rp)
     run.arch_opus = cost(root.tokens, prices.baseline)
     run.tok = {"architect": total_tokens(root.tokens), "sonnet": 0, "haiku": 0, "glm": 0, "other": 0}
+    # A lead running on a cheaper model than the baseline (the Sonnet `lead`) spares
+    # the difference itself; for an Opus architect this is 0.
+    run.spared += run.arch_opus - run.arch_actual
     for raw in descendants(api, root.id, project):
         w = eval_worker(api, parse_session(raw), prices, agents_dir)
         run.workers.append(w)
@@ -442,14 +445,20 @@ def derive_project(api, repo_root):
     return req(data[0], "projectID", "project lookup", "str")
 
 
+# Primary agents whose sessions count as runs: `architect` (Opus) and `lead` (Sonnet)
+# share one prompt and the same workers.
+LEAD_AGENTS = frozenset({"architect", "lead"})
+
+
 def architect_root_by_id(api, sid):
     resp = api.call("session.get", {"sessionID": sid})
     raw = req(resp, "data", f"session {sid}", "dict")
     agent = req(raw, "agent", f"session {sid}", "str")
     if opt(raw, "parentID", f"session {sid}", "str"):
         raise KpiError(f"session {sid} is a child session, not an architect run root")
-    if agent != "architect":
-        raise KpiError(f"session {sid} is not an architect run (agent is '{agent}')")
+    if agent not in LEAD_AGENTS:
+        raise KpiError(f"session {sid} is not a lead run (agent is '{agent}', "
+                       f"expected one of {', '.join(sorted(LEAD_AGENTS))})")
     return raw
 
 
@@ -462,7 +471,7 @@ def list_architect_roots(api, project):
         ctx = f"session {r['id']}"
         agent = req(r, "agent", ctx, "str")
         req(r, "time.created", ctx)
-        if agent == "architect":
+        if agent in LEAD_AGENTS:
             out.append(r)
     return sorted(out, key=lambda r: r["time"]["created"])
 
