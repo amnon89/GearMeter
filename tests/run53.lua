@@ -71,7 +71,7 @@ local d = A.DollData()
 if not d.ups[UPG] then fail("setup: main-hand upgrade not detected") end
 local want, expCol, tierCol = {}, {}, {}
 for slot, r in pairs(d.rows) do
-  if r.empty then want[#want+1] = slot; expCol[slot] = "e08a3a"
+  if r.empty then expCol[slot] = "empty"  -- empty slots: no border at all
   elseif d.ups[slot] then want[#want+1] = slot; expCol[slot] = "4fbf5f"
   elseif not r.weapon and r.tier then want[#want+1] = slot; expCol[slot] = "tier" end
 end
@@ -80,10 +80,13 @@ local WANT = table.concat(want, ",")
 if #want < 8 then fail("setup: too few colored slots ("..WANT..")") end
 if not expCol[CHEST] or not expCol[HEAD] then fail("setup: chest/head should be colored") end
 local hasEmpty = false
-for _, c in pairs(expCol) do if c == "e08a3a" then hasEmpty = true end end
+for _, c in pairs(expCol) do if c == "empty" then hasEmpty = true end end
 if not hasEmpty then fail("setup: no empty slot in this setup") end
 
 local function checkColors(where)
+  for slot, c in pairs(expCol) do
+    if c == "empty" and edgesShown(slot) then fail(where..": empty slot "..slot.." shows a border") end
+  end
   tierCol = {}
   for _, slot in ipairs(want) do
     local f = A.Frames()[slot]

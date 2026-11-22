@@ -2981,7 +2981,7 @@ function Doll.Refresh()
         f:Show()
         local up = d.ups[slot]
         if r.empty then
-          f.hex = "e08a3a"; f.pct:SetText("")
+          f.hex = false; f.pct:SetText("") -- empty slots never get a coloured border
         else
           f.hex = (up and "4fbf5f") or (not r.weapon and TIER_COL[r.tier]) or false
           f.pct:SetText(string.format("%+.1f%%", r.pct))
