@@ -18,3 +18,6 @@ WTF/
 Thumbs.db
 *.swp
 .vscode/
+
+# Python bytecode from tools/ scripts
+__pycache__/
