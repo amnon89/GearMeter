@@ -1,5 +1,6 @@
 ---
 description: Token-savings KPI for architect runs (estimate, list-price USD)
+agent: local-worker
 ---
 
 Run the token-savings KPI. Optional arguments: `$ARGUMENTS`

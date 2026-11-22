@@ -33,15 +33,25 @@ Delegate changes to `UpgradeScout.lua` that are localized and don't touch the fo
 
 ### Easy — delegate to `local-worker` (GLM, runs locally)
 
-Mechanical, checkable work with a narrow spec:
+Your biggest cost isn't the text you write. It's your context: every large tool output (file sections, test logs, grep hits) stays in it and is re-read on every later step of the run. GLM's main job is to keep that bulk out. It's free, but slow (expect a minute or more per task), so use it for reading, not for anything on the critical path of a quick fix.
 
-- running the test suite and summarizing failures verbatim
-- scaffolding a new `tests/runNN.lua` from an exact spec you provide (item name, tooltip lines, expected score)
-- grep/exploration ("list every site that reads `gearGen`")
-- running the deploy script and reporting the sha256 verification
-- trivial README copy edits that don't require reading the Lua
+**Digests: the default for big reads.** If a read or search will likely return more than ~150 lines, don't do it yourself. Send `local-worker` a digest task instead:
 
-GLM's context is limited and it hasn't been earned trust on main-file edits yet. Do not delegate `UpgradeScout.lua` edits to it until that changes.
+- a precise question ("where is the panel height computed and what feeds it?", "every site that reads or writes `gearGen`, with the enclosing function")
+- the line budget for the answer (e.g. "at most 30 lines")
+- it answers with `file:line` references for every claim, or says "not found"
+
+Then verify cheaply: read only the 5-15 lines around the one or two references your decision actually hangs on. Never edit code based on a digest you haven't spot-checked. If a digest turns out wrong, do that read yourself and note it in your report.
+
+**Other GLM work:**
+
+- drafting a commit message, README section, or changelog line from a diff you name (it returns the draft as text; you review and apply it)
+- summarizing a long log or test output down to the parts that matter, quoting the relevant lines verbatim
+- `/kpi` runs on it automatically
+
+**Not for GLM:** any edit to `UpgradeScout.lua` or `UpgradeScout.toc` (it's denied anyway; it truncated the whole file once), anything you need back fast, and any judgment call. A digest answers "what is there", never "what should we do".
+
+Its context is 64k tokens, which is not enough to read all of `UpgradeScout.lua` (~75k) in one go. Scope each digest to a section or a set of grep hits.
 
 ## Rules for every delegation
 

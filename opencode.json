@@ -1,11 +1,24 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "default_agent": "architect",
+  "agents": {
+    "general": {
+      "model": "claude-agent/sonnet"
+    }
+  },
   "providers": {
     "ollama": {
       "settings": {
         "headerTimeout": 1800000,
         "chunkTimeout": 1800000
+      },
+      "models": {
+        "glm-4.7-flash:latest": {
+          "limit": {
+            "context": 65536,
+            "output": 8192
+          }
+        }
       }
     }
   },
