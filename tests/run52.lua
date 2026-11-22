@@ -70,11 +70,7 @@ for _, s in ipairs(ups) do
     local bag, badge, worth = req(t, "a bag item beats it", "slot "..s), req(t, "! Upgrade", "slot "..s), req(t, "Worth", "slot "..s)
     assert(badge == bag - 1, "slot "..s..": '! Upgrade' (line "..badge..") must come immediately before 'a bag item beats it' (line "..bag..")")
     assert(worth < badge, "slot "..s..": 'Worth' (line "..worth..") must come before the badge (line "..badge..")")
-    if s ~= 16 then
-      sawNonWeapon = true
-      local rank = req(t, "Rank in your gear", "slot "..s); local adj = req(t, "adjusted for slot type", "slot "..s)
-      assert(rank < badge and adj < badge, "slot "..s..": Rank lines (" .. rank .. "," .. adj .. ") must come before the badge (line "..badge..")")
-    else sawMH = true end
+    if s ~= 16 then sawNonWeapon = true else sawMH = true end
   end
 end
 assert(sawNonWeapon, "no non-weapon slot with a bag upgrade in test gear")
@@ -86,9 +82,8 @@ for _, tier in ipairs({2, 3}) do
   assert(s, "no non-weapon slot with tier "..tier.." and no bag upgrade")
   local t = hov(s)
   local keep, worth = req(t, "Keep", "tier "..tier), req(t, "Worth", "tier "..tier)
-  local rank, adj = req(t, "Rank in your gear", "tier "..tier), req(t, "adjusted for slot type", "tier "..tier)
   assert(keep == #t.lines, "tier "..tier.." slot "..s..": 'Keep' is line "..keep.." of "..#t.lines..", must be the last line")
-  assert(worth < keep and rank < keep and adj < keep, "tier "..tier.." slot "..s..": Worth/Rank lines must come before Keep")
+  assert(worth < keep, "tier "..tier.." slot "..s..": Worth must come before Keep")
 end
 
 -- criterion 4: weak tier, "! Upgrade" is last
@@ -97,9 +92,8 @@ do
   assert(s, "no non-weapon slot with tier 1 and no bag upgrade")
   local t = hov(s)
   local badge, worth = req(t, "! Upgrade", "tier 1"), req(t, "Worth", "tier 1")
-  local rank, adj = req(t, "Rank in your gear", "tier 1"), req(t, "adjusted for slot type", "tier 1")
   assert(badge == #t.lines, "tier 1 slot "..s..": '! Upgrade' is line "..badge.." of "..#t.lines..", must be the last line")
-  assert(worth < badge and rank < badge and adj < badge, "tier 1 slot "..s..": Worth/Rank lines must come before the badge")
+  assert(worth < badge, "tier 1 slot "..s..": Worth must come before the badge")
 end
 
 assert(#A.Errs() == 0, "addon errors: " .. #A.Errs())

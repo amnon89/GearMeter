@@ -2279,11 +2279,6 @@ end
 
 CompareRef = CompareItem
 
-local function Ordinal(n)
-  local s = "th"
-  if n % 100 < 11 or n % 100 > 13 then s = ({ "st", "nd", "rd" })[n % 10] or "th" end
-  return n .. s
-end
 local DollSlotInfo -- set in the character pane section
 local function AddCompare(tt, link)
   if not DB or not DB.enabled or not link then return end
@@ -2294,11 +2289,6 @@ local function AddCompare(tt, link)
       Header(tt, rprof)
       local label = rprof.pctLabel or "damage"
       tt:AddLine(string.format("  Worth %+.1f%% %s (%.1f score)%s", info.pct, label, info.score, info.weapon and " vs. fighting unarmed" or ""), 1, 1, 1)
-      if info.bestRaw then
-        local n = #d.ranked
-        tt:AddLine(string.format("  Rank in your gear: %s of %d", Ordinal(info.bestRaw), n), 1, 1, 1)
-        tt:AddLine(string.format("  |cff999999%s of %d adjusted for slot type|r", Ordinal(info.bestAdj), n))
-      end
       local up = d.ups[info.slot]
       -- verdict badge (replaces the old panel legend), placed directly above the
       -- "bag item beats it" line so the verdict and its reason read together.
@@ -2881,11 +2871,7 @@ function Doll.Data()
     end
   end
   local function val(r) return mode == "raw" and r.pct or r.adj end
-  -- both rankings, 1 = best (for the tooltip)
-  table.sort(ranked, function(a, b) return a.pct > b.pct end)
-  for i, r in ipairs(ranked) do r.bestRaw = i end
-  table.sort(ranked, function(a, b) return a.adj > b.adj end)
-  for i, r in ipairs(ranked) do r.bestAdj = i end
+  -- weakest first; only used to split slots into weak/ok/strong tiers
   table.sort(ranked, function(a, b) return val(a) < val(b) end)
   local n = #ranked
   for i, r in ipairs(ranked) do
