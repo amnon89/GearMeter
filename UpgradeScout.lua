@@ -1552,23 +1552,37 @@ end
 
 local function GetChar(prof, gear)
   local c = { t = TalentRankAdj }
+  -- In combat the client hands the character sheet back as secret numbers, which throw
+  -- on any arithmetic or comparison. Each reading goes through num(): a clean number is
+  -- remembered, a secret one is replaced by the last clean reading of the same thing.
+  local last = CalHook.sheet or {}
+  CalHook.sheet = last
+  local function num(k, v)
+    if issecretvalue and issecretvalue(v) then return last[k] end
+    if type(v) == "number" then last[k] = v end
+    return v
+  end
   c.gear = gear
-  c.level = UnitLevel("player")
+  c.level = num("level", UnitLevel("player"))
   local base, pos, neg = UnitAttackPower("player")
+  base, pos, neg = num("apB", base), num("apP", pos), num("apN", neg)
   c.ap = (base or 0) + (pos or 0) + (neg or 0)
   c.heal = 0
   if GetSpellBonusHealing then
     local ok, v = pcall(GetSpellBonusHealing)
+    if ok then v = num("heal", v) end
     if ok and type(v) == "number" then c.heal = v end
   end
   c.sp = 0
   if GetSpellBonusDamage then
     local ok, v = pcall(GetSpellBonusDamage, prof.spSchool or 2)
+    if ok then v = num("sp" .. (prof.spSchool or 2), v) end
     if ok and v then c.sp = v end
   end
   c.rap = 0
   if UnitRangedAttackPower then
     local ok, b2, p2, n2 = pcall(UnitRangedAttackPower, "player")
+    if ok then b2, p2, n2 = num("rapB", b2), num("rapP", p2), num("rapN", n2) end
     if ok and b2 then c.rap = b2 + (p2 or 0) + (n2 or 0) end
   end
   local rl = Sets.Link(18, gear)
@@ -1589,24 +1603,33 @@ local function GetChar(prof, gear)
   -- total block value (shield + Strength + gear) and defense skill, for warriors
   if c.shield and GetShieldBlock then
     local ok, v = pcall(GetShieldBlock)
+    if ok then v = num("blockTotal", v) end
     if ok and type(v) == "number" and v > 0 then c.blockTotal = v end
   end
   if UnitDefense then
     local ok, b, m = pcall(UnitDefense, "player")
+    if ok then b, m = num("defB", b), num("defM", m) end
     if ok and type(b) == "number" then c.defense = b + (type(m) == "number" and m or 0) end
   end
-  c.hp = (UnitHealthMax and UnitHealthMax("player")) or 0
+  c.hp = num("hp", UnitHealthMax and UnitHealthMax("player")) or 0
   if UnitArmor then
     local ok, _, eff = pcall(UnitArmor, "player")
+    if ok then eff = num("armor", eff) end
     c.armor = ok and eff or 0
   end
-  local function pct(f) if not f then return 0 end local ok, v = pcall(f); return (ok and v) or 0 end
+  local function pct(f)
+    if not f then return 0 end
+    local ok, v = pcall(f)
+    if ok then v = num(f, v) end
+    return (ok and v) or 0
+  end
   c.dodge, c.parry, c.block = pct(GetDodgeChance), pct(GetParryChance), pct(GetBlockChance)
   c.cal = CalHook.For(prof.key)
   -- crit you already have (Forever: one crit chance for melee, ranged and spells)
   c.crit = pct(GetCritChance)
   if prof.unit == "spell power" and GetSpellCritChance then
     local ok, v = pcall(GetSpellCritChance, prof.spSchool or 2)
+    if ok then v = num("scrit" .. (prof.spSchool or 2), v) end
     if ok and type(v) == "number" and v > c.crit then c.crit = v end
   end
   if c.crit <= 0 then c.crit = 5 + c.level / 6 end
@@ -1627,6 +1650,7 @@ local function GetChar(prof, gear)
     local hpPer = 10
     if UnitHPPerStamina then
       local ok, v = pcall(UnitHPPerStamina, "player")
+      if ok then v = num("hpPer", v) end
       if ok and type(v) == "number" and v > 0 then hpPer = v end
     end
     c.sp = math.max(0, c.sp + d.sp)
@@ -1666,7 +1690,7 @@ local function GetChar(prof, gear)
   if gear then c.defense = nil; c.blockTotal = nil end   -- the sheet describes worn gear, not this set
   if not c.defense then c.defense = 5 * c.level + gearDef + 4 * c.t("Anticipation") end
   if c.shield and not c.blockTotal then
-    local str = UnitStat and select(2, UnitStat("player", 1)) or 0
+    local str = num("str", UnitStat and select(2, UnitStat("player", 1)) or 0)
     c.blockTotal = c.blockValue + gearBV + (prof.class == "WARRIOR" and (str or 0) / 20 or 0)
   end
   return c
@@ -3933,7 +3957,8 @@ do
       if k == "hit" then
         local crit = (descriptor == "CRITICAL")
         s.out[crit and "crit" or "hit"] = (s.out[crit and "crit" or "hit"] or 0) + 1
-        if type(amount) == "number" then
+        -- in combat the amount is a secret number: count the hit, leave the biggest alone
+        if type(amount) == "number" and not secret(amount) then
           if amount > (s.out.max or 0) then s.out.max = amount end
           if crit and amount > (s.out.maxCrit or 0) then s.out.maxCrit = amount end
         end
@@ -4055,7 +4080,7 @@ do
       if not (DB and DB.enabled and DB.calOn) then return end
       if e == "UNIT_COMBAT" then
         Cal.sawUnitCombat = true
-        Trace("swing", unit, action .. (descriptor == "CRITICAL" and "+crit" or ""), amount)
+        Trace("swing", unit, action .. (descriptor == "CRITICAL" and "+crit" or ""), secret(amount) and "secret" or amount)
         SafeCall("avoidance", Avoid, unit, action, descriptor, amount)
         return
       end
