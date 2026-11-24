@@ -1464,10 +1464,18 @@ do
   -- Channeler") and everything it grants is silently dropped, and the set is scored as a
   -- much weaker item than the one you own.
   local function LinkAt(loc)
-    if not loc or not EquipmentManager_UnpackLocation then return nil end
-    local ok, player, bank, bags, _, slot, bag = pcall(EquipmentManager_UnpackLocation, loc)
-    if not ok then return nil end
-    if bags and bag and slot then
+    -- Decoded here, not with EquipmentManager_UnpackLocation: that helper lives in the
+    -- Wrath FrameXML and does not exist on this (Vanilla) client, so relying on it lost
+    -- every set item in your bags. Layout (same on every client): flag bits PLAYER
+    -- 0x100000, BAGS 0x200000, BANK 0x400000; below them bag << 8 | slot.
+    if type(loc) ~= "number" or loc < 0 then return nil end
+    local function flag(f) return math.floor(loc / f) % 2 == 1 end
+    local player, bags, bank = flag(0x100000), flag(0x200000), flag(0x400000)
+    local v = loc % 0x100000
+    local bag, slot = math.floor(v / 256), v % 256
+    if not bags then slot = v end
+    if bags and bank then bag = bag + (ITEM_INVENTORY_BANK_BAG_OFFSET or NUM_BAG_SLOTS or 4) end
+    if bags then
       local get = (C_Container and C_Container.GetContainerItemLink) or GetContainerItemLink
       if get then
         local ok2, l = pcall(get, bag, slot)
@@ -1500,6 +1508,20 @@ do
         if not link then
           local worn = GetInventoryItemLink("player", slot)
           if worn and BaseID(worn) == id then link = worn end
+        end
+        -- no location to go on: the copy in your bags is still the real item, suffix included
+        if not link then
+          local CC = C_Container
+          local num = (CC and CC.GetContainerNumSlots) or GetContainerNumSlots
+          local get = (CC and CC.GetContainerItemLink) or GetContainerItemLink
+          for bg = 0, (num and get) and (NUM_BAG_SLOTS or 4) or -1 do
+            local okN, n = pcall(num, bg)
+            for s = 1, (okN and type(n) == "number") and n or 0 do
+              local okL, l = pcall(get, bg, s)
+              if okL and l and BaseID(l) == id then link = l; break end
+            end
+            if link then break end
+          end
         end
         if not link then local _, l = GetItemInfo(id); link = l end
         if link then
