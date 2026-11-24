@@ -82,7 +82,12 @@ When in doubt, choose Full. A wrong Light call is how a broken change reaches th
 
 When a task that changed `UpgradeScout.lua` or `UpgradeScout.toc` is verified, deploy it to the live game without asking. Deploying is only ever done through `tools/deploy.ps1`. Never copy into the AddOns folder any other way.
 
-- **After Full:** check that the current SHA-256 of `UpgradeScout.lua` and `UpgradeScout.toc` (`Get-FileHash -Algorithm SHA256`) match what QA recorded. If they match, QA's run was against these exact files, so run `powershell -NoProfile -ExecutionPolicy Bypass -File tools/deploy.ps1` directly, with no second test run. If they don't match, something changed after QA. Find out what before going further.
+- **Which form of deploy.ps1 depends on the branch** (`git rev-parse --abbrev-ref HEAD`; full rules in AGENTS.md "Deploying: main vs task branches"):
+  - On `main`: the plain form, as below.
+  - On a task branch (anything but `main`, including a worktree): never the plain form. Only the Validation path, `tools/deploy.ps1 -Task <id>`. Don't bump the `.toc` version there; the real bump happens once, on `main`, at merge. **Exit code 2** means another task holds the validation lock: report it and stop (on the board: Blocked). Never delete the lock file by hand.
+  - At merge, after the merge to `main` and the version bump: `tools/deploy.ps1 -PostMerge -Task <id>`. At reject: `tools/deploy.ps1 -Release -Task <id>`, then `tools/deploy.ps1 -PostMerge` from `main`.
+  - Everything else below (hash checks, `All clear.`, stop on failure or MISMATCH) applies to every form.
+- **After Full:** check that the current SHA-256 of `UpgradeScout.lua` and `UpgradeScout.toc` (`Get-FileHash -Algorithm SHA256`) match what QA recorded. If they match, QA's run was against these exact files, so run `powershell -NoProfile -ExecutionPolicy Bypass -File tools/deploy.ps1` (on `main`; on a task branch add `-Task <id>`) directly, with no second test run. If they don't match, something changed after QA. Find out what before going further.
 - **After Light:** follow `.opencode/commands/deploy.md` exactly. It runs the suite and deploys only on `All clear.`
 - Don't deploy when the suite doesn't end in `All clear.`, even if every failure was already there at baseline. Report it and stop.
 - If deploy.ps1 fails or reports a hash MISMATCH, report its output verbatim and stop.

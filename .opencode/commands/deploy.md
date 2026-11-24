@@ -12,9 +12,18 @@ Follow these steps exactly, in order. Do not improvise other commands.
    If it exits non-zero, or the output does not end with `All clear.`, STOP.
    Show the failure output verbatim and do not run step 2. Nothing gets copied.
 
-2. Only if step 1 passed, run the deploy script:
+2. Only if step 1 passed, check the branch (`git rev-parse --abbrev-ref HEAD`) and
+   run the deploy script in the form that matches it:
 
-   `powershell -NoProfile -ExecutionPolicy Bypass -File tools/deploy.ps1`
+   - On `main`:
+     `powershell -NoProfile -ExecutionPolicy Bypass -File tools/deploy.ps1`
+   - On any other branch (a task branch or worktree), only the Validation path. Take
+     the id from the task (`DEV3_TASK_SEQ`, or ask the user if it is not set):
+     `powershell -NoProfile -ExecutionPolicy Bypass -File tools/deploy.ps1 -Task <id>`
+     Never the plain form there, and don't bump `.toc`.
+   - **Exit code 2** means another task holds the validation lock (the output names
+     it). That is not a failure to fix: report it and stop. Never delete the lock
+     file by hand.
 
    This script is the only thing allowed to write into the AddOns folder.
    Do not copy, move, or delete files there any other way (no `Copy-Item`,
