@@ -19,6 +19,8 @@ $ErrorActionPreference = 'Continue'
 
 $LiveDest    = 'C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\UpgradeScout'
 $RealHistory = Join-Path $env:LOCALAPPDATA 'UpgradeScout\deploy-history'
+$RealLock    = Join-Path $env:LOCALAPPDATA 'UpgradeScout\validation.lock'
+$RealSvHist  = Join-Path $env:LOCALAPPDATA 'UpgradeScout\savedvars-history'
 
 $Sandbox = Join-Path ([IO.Path]::GetTempPath()) ('upgradescout-deploytest-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $Repo    = Join-Path $Sandbox 'repo'
@@ -89,12 +91,15 @@ function Backups([string]$H) {
 function MatchCount([string]$s) { ([regex]::Matches($s, '-> MATCH')).Count }
 
 # --- untouchable state, fingerprinted before ------------------------------
-$liveBefore = Snapshot @($LiveDest, $RealHistory)
+$liveBefore = Snapshot @($LiveDest, $RealHistory, $RealLock, $RealSvHist)
 
 # --- sandbox --------------------------------------------------------------
 New-Item -ItemType Directory -Path (Join-Path $Repo 'tools') -Force | Out-Null
-foreach ($t in 'deploy.ps1', 'rollback.ps1', 'DeployHistory.ps1') {
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot $t) -Destination (Join-Path $Repo "tools\$t")
+foreach ($t in 'deploy.ps1', 'rollback.ps1', 'DeployHistory.ps1', 'ValidationLock.ps1', 'SavedVarsBackup.ps1') {
+    $srcTool = Join-Path $PSScriptRoot $t
+    if (Test-Path -LiteralPath $srcTool -PathType Leaf) {
+        Copy-Item -LiteralPath $srcTool -Destination (Join-Path $Repo "tools\$t")
+    }
 }
 Invoke-RepoGit @('init', '-q')
 Write-Host "Sandbox: $Sandbox"
@@ -247,11 +252,39 @@ try {
     $r = Run 'rollback.ps1' $Dest (Join-Path $Sandbox 'AddOns\hist'); Check 'rollback refuses a history dir inside AddOns' ($r.Code -eq 1) $r.Out
     $r = Run 'deploy.ps1' $Dest (Join-Path $Repo 'hist'); Check 'deploy refuses a history dir inside the repo' ($r.Code -eq 1) $r.Out
     $r = Run 'deploy.ps1' $Dest (Join-Path $Sandbox 'wow-forever-sync\hist'); Check 'deploy refuses a wowsync history dir' ($r.Code -eq 1) $r.Out
+
+    # ---------------------------------------------------------------------
+    # Child suites: every tools/deploy_tests/*.ps1 runs in its own process and
+    # sandbox, and ends with one "<pass>/<total> <name> checks passed." line.
+    # Its counts are added to ours. No count line, or 0 checks, = one failure.
+    $childDir = Join-Path $PSScriptRoot 'deploy_tests'
+    $children = @()
+    if (Test-Path -LiteralPath $childDir -PathType Container) {
+        $children = @(Get-ChildItem -LiteralPath $childDir -Filter '*.ps1' -File | Sort-Object Name)
+    }
+    foreach ($c in $children) {
+        Write-Host ''
+        Write-Host "deploy_tests\$($c.Name)"
+        $out = & powershell -NoProfile -ExecutionPolicy Bypass -File $c.FullName 2>&1 | Out-String
+        $code = $LASTEXITCODE
+        foreach ($line in ($out -split "`r?`n")) { if ($line -ne '') { Write-Host "  | $line" } }
+        $m = [regex]::Matches($out, '(?m)^\s*(\d+)/(\d+) .*checks passed\.\s*$')
+        if ($m.Count -eq 0) {
+            Check "deploy_tests\$($c.Name) printed a count line" $false "exit code $code"
+            continue
+        }
+        $cp = [int]$m[$m.Count - 1].Groups[1].Value
+        $ct = [int]$m[$m.Count - 1].Groups[2].Value
+        if ($ct -eq 0) { Check "deploy_tests\$($c.Name) ran at least one check" $false; continue }
+        $Script:Pass += $cp
+        $Script:Fail += ($ct - $cp)
+        if ($cp -eq $ct -and $code -ne 0) { Check "deploy_tests\$($c.Name) exits 0 when all its checks pass" $false "exit code $code" }
+    }
 }
 finally {
     # --- untouchable state, fingerprinted after ---------------------------
     Write-Host ''
-    Check 'live AddOns folder and real deploy history untouched' ((Snapshot @($LiveDest, $RealHistory)) -eq $liveBefore)
+    Check 'live AddOns folder, real deploy history, lock and savedvars history untouched' ((Snapshot @($LiveDest, $RealHistory, $RealLock, $RealSvHist)) -eq $liveBefore)
     Remove-Item -LiteralPath $Sandbox -Recurse -Force -ErrorAction SilentlyContinue
 }
 
