@@ -5,11 +5,6 @@ local failures = {}
 local function section(fn) local s, e = pcall(fn); if not s then failures[#failures + 1] = tostring(e) end end
 local function ok(c, msg) if not c then error("run63 FAIL: " .. msg, 0) end end
 
-C_Spell = { GetSpellInfo = function(x)
-  if x == 403 or tostring(x):lower() == "lightning bolt" then return { spellID = 403, name = "Lightning Bolt" } end
-end, GetSpellName = function(id) if id == 403 then return "Lightning Bolt" end end }
-IsPlayerSpell = function(id) return id == 403 end
-
 -- count the commands the controls send
 local cmds = {}
 local realSlash = SlashCmdList.UPGRADESCOUT
@@ -31,21 +26,6 @@ section(function()
   b:ClearFocus(); ok(fired == 0, "mock: ClearFocus on an unfocused box fired focus-lost")
   b:SetFocus(); b:ClearFocus(); ok(fired == 1, "mock: ClearFocus on a focused box did not fire focus-lost")
 end)
-
--- criterion 1: Enter on a bad spell name leaves the red message on screen
-local function reject(previous)
-  UI.slash("track off"); DB.track = nil
-  if previous then A.Cal.Track.Set(previous) end
-  A.RefreshWindow()
-  UI.chat = {}
-  UI.enter(UpgradeScoutOptTrack, "Amnon")
-  ok(DB.track == previous, "criterion 1: DB.track is " .. tostring(DB.track) .. " after rejecting 'Amnon', want " .. tostring(previous))
-  ok(UI.chatText() == "", "criterion 1: the box printed to chat: [" .. UI.chatText() .. "]")
-  ok(UI.text():find("Amnon", 1, true), "criterion 1: after pressing Enter on 'Amnon' (previous " .. tostring(previous) .. ") the Settings show no message mentioning Amnon")
-  ok(UpgradeScoutOptTrack:GetText() == (previous or ""), "criterion 1: the box shows '" .. UpgradeScoutOptTrack:GetText() .. "', want the previous value")
-end
-section(function() ok(UpgradeScoutOptTrack, "criterion 1: no track box"); reject(nil) end)
-section(function() reject("Lightning Bolt") end)
 
 -- criterion 2: one Enter, one command
 section(function()

@@ -27,6 +27,4 @@ local a = Cal.Avoidance()
 print(string.format("   measured: %d swings, %d dodged = %.1f%%  (sheet says 4.5%%)", a.swings, a.dodge, a.dodgePct))
 print(string.format("   your hits: %d crit of %d = %.1f%% crit, biggest %d, biggest crit %d, %d avoided by the mob",
   a.out.crit, a.out.crit + a.out.hit, a.out.crit/(a.out.crit+a.out.hit)*100, a.out.max, a.out.maxCrit, a.out.dodged))
-print("--- the spell readout total")
-print("   Windfury so far:", tostring(Cal.TrackTotal("windfury")))
 print("errors", #A.Errs()); for _,e in ipairs(A.Errs()) do print(e) end

@@ -35,7 +35,7 @@ Type `/us` to open the UpgradeScout window:
 - **Weights** also shows a recommended stat priority for your character right now
 
 ## Settings
-The **Overview** tab has a Settings section, so you rarely need chat commands: tick boxes for the addon, bag marks, character pane numbers, minimap button, level scaling and combat measurements; number boxes for the bag-mark threshold, hit/expertise/defense caps, tank mix, equipment set and tracked spell (press Enter or click away to apply; bad input is ignored); buttons for the profile, what you score items for and mana importance. Changes made by chat commands show up in the window too.
+The **Overview** tab has a Settings section, so you rarely need chat commands: tick boxes for the addon, bag marks, character pane numbers, minimap button, level scaling and combat measurements; number boxes for the bag-mark threshold, hit/expertise/defense caps, tank mix and equipment set (press Enter or click away to apply; bad input is ignored); buttons for the profile, what you score items for and mana importance. Changes made by chat commands show up in the window too.
 
 A collapsed **Danger zone** at the bottom holds the things that delete data: clearing combat measurements (this character or all), clearing manual weights, and resetting the character pane panel position. Each one asks you to confirm first, in plain words, and can't be undone.
 
@@ -213,10 +213,7 @@ happen. A 4.5% dodge chance tells you nothing about whether anything is swinging
   measurement the damage profiles value it at zero rather than assuming you are tanking;
   the tank profiles still price it from their own model.
 
-`/us track <spell>` puts a movable readout on screen with that spell's running total and
-biggest hit — the Windfury counter a combat-log WeakAura used to do, rebuilt on the only
-data source Forever leaves open. `/us track off` hides it. `/us probe` reports what the
-game's damage meter is willing to tell us.
+`/us probe` reports what the game's damage meter is willing to tell us.
 
 ## When the game patches
 The addon records the game build it last saw. When that changes it says so at login, names
