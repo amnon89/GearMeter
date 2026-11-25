@@ -1,4 +1,4 @@
--- run59: typed commands refresh the open window; equipment-set box is pre-filled; track row is explained;
+-- run59: typed commands refresh the open window; equipment-set box is pre-filled;
 -- no Baganator line when Baganator is absent
 local H = dofile("./harness.lua")
 local UI = H.uiMock()
@@ -64,12 +64,6 @@ section(function()
   ok(not (DB.sets[CK] and DB.sets[CK][KEY]), "criterion 2: blanking the box did not clear the manual choice")
   A.RefreshWindow()
   ok(UpgradeScoutOptGearSet:GetText() == "Enh DPS", "criterion 2: after blanking, the box shows '" .. UpgradeScoutOptGearSet:GetText() .. "', want 'Enh DPS' again")
-end)
-
--- criterion 4: the track row says what it is
-section(function()
-  A.SetTab(1); A.RefreshWindow()
-  ok(UI.text():lower():find("on-screen", 1, true), "criterion 4: no 'on-screen' explanation next to the track box")
 end)
 
 -- criterion 3 (negative half): no Baganator, no Baganator line

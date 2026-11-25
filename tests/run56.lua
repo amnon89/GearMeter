@@ -44,7 +44,7 @@ section(function()
 for _, n in ipairs({ "UpgradeScoutOptEnabled", "UpgradeScoutOptBags", "UpgradeScoutOptDoll", "UpgradeScoutOptMinimap",
   "UpgradeScoutOptScale", "UpgradeScoutOptCalOn", "UpgradeScoutOptCalApply", "UpgradeScoutOptThreshold",
   "UpgradeScoutOptHitCap", "UpgradeScoutOptExpCap", "UpgradeScoutOptDefCap", "UpgradeScoutOptTank",
-  "UpgradeScoutOptGearSet", "UpgradeScoutOptTrack", "UpgradeScoutOptProfile_auto",
+  "UpgradeScoutOptGearSet", "UpgradeScoutOptProfile_auto",
   "UpgradeScoutOptGear_auto", "UpgradeScoutOptGear_solo", "UpgradeScoutOptGear_dungeon", "UpgradeScoutOptGear_raid",
   "UpgradeScoutOptMana_auto", "UpgradeScoutOptMana_low", "UpgradeScoutOptMana_med", "UpgradeScoutOptMana_high",
   "UpgradeScoutOptDangerToggle" }) do
@@ -80,7 +80,7 @@ section(function()
 UI.chat = {}
 UI.slash("help")
 local helpText = UI.chatText()
-for _, w in ipairs({ "status", "profile", "track", "probe", "trace", "gearset", "gear", "log", "hitcap", "expcap",
+for _, w in ipairs({ "status", "profile", "probe", "trace", "gearset", "gear", "log", "hitcap", "expcap",
   "defcap", "mana", "scale", "set", "unset", "reset", "bags", "threshold", "tank", "doll", "minimap", "debug",
   "errors", "on" }) do
   ok(helpText:find("/us " .. w, 1, true), "criterion 2: /us help does not list '/us " .. w .. "'")

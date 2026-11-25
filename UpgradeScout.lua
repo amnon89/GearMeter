@@ -21,10 +21,9 @@ do -- scoped: only InitDB reads these (main chunk's 200-local cap, see CLAUDE.md
     debug     = false,  -- show parsed item stats in tooltips
     overrides = {},     -- overrides[profile][stat] = weight
     caps      = {},     -- caps[profile] = { hit = x, exp = y }
-    profiles  = {},
+    profiles  = {},     -- profiles["Name-Realm"] = profile key (manual choice)
     sets      = {},     -- character -> profile -> equipment set name
     bank      = {},     -- character -> weapon links seen the last time the bank was open
-    track     = nil,    -- spell name shown in the on-screen readout (/us track)     -- profiles["Name-Realm"] = profile key (manual choice)
     bags      = true,   -- mark upgrades in bags
     bagThreshold = 1,   -- minimum % damage gain to mark an item in bags
     doll = true,        -- numbers, colours and glow on the character pane
@@ -4011,32 +4010,6 @@ do
   Cal.AvoidFrom = AvoidFrom
   function Cal.Avoidance() return AvoidFrom(Store(false)) end
 
-  -- A live readout for one spell: its running total this session and the biggest single
-  -- hit, the way a combat-log WeakAura used to do it. The log is closed to addons here, so
-  -- the total comes from the game's own meter (which already separates Windfury Weapon
-  -- from your white hits) and the biggest hit from UNIT_COMBAT on your target.
-  function Cal.TrackTotal(name)
-    if not name then return nil end
-    local s = Store(false)
-    if not s or not s.src then return nil end
-    local want, total = name:lower(), nil
-    for n, e in pairs(s.src) do
-      if n:lower():find(want, 1, true) then total = (total or 0) + (e.d or 0) end
-    end
-    return total
-  end
-
-  -- the meter's own spelling of a source it has recorded under exactly this name
-  -- (case-insensitive), or nil. Procs like Windfury Attack are never in the spellbook,
-  -- so this is the only way to know they are real for this character.
-  function Cal.TrackName(name)
-    local s = name and Store(false)
-    if not s or not s.src then return nil end
-    local want = name:lower()
-    for n in pairs(s.src) do if n:lower() == want then return n end end
-    return nil
-  end
-
   -- what the meter is willing to tell us about a spell, so we stop guessing
   function Cal.Probe()
     local out = { "UNIT_COMBAT: " .. (Cal.sawUnitCombat and "firing" or "not seen yet")
@@ -4091,7 +4064,6 @@ do
       if e == "PLAYER_REGEN_DISABLED" then SafeCall("combat meter", FightStart)
       elseif e == "PLAYER_REGEN_ENABLED" then
         SafeCall("combat meter", FightEnd)
-        if DB.track and Cal.TrackRefresh then SafeCall("spell readout", Cal.TrackRefresh) end
       end
     end)
     f:SetScript("OnUpdate", function(_, elapsed)
@@ -4897,14 +4869,6 @@ local function BuildWindow()
       f.Run("gearset " .. k .. " " .. text)
     end)
   rows[#rows + 1] = setRow
-  rows[#rows + 1] = Row("On-screen counter for one spell (blank = off)", "UpgradeScoutOptTrack", 200, false,
-    function() return DB.track or "" end,
-    function(self, text)
-      text = Trim(text)
-      f.Run("track " .. (text == "" and "off" or text))
-      if type(f.trackErr) == "string" then self:SetText(self.get()) end -- rejected: show what is really tracked
-    end)
-  local trackErr = Lbl(s, "")
 
   -- groups of buttons: the active one is highlighted
   local function Group(label, scoring, w, per, specs)
@@ -4993,13 +4957,6 @@ local function BuildWindow()
         if not r.box:HasFocus() then r.box:SetText(r.box.get()) end
         y = y - 26
       end
-    end
-    -- why the last spell name typed into the counter box was refused (set by /us track)
-    local terr = type(f.trackErr) == "string" -- a type check: frame fields can be methods
-    trackErr:SetShown(terr)
-    if terr then
-      trackErr:SetText("|cffe3725f" .. f.trackErr .. "|r")
-      Pos(s, trackErr, 4, y); y = y - trackErr:GetStringHeight() - 6
     end
     y = PlaceGroup(gProf, prof ~= nil, y)
     if prof then
@@ -5281,97 +5238,6 @@ local function PlaceMinimapButton()
   minimapBtn:SetPoint("CENTER", Minimap, "CENTER", x * r, y * r)
 end
 
--- Live spell readout. Hung off Cal rather than taking a name of its own: the file is
--- close to Lua's 200-local ceiling.
-Cal.Track = {}
-do
-  local f
-  local function Short(n)
-    n = n or 0
-    if n >= 1000000 then return string.format("%.2fm", n / 1000000) end
-    if n >= 10000 then return string.format("%.1fk", n / 1000) end
-    return string.format("%d", n)
-  end
-  local function Build()
-    if f then return f end
-    f = CreateFrame("Frame", "UpgradeScoutTrack", UIParent)
-    f:SetSize(190, 40)
-    f:SetPoint("CENTER", UIParent, "CENTER", DB.trackX or 260, DB.trackY or 160)
-    f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton")
-    f:SetClampedToScreen(true)
-    f:SetScript("OnDragStart", f.StartMoving)
-    f:SetScript("OnDragStop", function(self)
-      self:StopMovingOrSizing()
-      local cx, cy = UIParent:GetCenter()
-      local x, y = self:GetCenter()
-      DB.trackX, DB.trackY = math.floor(x - cx + 0.5), math.floor(y - cy + 0.5)
-    end)
-    local bg = f:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints(); bg:SetColorTexture(0, 0, 0, 0.45)
-    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    f.title:SetPoint("TOPLEFT", 6, -5)
-    f.big = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-    f.big:SetPoint("BOTTOMLEFT", 6, 5)
-    f.right = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    f.right:SetPoint("BOTTOMRIGHT", -6, 6)
-    f:Hide()
-    return f
-  end
-
-  local function Refresh()
-    if not DB.track then return end
-    local fr = Build()
-    local total = Cal.TrackTotal and Cal.TrackTotal(DB.track)
-    local a = Cal.Avoidance and Cal.Avoidance()
-    local best = a and a.out and a.out.max or 0
-    fr.title:SetText("|cffe6c36a" .. DB.track .. "|r")
-    fr.big:SetText(total and ("|cff7fe08a" .. Short(total) .. "|r") or "|cff7a715f-|r")
-    fr.right:SetText(best > 0 and ("|cff999999biggest " .. Short(best) .. "|r") or "")
-    fr:Show()
-  end
-  Cal.Track.Refresh = Refresh
-
-  function Cal.Track.Set(name)
-    DB.track = name
-    -- the spell is per character (a Hunter can't track Stormstrike); DB.track is only
-    -- this session's copy, reloaded from trackBy at login (Cal.Track.Login)
-    DB.trackBy = DB.trackBy or {}
-    DB.trackBy[CharKey()] = name
-    if not name then if f then f:Hide() end return end
-    -- where it appears: where you dragged it last; else, never dragged, beside the open
-    -- UpgradeScout window (otherwise it opens behind it); else the old default spot
-    local fr = Build()
-    fr:ClearAllPoints()
-    if DB.trackX and DB.trackY then
-      fr:SetPoint("CENTER", UIParent, "CENTER", DB.trackX, DB.trackY)
-    elseif win and win:IsShown() and win:GetRight() then
-      if win:GetRight() + 8 + 190 <= UIParent:GetWidth() then
-        fr:SetPoint("TOPLEFT", win, "TOPRIGHT", 8, 0)
-      else
-        fr:SetPoint("TOPRIGHT", win, "TOPLEFT", -8, 0)
-      end
-    else
-      fr:SetPoint("CENTER", UIParent, "CENTER", 260, 160)
-    end
-    Refresh()
-  end
-  function Cal.Track.Shown() return f and f:IsShown() end
-
-  -- at login: this character's own spell. Before 0.26.5 one spell was saved for the whole
-  -- account; it goes to the first character that can actually produce it.
-  function Cal.Track.Login()
-    if DB.trackBy == nil then DB.trackLegacy, DB.trackBy = DB.track, {} end
-    local ck = CharKey()
-    local name = DB.trackBy[ck]
-    local old = DB.trackLegacy
-    if not name and old and (KnowsSpell(old) or Cal.TrackName(old)) then
-      name, DB.trackLegacy = old, nil
-    end
-    if name then Cal.Track.Set(name) else DB.track = nil; if f then f:Hide() end end
-  end
-  Cal.TrackRefresh = Refresh          -- Cal runs earlier in the file and calls back here
-end
-
 local function CreateMinimapButton()
   -- shared library route (minimap button bags, SexyMap, ElvUI, etc.)
   local LDB = LibStub and LibStub("LibDataBroker-1.1", true)
@@ -5449,7 +5315,6 @@ local function HandleSlash(msg)
 /us status  print profile and weights in chat
 /us profile auto||]] .. table.concat(ORDER, "||") .. [[
 
-/us track <spell>||off  on-screen running total and biggest hit for one spell
 /us probe  what the game's damage meter will tell us
 /us trace on||off  record raw swing and cast events, then /us trace to read them
 /us gearset  which equipment set each profile is judged against
@@ -5568,33 +5433,6 @@ local function HandleSlash(msg)
       end
       Print("/us gearset <profile> <set name>, or /us gearset <profile> auto")
     end
-  elseif cmd == "track" then
-    local rest = (msg or ""):match("^%s*%S+%s+(.+)$")
-    rest = rest and rest:match("^(.-)%s*$")
-    if win then win.trackErr = nil end
-    if not rest or rest == "" or rest:lower() == "off" then
-      Cal.Track.Set(nil); Print("spell readout off")
-    else
-      -- only a spell this character knows, or a name the damage meter has actually
-      -- recorded (procs, melee), stored in the game's own spelling
-      local real
-      if KnowsSpell(rest) then
-        local info = C_Spell and C_Spell.GetSpellInfo and C_Spell.GetSpellInfo(rest)
-        real = (info and info.name) or (GetSpellInfo and GetSpellInfo(rest)) or rest
-      end
-      real = real or Cal.TrackName(rest)
-      if not real then
-        local why = "'" .. rest .. "' isn't a spell you know, and nothing by that name has done damage this session - check the spelling"
-        if win then win.trackErr = why end
-        Print(why)
-        return
-      end
-      rest = real
-      Cal.Track.Set(rest)
-      Print("tracking '" .. rest .. "' - drag the box to move it, /us track off to hide")
-      local t = Cal.TrackTotal and Cal.TrackTotal(rest)
-      Print(t and string.format("so far this session: %d", t) or "nothing recorded for that name yet")
-    end
   elseif cmd == "trace" then
     local a = (msg or ""):match("^%s*%S+%s+(%S+)")
     if a == "on" then
@@ -5684,7 +5522,8 @@ ev:SetScript("OnEvent", function(self, event, name)
     SafeCall("character pane", Doll.Hook)
     SafeCall("minimap button", CreateMinimapButton)
     SafeCall("combat meter", Cal.Hook)
-    SafeCall("spell readout", Cal.Track.Login)
+    -- the one-spell on-screen readout was removed in 0.27.0; drop what it saved
+    DB.track, DB.trackBy, DB.trackLegacy, DB.trackX, DB.trackY = nil, nil, nil, nil, nil
     local function check()
       SafeCall("talent check", function()
         talentCache = nil
