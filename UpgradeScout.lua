@@ -4620,15 +4620,112 @@ local function RefreshWindow()
   end
   ShowText(text, more)
   for i, b in ipairs(tabButtons) do
-    if i == currentTab then b:LockHighlight() else b:UnlockHighlight() end
+    if b.usSideTab == true then
+      b:SetChecked(i == currentTab)
+    elseif b.usTopTab == true then
+      if i == currentTab then PanelTemplates_SelectTab(b) else PanelTemplates_DeselectTab(b) end
+    elseif i == currentTab then b:LockHighlight() else b:UnlockHighlight() end
   end
+  if type(win.pageTitle) == "table" then win.pageTitle:SetText(TABS[currentTab] or "") end
   if win.profileLabel then
     win.profileLabel:SetText(prof and (IconOf(prof) .. " " .. prof.name) or "")
   end
 end
 
+-- WoW Forever's control art, as Questie's options draw it (Modules/Options/QuestieOptionsControls.lua): the red
+-- 128-RedButton atlas in left/centre/right slices for buttons, checkbox-minimal / checkmark-minimal for checkboxes.
+-- Applied over the classic templates in place (their text, Enable/Disable and LockHighlight keep working), and only
+-- when the client has the atlases; otherwise the control keeps its classic look. On Doll (the UI module) to keep the
+-- main chunk's local count down.
+do
+  local function hasAtlas(name)
+    if type(C_Texture) ~= "table" or type(C_Texture.GetAtlasInfo) ~= "function" then return false end
+    local okA, info = pcall(C_Texture.GetAtlasInfo, name)
+    return okA and type(info) == "table"
+  end
+  local function slices(b, suffix, h)
+    -- the art is 128 tall with 114 / 292 wide ends; scale them to the button's height (and width, if narrow)
+    local w = b:GetWidth() or 0
+    local l, r = math.floor(114 * h / 128), math.floor(292 * h / 128)
+    if w > 0 and l + r > w then local k = w / (l + r); l, r = math.floor(l * k), math.floor(r * k) end
+    local left = b:CreateTexture(nil, "BACKGROUND")
+    left:SetPoint("LEFT", b, "LEFT", 0, 0); left:SetSize(l, h); left:SetAtlas("128-RedButton-Left" .. suffix, false)
+    local right = b:CreateTexture(nil, "BACKGROUND")
+    right:SetPoint("RIGHT", b, "RIGHT", 0, 0); right:SetSize(r, h); right:SetAtlas("128-RedButton-Right" .. suffix, false)
+    local mid = b:CreateTexture(nil, "BACKGROUND")
+    mid:SetPoint("LEFT", left, "RIGHT", 0, 0); mid:SetPoint("RIGHT", right, "LEFT", 0, 0); mid:SetHeight(h)
+    mid:SetAtlas("_128-RedButton-Center" .. suffix, false)
+    if mid.SetHorizTile then mid:SetHorizTile(true) end
+    return { left, mid, right }
+  end
+  local function show(set, on) for _, t in ipairs(set) do t:SetShown(on) end end
+  function Doll.ForeverButton(b)
+    if not (b and hasAtlas("128-RedButton-Left") and hasAtlas("_128-RedButton-Center")) then return end
+    -- hide the classic art: its scripts keep swapping these textures, so fade rather than hide them
+    for _, k in ipairs({ "Left", "Middle", "Right" }) do
+      if type(b[k]) == "table" and b[k].SetAlpha then b[k]:SetAlpha(0) end
+    end
+    for _, g in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetDisabledTexture" }) do
+      local t = type(b[g]) == "function" and b[g](b)
+      if type(t) == "table" and t.SetAlpha then t:SetAlpha(0) end
+    end
+    local h = b:GetHeight() or 22
+    local normal, pressed, disabled = slices(b, "", h), slices(b, "-Pressed", h), slices(b, "-Disabled", h)
+    local function paint(self)
+      local on = self:IsEnabled()
+      show(disabled, not on); show(pressed, on and self.usPressed == true); show(normal, on and self.usPressed ~= true)
+    end
+    if b.SetHighlightAtlas and hasAtlas("128-RedButton-Highlight") then b:SetHighlightAtlas("128-RedButton-Highlight") end
+    b:HookScript("OnMouseDown", function(self, btn) if btn == "LeftButton" then self.usPressed = true; paint(self) end end)
+    b:HookScript("OnMouseUp", function(self) self.usPressed = nil; paint(self) end)
+    b:HookScript("OnEnable", paint); b:HookScript("OnDisable", paint)
+    b:HookScript("OnShow", paint)
+    paint(b)
+  end
+  function Doll.ForeverCheck(cb)
+    if not (cb and hasAtlas("checkbox-minimal") and hasAtlas("checkmark-minimal")) then return end
+    local function set(getter, atlas, blend, alpha)
+      local t = type(cb[getter]) == "function" and cb[getter](cb)
+      if type(t) == "table" and t.SetAtlas then
+        t:SetAtlas(atlas, false); t:SetTexCoord(0, 1, 0, 1)
+        if blend then t:SetBlendMode(blend) end
+        if alpha then t:SetAlpha(alpha) end
+      end
+    end
+    set("GetNormalTexture", "checkbox-minimal")
+    set("GetPushedTexture", "checkbox-minimal")
+    set("GetHighlightTexture", "checkbox-minimal", "ADD", 0.35)
+    set("GetCheckedTexture", "checkmark-minimal")
+    set("GetDisabledCheckedTexture", hasAtlas("checkmark-minimal-disabled") and "checkmark-minimal-disabled" or "checkmark-minimal")
+  end
+end
+
 local function BuildWindow()
-  local ok, f = pcall(CreateFrame, "Frame", "UpgradeScoutFrame", UIParent, "BasicFrameTemplateWithInset")
+  -- WoW Forever's own look (what ForeverGold and Questie use): the client's Mainline PortraitFrameTemplate (gold-tinted
+  -- metal NineSlice border, rock background, round portrait, red close button) with PanelTopTabButtonTemplate tabs.
+  -- Used only when the client says it knows the template; otherwise the classic frame below, as before.
+  local function known(t)
+    if type(C_XMLUtil) ~= "table" or type(C_XMLUtil.GetTemplateInfo) ~= "function" then return false end
+    local okT, info = pcall(C_XMLUtil.GetTemplateInfo, t)
+    return okT and type(info) == "table"
+  end
+  local ok, f
+  if known("PortraitFrameTemplate") then
+    ok, f = pcall(CreateFrame, "Frame", "UpgradeScoutFrame", UIParent, "PortraitFrameTemplate")
+    if ok and f then
+      f.usForever = true
+      if f.SetTitle then f:SetTitle("UpgradeScout") end
+      if f.SetPortraitToAsset then pcall(f.SetPortraitToAsset, f, "Interface\\Icons\\INV_Misc_Spyglass_02") end
+      -- Questie's Forever background (QuestieOptionsWindow.lua): the template's Bg as a dark brown at 85%
+      if type(f.Bg) == "table" and f.Bg.SetColorTexture then f.Bg:SetColorTexture(30 / 255, 23 / 255, 18 / 255, 0.85) end
+      if type(f.NineSlice) == "table" and f.NineSlice.SetBorderColor then pcall(f.NineSlice.SetBorderColor, f.NineSlice, 1, 0.84, 0.45, 1) end
+      -- the template's close goes through HideUIPanel; this window isn't a managed panel
+      if type(f.CloseButton) == "table" then f.CloseButton:SetScript("OnClick", function() f:Hide() end) end
+    end
+  end
+  if not (ok and f) then
+    ok, f = pcall(CreateFrame, "Frame", "UpgradeScoutFrame", UIParent, "BasicFrameTemplateWithInset")
+  end
   if not ok or not f then
     f = CreateFrame("Frame", "UpgradeScoutFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
     if f.SetBackdrop then
@@ -4647,22 +4744,98 @@ local function BuildWindow()
   f:SetScript("OnDragStop", f.StopMovingOrSizing)
   tinsert(UISpecialFrames, "UpgradeScoutFrame") -- Escape closes it
 
-  local title = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  title:SetPoint("TOP", 0, -6)
-  title:SetText("UpgradeScout")
+  if f.usForever ~= true then
+    local title = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    title:SetPoint("TOP", 0, -6)
+    title:SetText("UpgradeScout")
+  end
   f.profileLabel = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   f.profileLabel:SetPoint("BOTTOMLEFT", 14, 14)
 
+  local sideTabs = f.usForever == true and known("LargeSideTabButtonTemplate")
+  local topTabs = not sideTabs and f.usForever == true and known("PanelTopTabButtonTemplate") and type(PanelTemplates_TabResize) == "function"
+    and type(PanelTemplates_SelectTab) == "function" and type(PanelTemplates_DeselectTab) == "function"
+  if topTabs then f:SetWidth(700) end -- the top-tab row starts right of the portrait and needs the room
+  if sideTabs then
+    -- the open tab's name as the page heading under the title bar (the side tabs are icons only)
+    f.pageTitle = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    f.pageTitle:SetPoint("TOP", f, "TOP", 0, -32)
+  end
+  local TAB_ICONS = { "INV_Misc_Note_01", "INV_Chest_Chain_05", "INV_Ingot_03", "INV_Misc_Book_11", "INV_Scroll_03",
+    "INV_Sword_04", "INV_Misc_QuestionMark" }
   for i, name in ipairs(TABS) do
-    local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    b:SetSize(80, 22)
-    b:SetPoint("TOPRIGHT", f, "TOPRIGHT", -14 - (#TABS - i) * 82, -28)
-    b:SetText(name)
-    b:SetScript("OnClick", function() currentTab = i; SafeCall("window", RefreshWindow) end)
-    tabButtons[i] = b
+    local b
+    if sideTabs then
+      -- Forever side tabs (as ForeverGold): square icon tabs down the window's right edge, the name on hover
+      local okS, s = pcall(CreateFrame, "Frame", nil, f, "LargeSideTabButtonTemplate")
+      if okS and s and type(s.SetChecked) == "function" and type(s.SetCustomOnMouseUpHandler) == "function" and type(s.Icon) == "table" then
+        b = s
+        b.usSideTab = true
+        b.Icon:SetTexture("Interface\\Icons\\" .. (TAB_ICONS[i] or "INV_Misc_QuestionMark"))
+        if type(b.SetFillToInterior) == "function" then pcall(b.SetFillToInterior, b, true) end
+        b:EnableMouse(true)
+        if i == 1 then b:SetPoint("TOPLEFT", f, "TOPRIGHT", 0, -48) else b:SetPoint("TOPLEFT", tabButtons[i - 1], "BOTTOMLEFT", 0, -2) end
+        b:SetCustomOnMouseUpHandler(function(_, button, upInside)
+          if button == "LeftButton" and upInside then currentTab = i; SafeCall("window", RefreshWindow) end
+        end)
+        b:HookScript("OnEnter", function(self)
+          GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetText(name); GameTooltip:Show()
+        end)
+        b:HookScript("OnLeave", function() GameTooltip:Hide() end)
+        b:SetChecked(false)
+        tabButtons[i] = b
+      elseif okS and s then
+        s:Hide()
+      end
+    end
+    if b then
+      -- side tab already wired
+    elseif topTabs then
+      -- Forever top tabs: a row right of the portrait, sized to their labels by the client's helper
+      b = CreateFrame("Button", nil, f, "PanelTopTabButtonTemplate")
+      b.usTopTab = true
+      b:SetText(name)
+      pcall(PanelTemplates_TabResize, b, 0, nil, 64)
+      if i == 1 then b:SetPoint("TOPLEFT", f, "TOPLEFT", 58, -26) else b:SetPoint("LEFT", tabButtons[i - 1], "RIGHT", 2, 0) end
+    else
+      b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+      b:SetSize(80, 22)
+      b:SetPoint("TOPRIGHT", f, "TOPRIGHT", -14 - (#TABS - i) * 82, -28)
+      b:SetText(name)
+    end
+    if b.usSideTab ~= true then -- a side tab is a Frame: it has no OnClick and is wired above
+      b:SetScript("OnClick", function() currentTab = i; SafeCall("window", RefreshWindow) end)
+      tabButtons[i] = b
+    end
   end
 
-  local scroll = CreateFrame("ScrollFrame", "UpgradeScoutScroll", f, "UIPanelScrollFrameTemplate")
+  -- Forever: a plain ScrollFrame driven by the client's MinimalScrollBar (Questie's options scroll bar),
+  -- right of the text; otherwise the classic scroll frame template with its own bar
+  local scroll
+  if f.usForever == true and known("MinimalScrollBar") and type(ScrollUtil) == "table"
+    and type(ScrollUtil.InitScrollFrameWithScrollBar) == "function" then
+    scroll = CreateFrame("ScrollFrame", "UpgradeScoutScroll", f)
+    local okB, bar = pcall(CreateFrame, "EventFrame", "UpgradeScoutScrollBar", f, "MinimalScrollBar")
+    if okB and bar and pcall(ScrollUtil.InitScrollFrameWithScrollBar, scroll, bar) then
+      bar:SetPoint("TOPLEFT", scroll, "TOPRIGHT", 8, 0)
+      bar:SetPoint("BOTTOMLEFT", scroll, "BOTTOMRIGHT", 8, 0)
+      scroll.usBar = bar
+      if not scroll:GetScript("OnMouseWheel") then -- the wheel, if the client's helper didn't wire it
+        scroll:EnableMouseWheel(true)
+        scroll:SetScript("OnMouseWheel", function(self, delta)
+          local range = self:GetVerticalScrollRange() or 0
+          self:SetVerticalScroll(math.max(0, math.min(range, self:GetVerticalScroll() - delta * 40)))
+        end)
+      end
+    else
+      if okB and bar then bar:Hide() end
+      scroll:Hide()
+      scroll = nil
+    end
+  end
+  if not scroll then
+    scroll = CreateFrame("ScrollFrame", f.usForever == true and "UpgradeScoutScrollClassic" or "UpgradeScoutScroll", f, "UIPanelScrollFrameTemplate")
+  end
   scroll:SetPoint("TOPLEFT", 14, -60)
   scroll:SetPoint("BOTTOMRIGHT", -32, 32)
   f.scroll = scroll
@@ -4688,7 +4861,7 @@ local function BuildWindow()
   local prev
   for i, opt in ipairs({ { "auto", "Auto" }, { "solo", "Solo" }, { "dungeon", "Dungeons" }, { "raid", "Raids" } }) do
     local b = CreateFrame("Button", nil, gear, "UIPanelButtonTemplate")
-    b:SetSize(100, 22)
+    b:SetSize(100, 22); Doll.ForeverButton(b)
     if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("LEFT", gl, "RIGHT", 10, 0) end
     b:SetText(opt[2])
     b:SetScript("OnClick", function()
@@ -4725,7 +4898,7 @@ local function BuildWindow()
   winScrollChild = child
   -- Overview: "Click to read more" button, placed under the TL;DR by ShowText
   local more = CreateFrame("Button", nil, child, "UIPanelButtonTemplate")
-  more:SetSize(170, 22)
+  more:SetSize(170, 22); Doll.ForeverButton(more)
   more:SetScript("OnClick", function()
     win.overviewExpanded = not win.overviewExpanded
     SafeCall("window", RefreshWindow)
@@ -4771,6 +4944,7 @@ local function BuildWindow()
   local function Btn(parent, name, text, w, fn)
     local b = CreateFrame("Button", name, parent, "UIPanelButtonTemplate")
     b:SetSize(w, 22); b:SetText(text); b:SetScript("OnClick", fn)
+    Doll.ForeverButton(b)
     return b
   end
   local function Pos(parent, w, x, y) w:ClearAllPoints(); w:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y) end
@@ -4809,7 +4983,7 @@ local function BuildWindow()
 
   local function Check(name, text, get, fn)
     local cb = CreateFrame("CheckButton", name, s, "UICheckButtonTemplate")
-    cb:SetSize(24, 24)
+    cb:SetSize(24, 24); Doll.ForeverCheck(cb)
     cb:SetScript("OnClick", function(self) fn(self:GetChecked() and true or false) end)
     local l = Lbl(s, text, nil, 230)
     l:SetPoint("LEFT", cb, "RIGHT", 2, 0)
@@ -5012,7 +5186,7 @@ local function BuildWindow()
       function() f.Run("reset") end)
   end)
   local wAll = CreateFrame("CheckButton", "UpgradeScoutWeightsAll", we, "UICheckButtonTemplate")
-  wAll:SetSize(24, 24)
+  wAll:SetSize(24, 24); Doll.ForeverCheck(wAll)
   wAll:SetScript("OnClick", function(self) f.weightsAll = self:GetChecked() and true or false; SafeCall("window", RefreshWindow) end)
   local wAllLbl = Lbl(we, "Show every stat", nil, 130)
   wAllLbl:SetPoint("LEFT", wAll, "RIGHT", 2, 0)
@@ -5189,7 +5363,7 @@ local function ToggleProfileMenu()
     local b = f.buttons[i]
     if not b then
       b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-      b:SetSize(wide, 22)
+      b:SetSize(wide, 22); Doll.ForeverButton(b)
       b:SetPoint("TOP", f, "TOP", 0, -28 - (i - 1) * 24)
       f.buttons[i] = b
     end
