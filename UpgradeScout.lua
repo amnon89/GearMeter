@@ -3858,17 +3858,39 @@ do
   end
   Cal.TryRead = TryRead
 
+  -- true / false, or nil when the game won't say. On WoW Forever AuraUtil.FindAuraByName
+  -- throws (its data provider lacks GetAuraDataBySpellName), which once left every buff
+  -- uptime empty. And in combat the game hides buffs: a hidden buff reads exactly like a
+  -- missing one, so "not up" is only believed when the game says this aura isn't hidden.
   local function HasBuff(unit, name)
     if not UnitExists or not UnitExists(unit) then return false end
-    if AuraUtil and AuraUtil.FindAuraByName then return AuraUtil.FindAuraByName(name, unit, "HELPFUL") ~= nil end
-    if UnitBuff then
-      for i = 1, 40 do
-        local n = UnitBuff(unit, i)
-        if not n then break end
-        if n == name then return true end
-      end
+    local P = C_Secrets and C_Secrets.ShouldSpellAuraBeSecret
+    if P then
+      local ok, hid = pcall(P, name)
+      if not ok or secret(hid) or hid ~= false then return nil end
     end
-    return false
+    local UA = C_UnitAuras
+    if UA and UA.GetAuraDataBySpellName then
+      local ok, aura = pcall(UA.GetAuraDataBySpellName, unit, name, "HELPFUL")
+      if ok and not secret(aura) then return aura ~= nil end
+    end
+    if UnitBuff then
+      local ok, found = pcall(function()
+        for i = 1, 40 do
+          local n = UnitBuff(unit, i)
+          if n == nil then return false end
+          if secret(n) then return nil end
+          if n == name then return true end
+        end
+        return false
+      end)
+      if ok and found ~= nil then return found end
+    end
+    if AuraUtil and AuraUtil.FindAuraByName then
+      local ok, a = pcall(AuraUtil.FindAuraByName, name, unit, "HELPFUL")
+      if ok and not secret(a) then return a ~= nil end
+    end
+    return nil
   end
 
   local function ManaFrac()
@@ -3887,7 +3909,12 @@ do
     if okm and m and m < 0.2 then s.manaLow = s.manaLow + 1 end
     for _, wb in ipairs(WATCH[key] or {}) do
       local ok, has = pcall(HasBuff, wb[1], wb[2])
-      if ok and has == true then s.buffs[wb[2]] = (s.buffs[wb[2]] or 0) + 1 end
+      -- only samples the game actually answered count, so a hidden buff isn't read as 0% uptime
+      if ok and has ~= nil then
+        s.buffN = s.buffN or {}
+        s.buffN[wb[2]] = (s.buffN[wb[2]] or 0) + 1
+        if has then s.buffs[wb[2]] = (s.buffs[wb[2]] or 0) + 1 end
+      end
     end
   end
 
@@ -3919,10 +3946,11 @@ do
       if s.time > 10800 then
         s.time, s.fights = s.time / 2, math.floor(s.fights / 2)
         for _, e in pairs(s.src or {}) do e.d = e.d / 2 end
-        for _, k in ipairs({ "samples", "manaLow", "manaEnd", "manaEndN", "manaStart", "manaStartN", "down", "downN" }) do
+        for _, k in ipairs({ "samples", "manaLow", "manaEnd", "manaEndN", "manaStart", "manaStartN", "down", "downN", "lb" }) do
           if type(s[k]) == "number" then s[k] = s[k] / 2 end
         end
         for k, v in pairs(s.buffs or {}) do if type(v) == "number" then s.buffs[k] = v / 2 end end
+        for k, v in pairs(s.buffN or {}) do if type(v) == "number" then s.buffN[k] = v / 2 end end
         for _, e in pairs(s.heal or {}) do e.h = e.h / 2 end
       end
       s.fights = s.fights + 1
@@ -4066,6 +4094,18 @@ do
       end
       if e == "UNIT_SPELLCAST_SUCCEEDED" then
         Trace("cast", unit, SpellName(descriptor) or tostring(descriptor))
+        -- every Lightning Bolt you cast, kept with the rest of this context's data. This event
+        -- carries no cast time, so a Maelstrom Weapon instant bolt can't be told from a hard
+        -- cast here: this counts them all.
+        if unit == "player" and not secret(descriptor) then
+          SafeCall("combat meter", function()
+            local n = SpellName(descriptor)
+            if not secret(n) and n == "Lightning Bolt" then
+              local s = Store(true)
+              if s then s.lb = (s.lb or 0) + 1 end
+            end
+          end)
+        end
         return
       end
       if e == "PLAYER_REGEN_DISABLED" then SafeCall("combat meter", FightStart)
@@ -4166,7 +4206,10 @@ do
     end
     if (s.samples or 0) > 0 then
       m.buffs = {}
-      for k, v in pairs(s.buffs or {}) do m.buffs[k] = v / s.samples end
+      for k, v in pairs(s.buffs or {}) do
+        local n = s.buffN and s.buffN[k]
+        if n and n > 0 then m.buffs[k] = math.min(1, v / n) end
+      end
     end
     local score, parts = ManaScore(s)
     if score then
@@ -4235,6 +4278,25 @@ do
         end
       elseif Cal.sawUnitCombat == false then
         t[#t + 1] = "\n" .. GRAY .. "No avoidance counted yet - fight something and come back.|r"
+      end
+    end
+    -- Flurry uptime and Lightning Bolt casts, next to your own hits
+    if s then
+      local chips = {}
+      for _, wb in ipairs(WATCH[key] or {}) do
+        if wb[2] == "Flurry" and (s.samples or 0) > 0 then
+          local n = s.buffN and s.buffN.Flurry or 0
+          chips[#chips + 1] = n > 0 and string.format("Flurry up=%d%%", Pct((s.buffs.Flurry or 0) / n)) or "Flurry up=hidden in combat"
+        end
+      end
+      if (s.lb or 0) > 0 then
+        chips[#chips + 1] = string.format("Lightning Bolt=%d casts", math.floor(s.lb + 0.5))
+        if (s.time or 0) > 0 then chips[#chips + 1] = string.format("per minute=%.1f", s.lb / (s.time / 60)) end
+      end
+      if #chips > 0 then
+        t[#t + 1] = H("Flurry and Lightning Bolt")
+        t[#t + 1] = "@@chips~" .. table.concat(chips, ";")
+        t[#t + 1] = GRAY .. "Every Lightning Bolt is counted: the game doesn't say which ones a Maelstrom Weapon proc made instant.|r"
       end
     end
     do
@@ -4346,8 +4408,13 @@ do
     if watch and s.samples > 0 then
       t[#t + 1] = H("Buff uptime in combat")
       for _, wb in ipairs(watch) do
-        local f = (s.buffs[wb[2]] or 0) / s.samples
-        t[#t + 1] = string.format("@@bar~%s~%.3f~%s~%d%%", wb[2], f, COL.green, Pct(f))
+        local n = s.buffN and s.buffN[wb[2]] or 0
+        if n > 0 then
+          local f = math.min(1, (s.buffs[wb[2]] or 0) / n)
+          t[#t + 1] = string.format("@@bar~%s~%.3f~%s~%d%%", wb[2], f, COL.green, Pct(f))
+        else
+          t[#t + 1] = string.format("@@bar~%s~0~%s~hidden in combat (the game doesn't show it to addons)", wb[2], COL.gray)
+        end
       end
     end
 
