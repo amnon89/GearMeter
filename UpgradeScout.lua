@@ -658,7 +658,13 @@ local function EnhWeights(c, manaW, tank)
   local wf, ss = (not tank) and KnowsSpell("Windfury Weapon"), c.t("Stormstrike")
   -- Nov 10, 2026 hotfixes: Mental Dexterity 33/66/100%, Stormstrike 100% weapon damage
   -- on an 8 sec cooldown, Maelstrom Weapon 6-10 procs/min, Windfury Weapon + Totem stack.
-  local critPct  = p * (1 + 0.35 * fl / 5 + (wf and 0.08 or 0))
+  -- Elemental Weapons: Windfury Weapon effect +13/27/40% (live tooltip), so every
+  -- Windfury-driven term below is x(1 + wfMul). Its Rockbiter +7/13/20% AP is already in
+  -- the live Attack Power (no separate term), and Flametongue/Frostbrand +5/10/15% sit
+  -- inside the spell share, so neither is modelled separately.
+  local wfMul = ({ [0] = 0, 0.13, 0.27, 0.40 })[c.t("Elemental Weapons")] or 0.40
+  local wfK = wf and (1 + wfMul) or 0
+  local critPct  = p * (1 + 0.35 * fl / 5 + 0.08 * wfK)
   local hitPct   = p * 1.05 * (1 + 0.08 * fl / 5)
   local spAP     = (tank and 0.7 or 0.4) + 0.15 * mw / 5
   local spellCrit = p * 0.1 + critPct * 0.18 * ed / 3
@@ -676,7 +682,7 @@ local function EnhWeights(c, manaW, tank)
     p = D / 100
     -- the 0.12 assumes Flurry is up about 60% of the time; measured uptime replaces that
     local fu = Uptime(c, "Flurry", 0.6) / 0.6
-    local meleeCrit = p * m * CritMul(1 + 0.12 * fl / 5 * fu + (wf and 0.03 or 0), c.crit)
+    local meleeCrit = p * m * CritMul(1 + 0.12 * fl / 5 * fu + 0.03 * wfK, c.crit)
     spellCrit = p * s * CritMul(0.5 + 0.1 * ed, c.crit)
     local meleeHit = p * (m + 0.6 * s) * 1.05      -- swings that land also feed Maelstrom and Flurry
     local spellHit = p * s * 1.3
@@ -687,7 +693,7 @@ local function EnhWeights(c, manaW, tank)
       int = akMul * (md / 3 + 0.15 * mq * spAP + 15 * manaW + spellCrit / 59.2),
       sp = spAP, sp_Nature = spAP * 0.5, sp_Fire = spAP * 0.5,
       sta = 0.15, spi = 0.175 * 20 * manaW + 0.05, mp5 = manaW * 36,
-      wdps = 14 + 0.3 * ss + (wf and 1.0 or 0),
+      wdps = 14 + 0.3 * ss + 1.0 * wfK,
       critp = meleeCrit + spellCrit, critr = (meleeCrit + spellCrit) / ratingPer(14, c.level),
       hitp = meleeHit + spellHit, hitr = (meleeHit + spellHit) / ratingPer(10, c.level),
       expp = meleeHit, expr = meleeHit / ratingPer(10, c.level),
@@ -725,7 +731,7 @@ local function EnhWeights(c, manaW, tank)
     int = akMul * (md / 3 + 0.15 * mq * spAP + 15 * manaW + spellCrit / 59.2),
     sp = spAP, sp_Nature = spAP * nat, sp_Fire = spAP * fire,
     sta = tank and 0 or 0.15, spi = 0.175 * 20 * manaW + 0.05, mp5 = manaW * 36,
-    wdps = 14 + 0.3 * ss + (wf and 1.0 or 0), -- ss = Stormstrike rank scaled by its live damage
+    wdps = 14 + 0.3 * ss + 1.0 * wfK, -- ss = Stormstrike rank scaled by its live damage
     critp = critPct, critr = critPct / ratingPer(14, c.level),
     hitp = hitPct, hitr = hitPct / ratingPer(10, c.level),
     expp = hitPct * 0.95, expr = hitPct * 0.95 / ratingPer(10, c.level),
@@ -2629,6 +2635,7 @@ local INFO = {
       { "Elemental Devastation", 3, "spell crits give melee crit, so spell crit from Intellect is worth more" },
       { "Maelstrom Weapon", 5, "spell damage worth a bit more (6-10 instant Lightning Bolts per minute)" },
       { "Stormstrike", 1, "weapon DPS worth +0.3 more (100% weapon damage every 8 sec)" },
+      { "Elemental Weapons", 3, "Windfury Weapon +13/27/40%: the weapon DPS and crit Windfury adds are worth that much more" },
       { "Thundering Strikes", 5, "flat crit; doesn't change what stats are worth" },
     },
     notes = {
