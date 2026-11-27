@@ -1,4 +1,0 @@
-{"data":[
-{"id":"msg_glm_1","type":"assistant","time":{"created":1795296548703,"firstToken":1795296564579,"streamed":1795296572388,"completed":1795296573215}},
-{"id":"msg_glm_2","type":"assistant","time":{"created":1795296573230,"firstToken":1795296654980,"streamed":1795296693373,"completed":1795296693560}}
-],"cursor":{"previous":null,"next":null}}

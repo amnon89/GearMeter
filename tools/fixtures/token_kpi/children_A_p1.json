@@ -1,3 +1,0 @@
-{"data":[
-{"id":"ses_wSonA1","parentID":"ses_archA","projectID":"proj_test","agent":"sonnet-worker","model":{"id":"sonnet","providerID":"claude-agent","variant":"default"},"cost":0,"tokens":{"input":1000,"output":2000,"reasoning":500,"cache":{"read":100000,"write":20000}},"outcome":"succeeded","time":{"created":1795300001000,"updated":1795300200000,"busy":1795300001005,"idle":1795300200005},"title":"Fake sonnet worker A1","permissions":[],"location":{"directory":"C:\\fake\\repo"}}
-],"cursor":{"previous":null,"next":"cur_A_2"}}

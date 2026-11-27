@@ -1,0 +1,10 @@
+-- docs/profile-drafts/bear.lua: INCOMPLETE. Stopped at the user's request on 27 Nov 2026.
+-- There is no PROFILES.bear block yet: the research was never done. See bear.md for the code
+-- findings so far.
+--
+-- Proposed (unverified) change outside PROFILES, for coordination with balance and restodruid:
+--   AUTO.DRUID = { "balance", "feral", "restodruid" }
+-- and in ActiveProfile, after `local key = map[best]`:
+--   if class == "DRUID" and key == "feral" and <in Bear / Dire Bear Form> then key = "bear" end
+--   -- out of form: Cat (feral) stays the profile; /us profile bear forces it
+-- ORDER: insert "bear" after "feral".

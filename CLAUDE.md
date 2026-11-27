@@ -52,6 +52,12 @@ pattern.
 If `check_locals.py` ever reports you're *over* 200, the file won't load in
 game at all — not a bug report, a dead addon until fixed.
 
+## Windows (the PC)
+
+Run Python as `C:\Users\Amnon\AppData\Local\Programs\Python\Python312\python.exe`,
+not `python3`/`python`/`py`: the first two resolve to 3.15 (no `lupa` wheel) or the
+Store stub. Python 3.12 there has `lupa`.
+
 ## Testing
 
 ```
@@ -151,3 +157,12 @@ separate concern from committing source here.
 Local folder convention: `~/dev/wow/forever/UpgradeScout` on the Mac; on
 the PC, a plain sibling of wowsync's local repo folder (not inside it) —
 e.g. `C:\Users\Amnon\UpgradeScout`.
+
+## Communication
+- Talk to me like a peer engineer. Plain words, no pleasantries, no apologies.
+- Lead with the result or the question. 1–3 sentences by default.
+- No step-by-step narration, no recap of what you did unless I ask.
+- Bullets only for real lists. No headers in chat replies.
+- When you need me: one line saying what you need and why, plus your recommended default.
+- Subagents return one line: result, files touched, blockers. Nothing else.
+- Never delegate to local models (Ollama or any local LLM). Claude models only.

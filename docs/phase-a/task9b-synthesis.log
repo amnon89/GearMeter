@@ -1,0 +1,14 @@
+Task 9's Opus synthesis pass is done. Tasks 1, 3 and 9 were already finished, so the synthesis was the only open item in the plan.
+
+- Top fixes now: #1 Sonnet by default, routed per session or subagent ($35–60/wk); #2 the idle-gap fix ($15–25); #3 compacting at 150k ($12–20, down from $35–50).
+- The cap on parallel sessions saves no tokens. It's now listed as protecting the usage window.
+- Offline shift moved to 01–06, with QA at 06–07, because interactive sessions run until ~01:00 on most nights.
+- OpenCode's default model (Opus) is the biggest single lever. It's flagged but not changed, since OpenCode is out of Phase A scope.
+
+Files touched:
+- `docs/phase-a/task9-recommendations.md`
+- `docs/phase-a/decisions.md`
+- `docs/phase-a/backup/task9-recommendations.pre-opus.md` (new)
+- `docs/phase-a/task9b-synthesis.log` (new)
+
+Copying the backup into `~/.claude/backup-2026-11-27/` was denied, so the backup is in the repo instead. Nothing is committed.

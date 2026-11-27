@@ -1,0 +1,50 @@
+# Profile model queue
+
+Three drafts run at a time, to stay under the 5-hour usage limit (raised from two on 2026-11-27). Each agent follows `BRIEF.md`.
+When a draft finishes, the next one in the queue starts. The session IDs belong to agents that
+were already launched once and stopped on the limit before writing anything; resume them
+instead of starting new ones.
+
+| # | Key | Model | Status | Session |
+|---|---|---|---|---|
+| 1 | arcane | Arcane Mage | drafted | ses_de5bdaf7affeuO8Do69mXL7w8k |
+| 2 | demonology | Demonology Warlock | drafted | ses_de5bd9632ffed2ugXhGna3t9w9 |
+| 3 | discipline | Discipline Priest | drafted | ses_de5bdc9a7ffeGuGUPRneu6K2B9 |
+| 4 | holypaladin | Holy Paladin (owns TREES.PALADIN) | running | ses_de5bd7f30ffeDZB4ttbl1Zu5up |
+| 5 | protpaladin | Protection Paladin | queued, after holypaladin | ses_de5bd62b5ffeepBnmJ6tQFymZ4 |
+| 6 | retribution | Retribution Paladin (+ Shockadin branch) | queued, after holypaladin | ses_de5bd49b0ffeqxO8XX7ki7G2Mg |
+| 7 | balance | Balance Druid | running | ses_de45dfcfeffeEqCFzuGIcNa4Kh |
+| 8 | bear | Feral Bear tank | running | ses_de45cd4daffertn7joG1VwWfw0 |
+| 9 | restodruid | Restoration Druid | queued | new |
+| 10 | arms | Arms Warrior | queued | new |
+| 11 | assassination | Assassination Rogue | queued | new |
+| 12 | subtlety | Subtlety Rogue | queued | new |
+
+## Revisions needed before landing
+
+The drafts below predate the per-encounter rule in `BRIEF.md`. They still price mana on the
+fixed 3-minute window, so each needs a revision pass before it lands:
+
+- survival
+- fury
+- shadow
+
+Other fixes found by later drafts:
+
+- holypriest: it prices Heal rank 4 at its full coefficient at 60. SixtySim and ForeverSixty
+  report a Forever rule that cuts low ranks' share of healing power, so healing power is slightly
+  overvalued. Found by the discipline draft.
+
+## Open decisions
+
+- **Default context with no data.** The healer drafts (holypriest, discipline) default to
+  dungeon. The brief, frost, arcane and demonology default to raid at 60 and solo below it.
+  Pick one rule.
+- **Party row.** discipline and arcane add a `party` encounter row. It only takes effect once
+  the party context exists (phase 2 of the context-weights plan).
+- **Priest with no talents (levels 1-9):** Holy or Shadow.
+
+## Landed
+
+- frost: in `UpgradeScout.lua` on `feat/frost-mage`, QA-verified 55/55. Its validation deploy is
+  waiting on the flurry task's lock.

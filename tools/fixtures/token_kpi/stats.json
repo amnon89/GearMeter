@@ -1,5 +1,0 @@
-{"data":{"range":{"from":1795300000000,"to":1795309100000},"sessions":8,"subagents":5,"prompts":3,"steps":40,"tokens":{"input":0,"output":0,"reasoning":0,"cache":{"read":0,"write":0}},"cost":0,"tools":{},"activeDays":1,"streak":1,"activity":[],"models":[
-{"model":{"id":"opus","providerID":"claude-agent","variant":"medium"},"steps":20,"tokens":{"input":1000000,"output":0,"reasoning":0,"cache":{"read":0,"write":0}},"cost":0},
-{"model":{"id":"sonnet","providerID":"claude-agent"},"steps":15,"tokens":{"input":0,"output":100000,"reasoning":0,"cache":{"read":1000000,"write":0}},"cost":0},
-{"model":{"id":"glm-4.7-flash:latest","providerID":"ollama"},"steps":5,"tokens":{"input":7,"output":7,"reasoning":0,"cache":{"read":0,"write":0}},"cost":0}
-]}}

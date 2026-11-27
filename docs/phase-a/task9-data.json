@@ -1,0 +1,2408 @@
+{
+ "window": [
+  "2026-11-13",
+  "2026-11-27"
+ ],
+ "files_scanned": 100,
+ "by_model": {
+  "claude-opus-5-5": [
+   1710,
+   3806,
+   2111130,
+   215584992,
+   13654092,
+   153.62528239999997
+  ],
+  "claude-sonnet-5-5": [
+   513,
+   1194,
+   542556,
+   35738344,
+   2687769,
+   15.721204900000002
+  ],
+  "claude-sonnet-5": [
+   83,
+   166,
+   77762,
+   3191455,
+   502905,
+   2.3543600000000002
+  ],
+  "claude-opus-4-7": [
+   33,
+   83,
+   28796,
+   939118,
+   113537,
+   1.89948025
+  ],
+  "claude-opus-5": [
+   19,
+   38,
+   32118,
+   1211970,
+   67128,
+   1.220546
+  ],
+  "claude-haiku-5-5": [
+   35,
+   70,
+   47768,
+   1402118,
+   489660,
+   0.09911967999999999
+  ],
+  "glm-4.7-flash": [
+   49,
+   1104531,
+   4027,
+   576579,
+   0,
+   0.0
+  ]
+ },
+ "by_proj": {
+  "UpgradeScout": [
+   1971,
+   4463,
+   2232163,
+   201201217,
+   13083454,
+   130.67091034000006
+  ],
+  "opencode-worktree": [
+   412,
+   866,
+   592556,
+   56562684,
+   4256222,
+   43.40592348000001
+  ],
+  "DEV-WindfuryTracker": [
+   56,
+   1104553,
+   18169,
+   822544,
+   56061,
+   0.8270237500000001
+  ],
+  "dev3-worktree": [
+   3,
+   6,
+   1269,
+   58131,
+   119354,
+   0.01613566
+  ]
+ },
+ "by_hour": {
+  "0": [
+   267,
+   580,
+   260742,
+   13587879,
+   884361,
+   10.408813700000007
+  ],
+  "1": [
+   361,
+   772,
+   413431,
+   50834394,
+   2796049,
+   31.060933129999995
+  ],
+  "3": [
+   1,
+   2,
+   50,
+   5589,
+   14382,
+   0.0740358
+  ],
+  "6": [
+   2,
+   6,
+   2448,
+   0,
+   119085,
+   0.1838997
+  ],
+  "7": [
+   4,
+   8,
+   3408,
+   206742,
+   76093,
+   0.4900054
+  ],
+  "8": [
+   74,
+   172,
+   191909,
+   13837848,
+   2110771,
+   17.16029259999999
+  ],
+  "9": [
+   4,
+   8,
+   3316,
+   55828,
+   29898,
+   0.005954329999999999
+  ],
+  "10": [
+   18,
+   44,
+   37283,
+   950252,
+   117069,
+   1.5212314
+  ],
+  "12": [
+   5,
+   14,
+   14938,
+   364126,
+   108746,
+   0.9153711999999999
+  ],
+  "13": [
+   119,
+   260,
+   95585,
+   5857020,
+   698902,
+   4.7904925249999994
+  ],
+  "14": [
+   387,
+   796,
+   614605,
+   51530251,
+   3356270,
+   36.27698758
+  ],
+  "15": [
+   71,
+   164,
+   50609,
+   3660713,
+   307299,
+   2.371045215
+  ],
+  "16": [
+   18,
+   38,
+   11738,
+   958423,
+   98365,
+   0.8781297
+  ],
+  "17": [
+   217,
+   488,
+   347103,
+   26262543,
+   2054327,
+   20.81372819999999
+  ],
+  "18": [
+   141,
+   336,
+   218453,
+   20565862,
+   1584673,
+   15.472865700000005
+  ],
+  "19": [
+   256,
+   602,
+   217849,
+   24483010,
+   600691,
+   9.226823545000002
+  ],
+  "20": [
+   126,
+   1011377,
+   62110,
+   9665973,
+   254758,
+   3.3585376000000013
+  ],
+  "21": [
+   96,
+   93574,
+   80894,
+   12252673,
+   650159,
+   6.217968660000003
+  ],
+  "22": [
+   180,
+   435,
+   143492,
+   17632052,
+   1229549,
+   10.085883494999997
+  ],
+  "23": [
+   95,
+   212,
+   74194,
+   5933398,
+   423644,
+   3.60699375
+  ]
+ },
+ "by_dow": {
+  "Thu": [
+   638,
+   1366,
+   1034655,
+   91537053,
+   6444097,
+   66.91952594500002
+  ],
+  "Fri": [
+   450,
+   958,
+   630998,
+   63565971,
+   4889090,
+   48.46956368000003
+  ],
+  "Sun": [
+   796,
+   1814,
+   684069,
+   64796712,
+   3413852,
+   37.23170259499998
+  ],
+  "Tue": [
+   286,
+   712,
+   305127,
+   27342292,
+   1277271,
+   12.252311760000007
+  ],
+  "Wed": [
+   96,
+   214,
+   81959,
+   5396800,
+   1004868,
+   4.258012599999999
+  ],
+  "Sat": [
+   136,
+   1104736,
+   76255,
+   4406631,
+   271218,
+   4.135200050000001
+  ],
+  "Mon": [
+   40,
+   88,
+   31094,
+   1599117,
+   214695,
+   1.6536766
+  ]
+ },
+ "by_day": {
+  "11-21": [
+   136,
+   1104736,
+   76255,
+   4406631,
+   271218,
+   4.135200050000001
+  ],
+  "11-22": [
+   796,
+   1814,
+   684069,
+   64796712,
+   3413852,
+   37.23170259499998
+  ],
+  "11-23": [
+   40,
+   88,
+   31094,
+   1599117,
+   214695,
+   1.6536766
+  ],
+  "11-24": [
+   286,
+   712,
+   305127,
+   27342292,
+   1277271,
+   12.252311760000007
+  ],
+  "11-25": [
+   96,
+   214,
+   81959,
+   5396800,
+   1004868,
+   4.258012599999999
+  ],
+  "11-26": [
+   638,
+   1366,
+   1034655,
+   91537053,
+   6444097,
+   66.91952594500002
+  ],
+  "11-27": [
+   450,
+   958,
+   630998,
+   63565971,
+   4889090,
+   48.46956368000003
+  ]
+ },
+ "by_effort": {
+  "high": [
+   767,
+   1105985,
+   1308137,
+   115362661,
+   8716435,
+   90.27304739999985
+  ],
+  "medium": [
+   1669,
+   3891,
+   1533253,
+   143086575,
+   8772122,
+   84.53338283000008
+  ],
+  "low": [
+   6,
+   12,
+   2767,
+   195340,
+   26534,
+   0.11356300000000001
+  ]
+ },
+ "by_entry": {
+  "opencode": [
+   1144,
+   2450,
+   1714073,
+   158820632,
+   11912904,
+   118.2190443249999
+  ],
+  "sdk-ts": [
+   1204,
+   2817,
+   1078845,
+   97172823,
+   5326469,
+   55.02239114499999
+  ],
+  "cli": [
+   71,
+   1104575,
+   37414,
+   1846680,
+   186482,
+   1.23668166
+  ],
+  "sdk-cli": [
+   23,
+   46,
+   13825,
+   804441,
+   89236,
+   0.4418760999999999
+  ]
+ },
+ "tool_calls": [
+  [
+   "mcp__opencode__shell",
+   703
+  ],
+  [
+   "mcp__opencode__read",
+   588
+  ],
+  [
+   "mcp__opencode__edit",
+   352
+  ],
+  [
+   "mcp__opencode__grep",
+   308
+  ],
+  [
+   "mcp__opencode__webfetch",
+   251
+  ],
+  [
+   "mcp__opencode__execute",
+   195
+  ],
+  [
+   "mcp__opencode__write",
+   124
+  ],
+  [
+   "mcp__opencode__subagent",
+   110
+  ],
+  [
+   "mcp__opencode__websearch",
+   97
+  ],
+  [
+   "Bash",
+   60
+  ],
+  [
+   "mcp__opencode__glob",
+   54
+  ],
+  [
+   "Read",
+   14
+  ],
+  [
+   "mcp__opencode__question",
+   10
+  ],
+  [
+   "Edit",
+   10
+  ],
+  [
+   "PowerShell",
+   6
+  ],
+  [
+   "WebSearch",
+   6
+  ],
+  [
+   "Write",
+   4
+  ],
+  [
+   "Glob",
+   3
+  ],
+  [
+   "Grep",
+   3
+  ],
+  [
+   "mcp__opencode__skill",
+   2
+  ],
+  [
+   "AskUserQuestion",
+   1
+  ],
+  [
+   "execute",
+   1
+  ],
+  [
+   "grep",
+   1
+  ]
+ ],
+ "tool_results": {
+  "mcp__opencode__webfetch": [
+   251,
+   4643810,
+   51349
+  ],
+  "mcp__opencode__read": [
+   588,
+   4396203,
+   54893
+  ],
+  "mcp__opencode__execute": [
+   195,
+   1911280,
+   51347
+  ],
+  "mcp__opencode__shell": [
+   703,
+   1576771,
+   51372
+  ],
+  "mcp__opencode__websearch": [
+   97,
+   1262025,
+   50972
+  ],
+  "mcp__opencode__grep": [
+   308,
+   809595,
+   78134
+  ],
+  "mcp__opencode__glob": [
+   54,
+   95613,
+   43942
+  ],
+  "Bash": [
+   59,
+   74245,
+   10039
+  ],
+  "mcp__opencode__skill": [
+   2,
+   63990,
+   50786
+  ],
+  "mcp__opencode__subagent": [
+   110,
+   53870,
+   502
+  ],
+  "Read": [
+   14,
+   37291,
+   4596
+  ],
+  "mcp__opencode__edit": [
+   352,
+   17301,
+   412
+  ],
+  "Grep": [
+   3,
+   12028,
+   10485
+  ],
+  "mcp__opencode__write": [
+   124,
+   7376,
+   152
+  ],
+  "mcp__opencode__question": [
+   10,
+   6261,
+   1147
+  ],
+  "WebSearch": [
+   6,
+   1670,
+   348
+  ],
+  "Edit": [
+   10,
+   1589,
+   168
+  ],
+  "PowerShell": [
+   6,
+   1175,
+   538
+  ],
+  "Write": [
+   4,
+   598,
+   158
+  ],
+  "Glob": [
+   3,
+   153,
+   86
+  ]
+ },
+ "big_results_gt20k": [
+  [
+   "mcp__opencode__grep",
+   78134,
+   "742e9b97",
+   "11-25 14:48"
+  ],
+  [
+   "mcp__opencode__grep",
+   61112,
+   "742e9b97",
+   "11-25 14:48"
+  ],
+  [
+   "mcp__opencode__read",
+   54893,
+   "bef91023",
+   "11-24 23:13"
+  ],
+  [
+   "mcp__opencode__read",
+   54862,
+   "70154dad",
+   "11-25 01:17"
+  ],
+  [
+   "mcp__opencode__grep",
+   53617,
+   "742e9b97",
+   "11-25 14:48"
+  ],
+  [
+   "mcp__opencode__shell",
+   51372,
+   "df208ab8",
+   "11-24 13:59"
+  ],
+  [
+   "mcp__opencode__shell",
+   51363,
+   "10cce549",
+   "11-22 22:41"
+  ],
+  [
+   "mcp__opencode__shell",
+   51349,
+   "29566cc9",
+   "11-26 19:57"
+  ],
+  [
+   "mcp__opencode__webfetch",
+   51349,
+   "2dd061ce",
+   "11-26 14:22"
+  ],
+  [
+   "mcp__opencode__webfetch",
+   51347,
+   "ab0cdb5e",
+   "11-27 01:49"
+  ],
+  [
+   "mcp__opencode__execute",
+   51347,
+   "fbe29a9e",
+   "11-27 08:14"
+  ],
+  [
+   "mcp__opencode__webfetch",
+   51347,
+   "2dd061ce",
+   "11-26 14:27"
+  ],
+  [
+   "mcp__opencode__shell",
+   51346,
+   "c46246a1",
+   "11-27 01:24"
+  ],
+  [
+   "mcp__opencode__execute",
+   51343,
+   "5522e52f",
+   "11-27 01:49"
+  ],
+  [
+   "mcp__opencode__webfetch",
+   51343,
+   "fbe29a9e",
+   "11-27 08:13"
+  ],
+  [
+   "mcp__opencode__execute",
+   51343,
+   "41567d6a",
+   "11-26 14:22"
+  ],
+  [
+   "mcp__opencode__webfetch",
+   51339,
+   "39fcf2e5",
+   "11-27 01:49"
+  ],
+  [
+   "mcp__opencode__webfetch",
+   51339,
+   "39fcf2e5",
+   "11-27 01:49"
+  ],
+  [
+   "mcp__opencode__webfetch",
+   51339,
+   "5522e52f",
+   "11-27 01:55"
+  ],
+  [
+   "mcp__opencode__webfetch",
+   51339,
+   "2027d882",
+   "11-26 14:21"
+  ],
+  [
+   "mcp__opencode__webfetch",
+   51339,
+   "8e33f539",
+   "11-26 14:11"
+  ],
+  [
+   "mcp__opencode__webfetch",
+   51339,
+   "e28d36de",
+   "11-26 14:22"
+  ],
+  [
+   "mcp__opencode__webfetch",
+   51336,
+   "c2659334",
+   "11-26 14:21"
+  ],
+  [
+   "mcp__opencode__webfetch",
+   51330,
+   "8277dd37",
+   "11-27 01:51"
+  ],
+  [
+   "mcp__opencode__shell",
+   51330,
+   "790f2ebe",
+   "11-23 00:32"
+  ]
+ ],
+ "sessions": [
+  {
+   "file": "17ee4d36",
+   "proj": "UpgradeScout",
+   "turns": 113,
+   "compactions": 0,
+   "first_ctx": 28351,
+   "max_ctx": 309809,
+   "models": {
+    "claude-sonnet-5": 6,
+    "claude-opus-5-5": 107
+   },
+   "cost": 15.097686100000002,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-26 13:35",
+   "mins": 1121
+  },
+  {
+   "file": "58a8d35b",
+   "proj": "UpgradeScout",
+   "turns": 162,
+   "compactions": 0,
+   "first_ctx": 20967,
+   "max_ctx": 241602,
+   "models": {
+    "claude-opus-4-7": 16,
+    "claude-opus-5-5": 146
+   },
+   "cost": 11.202839849999998,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-21 22:27",
+   "mins": 1407
+  },
+  {
+   "file": "2027d882",
+   "proj": "UpgradeScout",
+   "turns": 58,
+   "compactions": 0,
+   "first_ctx": 22032,
+   "max_ctx": 437498,
+   "models": {
+    "claude-opus-5-5": 58
+   },
+   "cost": 8.6607866,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-26 14:19",
+   "mins": 171
+  },
+  {
+   "file": "3b3ce546",
+   "proj": "UpgradeScout",
+   "turns": 52,
+   "compactions": 0,
+   "first_ctx": 21820,
+   "max_ctx": 419089,
+   "models": {
+    "claude-opus-5-5": 52
+   },
+   "cost": 7.9076038,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-26 14:18",
+   "mins": 172
+  },
+  {
+   "file": "c2659334",
+   "proj": "UpgradeScout",
+   "turns": 48,
+   "compactions": 0,
+   "first_ctx": 21819,
+   "max_ctx": 405614,
+   "models": {
+    "claude-opus-5-5": 48
+   },
+   "cost": 7.881881600000001,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-26 14:20",
+   "mins": 175
+  },
+  {
+   "file": "41567d6a",
+   "proj": "UpgradeScout",
+   "turns": 44,
+   "compactions": 0,
+   "first_ctx": 21791,
+   "max_ctx": 432455,
+   "models": {
+    "claude-opus-5-5": 44
+   },
+   "cost": 7.8061669999999985,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-26 14:20",
+   "mins": 258
+  },
+  {
+   "file": "8277dd37",
+   "proj": "opencode-worktree",
+   "turns": 45,
+   "compactions": 0,
+   "first_ctx": 20592,
+   "max_ctx": 440113,
+   "models": {
+    "claude-opus-5-5": 45
+   },
+   "cost": 7.5564496,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-27 01:48",
+   "mins": 388
+  },
+  {
+   "file": "9f259180",
+   "proj": "UpgradeScout",
+   "turns": 110,
+   "compactions": 0,
+   "first_ctx": 17936,
+   "max_ctx": 166567,
+   "models": {
+    "claude-opus-5-5": 107,
+    "claude-sonnet-5-5": 3
+   },
+   "cost": 6.951332699999998,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-22 17:27",
+   "mins": 334
+  },
+  {
+   "file": "5522e52f",
+   "proj": "opencode-worktree",
+   "turns": 35,
+   "compactions": 0,
+   "first_ctx": 20697,
+   "max_ctx": 395419,
+   "models": {
+    "claude-opus-5-5": 35
+   },
+   "cost": 6.8468722,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-27 01:48",
+   "mins": 383
+  },
+  {
+   "file": "e28d36de",
+   "proj": "UpgradeScout",
+   "turns": 43,
+   "compactions": 0,
+   "first_ctx": 21755,
+   "max_ctx": 373107,
+   "models": {
+    "claude-opus-5-5": 43
+   },
+   "cost": 6.8411584,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-26 14:19",
+   "mins": 254
+  },
+  {
+   "file": "ab0cdb5e",
+   "proj": "opencode-worktree",
+   "turns": 27,
+   "compactions": 0,
+   "first_ctx": 20670,
+   "max_ctx": 401469,
+   "models": {
+    "claude-opus-5-5": 27
+   },
+   "cost": 6.405870200000001,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-27 01:48",
+   "mins": 380
+  },
+  {
+   "file": "39fcf2e5",
+   "proj": "opencode-worktree",
+   "turns": 38,
+   "compactions": 0,
+   "first_ctx": 20600,
+   "max_ctx": 336615,
+   "models": {
+    "claude-opus-5-5": 38
+   },
+   "cost": 5.83643,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-27 01:47",
+   "mins": 384
+  },
+  {
+   "file": "ce889208",
+   "proj": "opencode-worktree",
+   "turns": 46,
+   "compactions": 0,
+   "first_ctx": 20715,
+   "max_ctx": 364327,
+   "models": {
+    "claude-opus-5-5": 46
+   },
+   "cost": 4.3730132,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-27 01:48",
+   "mins": 9
+  },
+  {
+   "file": "c35e31ad",
+   "proj": "UpgradeScout",
+   "turns": 92,
+   "compactions": 0,
+   "first_ctx": 17936,
+   "max_ctx": 160238,
+   "models": {
+    "claude-opus-5-5": 92
+   },
+   "cost": 4.341891199999999,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-22 17:27",
+   "mins": 208
+  },
+  {
+   "file": "2dd061ce",
+   "proj": "UpgradeScout",
+   "turns": 31,
+   "compactions": 0,
+   "first_ctx": 21779,
+   "max_ctx": 416449,
+   "models": {
+    "claude-opus-5-5": 31
+   },
+   "cost": 4.1804445999999995,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-26 14:20",
+   "mins": 11
+  },
+  {
+   "file": "57158850",
+   "proj": "opencode-worktree",
+   "turns": 95,
+   "compactions": 0,
+   "first_ctx": 29755,
+   "max_ctx": 172833,
+   "models": {
+    "claude-sonnet-5": 5,
+    "claude-opus-5-5": 90
+   },
+   "cost": 4.129512,
+   "sidechain": 0,
+   "prompts": 3,
+   "start": "11-27 01:16",
+   "mins": 28
+  },
+  {
+   "file": "a0a3a71e",
+   "proj": "opencode-worktree",
+   "turns": 39,
+   "compactions": 0,
+   "first_ctx": 20730,
+   "max_ctx": 324235,
+   "models": {
+    "claude-opus-5-5": 39
+   },
+   "cost": 3.6566522,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-27 01:48",
+   "mins": 8
+  },
+  {
+   "file": "c2ca51cd",
+   "proj": "UpgradeScout",
+   "turns": 42,
+   "compactions": 0,
+   "first_ctx": 21903,
+   "max_ctx": 302523,
+   "models": {
+    "claude-opus-5-5": 42
+   },
+   "cost": 3.6471234,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-26 14:19",
+   "mins": 9
+  },
+  {
+   "file": "df208ab8",
+   "proj": "UpgradeScout",
+   "turns": 35,
+   "compactions": 0,
+   "first_ctx": 20424,
+   "max_ctx": 164893,
+   "models": {
+    "claude-opus-5-5": 35
+   },
+   "cost": 3.5411594,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-24 13:58",
+   "mins": 277
+  },
+  {
+   "file": "b45d43aa",
+   "proj": "UpgradeScout",
+   "turns": 137,
+   "compactions": 0,
+   "first_ctx": 21191,
+   "max_ctx": 199196,
+   "models": {
+    "claude-sonnet-5-5": 137
+   },
+   "cost": 3.0504444000000004,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-24 18:39",
+   "mins": 274
+  },
+  {
+   "file": "be58d226",
+   "proj": "UpgradeScout",
+   "turns": 32,
+   "compactions": 0,
+   "first_ctx": 22010,
+   "max_ctx": 228933,
+   "models": {
+    "claude-opus-5-5": 32
+   },
+   "cost": 2.7555056,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-26 14:20",
+   "mins": 9
+  },
+  {
+   "file": "e402fc24",
+   "proj": "UpgradeScout",
+   "turns": 63,
+   "compactions": 0,
+   "first_ctx": 26856,
+   "max_ctx": 135024,
+   "models": {
+    "claude-opus-5-5": 63
+   },
+   "cost": 2.730682200000001,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-26 19:51",
+   "mins": 43
+  },
+  {
+   "file": "f4df0b3c",
+   "proj": "UpgradeScout",
+   "turns": 23,
+   "compactions": 0,
+   "first_ctx": 35235,
+   "max_ctx": 140091,
+   "models": {
+    "claude-opus-5-5": 23
+   },
+   "cost": 2.417926,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-23 22:46",
+   "mins": 909
+  },
+  {
+   "file": "48f213de",
+   "proj": "UpgradeScout",
+   "turns": 49,
+   "compactions": 0,
+   "first_ctx": 18387,
+   "max_ctx": 114526,
+   "models": {
+    "claude-opus-5-5": 49
+   },
+   "cost": 2.30928,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-22 00:38",
+   "mins": 42
+  },
+  {
+   "file": "7a381df9",
+   "proj": "UpgradeScout",
+   "turns": 53,
+   "compactions": 0,
+   "first_ctx": 19173,
+   "max_ctx": 156861,
+   "models": {
+    "claude-sonnet-5-5": 53
+   },
+   "cost": 2.076449099999999,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-22 17:36",
+   "mins": 274
+  },
+  {
+   "file": "2e113390",
+   "proj": "UpgradeScout",
+   "turns": 38,
+   "compactions": 0,
+   "first_ctx": 28289,
+   "max_ctx": 84537,
+   "models": {
+    "claude-sonnet-5": 5,
+    "claude-opus-5-5": 33
+   },
+   "cost": 1.6991001000000003,
+   "sidechain": 0,
+   "prompts": 3,
+   "start": "11-25 13:32",
+   "mins": 51
+  },
+  {
+   "file": "70154dad",
+   "proj": "UpgradeScout",
+   "turns": 18,
+   "compactions": 0,
+   "first_ctx": 25467,
+   "max_ctx": 100011,
+   "models": {
+    "claude-sonnet-5-5": 5,
+    "claude-opus-5-5": 13
+   },
+   "cost": 1.6312611000000001,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-25 01:17",
+   "mins": 858
+  },
+  {
+   "file": "fbe29a9e",
+   "proj": "opencode-worktree",
+   "turns": 23,
+   "compactions": 0,
+   "first_ctx": 20597,
+   "max_ctx": 200857,
+   "models": {
+    "claude-opus-5-5": 23
+   },
+   "cost": 1.5964427999999997,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-27 08:12",
+   "mins": 3
+  },
+  {
+   "file": "edae8ce8",
+   "proj": "UpgradeScout",
+   "turns": 23,
+   "compactions": 0,
+   "first_ctx": 18251,
+   "max_ctx": 79167,
+   "models": {
+    "claude-opus-5-5": 23
+   },
+   "cost": 1.4648532,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-22 00:16",
+   "mins": 9
+  },
+  {
+   "file": "ceaf0437",
+   "proj": "UpgradeScout",
+   "turns": 48,
+   "compactions": 0,
+   "first_ctx": 17443,
+   "max_ctx": 68756,
+   "models": {
+    "claude-opus-5-5": 48
+   },
+   "cost": 1.4231575999999995,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-22 15:41",
+   "mins": 78
+  },
+  {
+   "file": "138ef03b",
+   "proj": "opencode-worktree",
+   "turns": 17,
+   "compactions": 0,
+   "first_ctx": 25937,
+   "max_ctx": 98768,
+   "models": {
+    "claude-opus-5-5": 17
+   },
+   "cost": 1.410844,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-27 10:07",
+   "mins": 22
+  },
+  {
+   "file": "712cc848",
+   "proj": "UpgradeScout",
+   "turns": 30,
+   "compactions": 0,
+   "first_ctx": 17872,
+   "max_ctx": 98079,
+   "models": {
+    "claude-opus-5-5": 30
+   },
+   "cost": 1.3436830000000002,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-22 00:06",
+   "mins": 6
+  },
+  {
+   "file": "f9933709",
+   "proj": "UpgradeScout",
+   "turns": 19,
+   "compactions": 0,
+   "first_ctx": 45605,
+   "max_ctx": 93717,
+   "models": {
+    "claude-opus-5": 19
+   },
+   "cost": 1.220546,
+   "sidechain": 0,
+   "prompts": 1,
+   "start": "11-22 21:08",
+   "mins": 10
+  },
+  {
+   "file": "f573f0f9",
+   "proj": "UpgradeScout",
+   "turns": 28,
+   "compactions": 0,
+   "first_ctx": 22750,
+   "max_ctx": 65587,
+   "models": {
+    "claude-opus-5-5": 28
+   },
+   "cost": 1.2028652,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-24 00:10",
+   "mins": 780
+  },
+  {
+   "file": "191ab910",
+   "proj": "UpgradeScout",
+   "turns": 37,
+   "compactions": 0,
+   "first_ctx": 17392,
+   "max_ctx": 77295,
+   "models": {
+    "claude-opus-5-5": 37
+   },
+   "cost": 1.1532163999999998,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-22 00:30",
+   "mins": 18
+  },
+  {
+   "file": "cf6e6fa0",
+   "proj": "UpgradeScout",
+   "turns": 35,
+   "compactions": 0,
+   "first_ctx": 18349,
+   "max_ctx": 60350,
+   "models": {
+    "claude-opus-5-5": 30,
+    "claude-sonnet-5": 5
+   },
+   "cost": 1.02973,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-22 21:54",
+   "mins": 45
+  },
+  {
+   "file": "bef91023",
+   "proj": "UpgradeScout",
+   "turns": 23,
+   "compactions": 0,
+   "first_ctx": 22949,
+   "max_ctx": 85611,
+   "models": {
+    "claude-sonnet-5-5": 23
+   },
+   "cost": 0.9972173,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-24 23:13",
+   "mins": 123
+  },
+  {
+   "file": "0c72148f",
+   "proj": "UpgradeScout",
+   "turns": 26,
+   "compactions": 0,
+   "first_ctx": 28419,
+   "max_ctx": 101827,
+   "models": {
+    "claude-sonnet-5": 26
+   },
+   "cost": 0.8414811,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-26 19:03",
+   "mins": 47
+  },
+  {
+   "file": "62417994",
+   "proj": "DEV-WindfuryTracker",
+   "turns": 7,
+   "compactions": 0,
+   "first_ctx": 18330,
+   "max_ctx": 67806,
+   "models": {
+    "claude-opus-4-7": 7
+   },
+   "cost": 0.8270237500000001,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-21 22:13",
+   "mins": 6
+  },
+  {
+   "file": "84c099b8",
+   "proj": "UpgradeScout",
+   "turns": 22,
+   "compactions": 0,
+   "first_ctx": 15260,
+   "max_ctx": 130042,
+   "models": {
+    "claude-sonnet-5-5": 22
+   },
+   "cost": 0.8186818000000001,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-26 21:03",
+   "mins": 107
+  },
+  {
+   "file": "90c6e121",
+   "proj": "UpgradeScout",
+   "turns": 19,
+   "compactions": 0,
+   "first_ctx": 19426,
+   "max_ctx": 109868,
+   "models": {
+    "claude-sonnet-5-5": 19
+   },
+   "cost": 0.8072058,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-22 17:42",
+   "mins": 5
+  },
+  {
+   "file": "d4c199aa",
+   "proj": "UpgradeScout",
+   "turns": 21,
+   "compactions": 0,
+   "first_ctx": 17457,
+   "max_ctx": 54240,
+   "models": {
+    "claude-opus-5-5": 21
+   },
+   "cost": 0.7876262,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-22 16:50",
+   "mins": 22
+  },
+  {
+   "file": "34b880be",
+   "proj": "UpgradeScout",
+   "turns": 22,
+   "compactions": 0,
+   "first_ctx": 19023,
+   "max_ctx": 58561,
+   "models": {
+    "claude-opus-5-5": 22
+   },
+   "cost": 0.7822996,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-23 00:15",
+   "mins": 42
+  },
+  {
+   "file": "ef775d17",
+   "proj": "opencode-worktree",
+   "turns": 13,
+   "compactions": 0,
+   "first_ctx": 20826,
+   "max_ctx": 110823,
+   "models": {
+    "claude-opus-5-5": 13
+   },
+   "cost": 0.7457402,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-27 08:13",
+   "mins": 2
+  },
+  {
+   "file": "13ff0e72",
+   "proj": "UpgradeScout",
+   "turns": 13,
+   "compactions": 0,
+   "first_ctx": 23015,
+   "max_ctx": 75050,
+   "models": {
+    "claude-sonnet-5-5": 13
+   },
+   "cost": 0.6505873,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-22 00:50",
+   "mins": 10
+  },
+  {
+   "file": "4aacbc40",
+   "proj": "UpgradeScout",
+   "turns": 18,
+   "compactions": 0,
+   "first_ctx": 27006,
+   "max_ctx": 64359,
+   "models": {
+    "claude-opus-5-5": 18
+   },
+   "cost": 0.5839496,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-26 19:51",
+   "mins": 4
+  },
+  {
+   "file": "ac4f8055",
+   "proj": "UpgradeScout",
+   "turns": 18,
+   "compactions": 0,
+   "first_ctx": 16250,
+   "max_ctx": 43507,
+   "models": {
+    "claude-opus-5-5": 18
+   },
+   "cost": 0.5456254,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-21 23:27",
+   "mins": 9
+  },
+  {
+   "file": "d0e388b5",
+   "proj": "UpgradeScout",
+   "turns": 14,
+   "compactions": 0,
+   "first_ctx": 18243,
+   "max_ctx": 40163,
+   "models": {
+    "claude-opus-5-5": 14
+   },
+   "cost": 0.5329221999999999,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-22 22:29",
+   "mins": 11
+  },
+  {
+   "file": "25133549",
+   "proj": "UpgradeScout",
+   "turns": 7,
+   "compactions": 0,
+   "first_ctx": 28417,
+   "max_ctx": 84747,
+   "models": {
+    "claude-sonnet-5-5": 7
+   },
+   "cost": 0.5206323,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-24 14:04",
+   "mins": 4
+  },
+  {
+   "file": "f111b8db",
+   "proj": "UpgradeScout",
+   "turns": 10,
+   "compactions": 0,
+   "first_ctx": 18154,
+   "max_ctx": 37466,
+   "models": {
+    "claude-opus-4-7": 10
+   },
+   "cost": 0.46837825000000005,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-21 22:41",
+   "mins": 6
+  },
+  {
+   "file": "0fa196c1",
+   "proj": "UpgradeScout",
+   "turns": 7,
+   "compactions": 0,
+   "first_ctx": 18271,
+   "max_ctx": 132440,
+   "models": {
+    "claude-sonnet-5-5": 7
+   },
+   "cost": 0.4415325,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-24 18:55",
+   "mins": 1
+  },
+  {
+   "file": "e2baeffe",
+   "proj": "UpgradeScout",
+   "turns": 16,
+   "compactions": 0,
+   "first_ctx": 22883,
+   "max_ctx": 36871,
+   "models": {
+    "claude-sonnet-5": 9,
+    "claude-opus-5-5": 7
+   },
+   "cost": 0.39219050000000005,
+   "sidechain": 0,
+   "prompts": 6,
+   "start": "11-24 13:09",
+   "mins": 6
+  },
+  {
+   "file": "da88affc",
+   "proj": "UpgradeScout",
+   "turns": 18,
+   "compactions": 0,
+   "first_ctx": 17362,
+   "max_ctx": 66352,
+   "models": {
+    "claude-sonnet-5-5": 18
+   },
+   "cost": 0.3921877000000001,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-22 15:41",
+   "mins": 13
+  },
+  {
+   "file": "d706165e",
+   "proj": "UpgradeScout",
+   "turns": 25,
+   "compactions": 0,
+   "first_ctx": 17706,
+   "max_ctx": 52021,
+   "models": {
+    "claude-sonnet-5-5": 25
+   },
+   "cost": 0.3816486,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-22 00:34",
+   "mins": 11
+  },
+  {
+   "file": "e286a7b8",
+   "proj": "UpgradeScout",
+   "turns": 12,
+   "compactions": 0,
+   "first_ctx": 21299,
+   "max_ctx": 46221,
+   "models": {
+    "claude-sonnet-5-5": 12
+   },
+   "cost": 0.3745,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-24 00:11",
+   "mins": 778
+  },
+  {
+   "file": "312f6fc7",
+   "proj": "UpgradeScout",
+   "turns": 20,
+   "compactions": 0,
+   "first_ctx": 18141,
+   "max_ctx": 40772,
+   "models": {
+    "claude-opus-5-5": 20
+   },
+   "cost": 0.36725320000000006,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-22 17:17",
+   "mins": 6
+  },
+  {
+   "file": "790f2ebe",
+   "proj": "UpgradeScout",
+   "turns": 11,
+   "compactions": 0,
+   "first_ctx": 21341,
+   "max_ctx": 75432,
+   "models": {
+    "claude-sonnet-5-5": 11
+   },
+   "cost": 0.3378498,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-23 00:30",
+   "mins": 2
+  },
+  {
+   "file": "95aba428",
+   "proj": "UpgradeScout",
+   "turns": 12,
+   "compactions": 0,
+   "first_ctx": 17857,
+   "max_ctx": 53764,
+   "models": {
+    "claude-sonnet-5-5": 12
+   },
+   "cost": 0.28552099999999997,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-22 19:21",
+   "mins": 1
+  },
+  {
+   "file": "0ca3ab4f",
+   "proj": "UpgradeScout",
+   "turns": 11,
+   "compactions": 0,
+   "first_ctx": 14874,
+   "max_ctx": 67109,
+   "models": {
+    "claude-sonnet-5-5": 11
+   },
+   "cost": 0.27454429999999996,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-25 13:38",
+   "mins": 3
+  },
+  {
+   "file": "63e3bab5",
+   "proj": "UpgradeScout",
+   "turns": 18,
+   "compactions": 0,
+   "first_ctx": 19655,
+   "max_ctx": 48338,
+   "models": {
+    "claude-sonnet-5-5": 18
+   },
+   "cost": 0.26042659999999995,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-22 23:03",
+   "mins": 63
+  },
+  {
+   "file": "92914336",
+   "proj": "UpgradeScout",
+   "turns": 4,
+   "compactions": 0,
+   "first_ctx": 20516,
+   "max_ctx": 98217,
+   "models": {
+    "claude-sonnet-5-5": 4
+   },
+   "cost": 0.24669480000000002,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-26 14:11",
+   "mins": 1
+  },
+  {
+   "file": "6ecf2e4f",
+   "proj": "UpgradeScout",
+   "turns": 7,
+   "compactions": 0,
+   "first_ctx": 24309,
+   "max_ctx": 45485,
+   "models": {
+    "claude-sonnet-5-5": 7
+   },
+   "cost": 0.24527029999999997,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-24 14:03",
+   "mins": 2
+  },
+  {
+   "file": "1619e355",
+   "proj": "UpgradeScout",
+   "turns": 12,
+   "compactions": 0,
+   "first_ctx": 15325,
+   "max_ctx": 46224,
+   "models": {
+    "claude-sonnet-5-5": 12
+   },
+   "cost": 0.2411379,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-26 19:51",
+   "mins": 2
+  },
+  {
+   "file": "c46246a1",
+   "proj": "opencode-worktree",
+   "turns": 8,
+   "compactions": 0,
+   "first_ctx": 15097,
+   "max_ctx": 49479,
+   "models": {
+    "claude-sonnet-5-5": 8
+   },
+   "cost": 0.23445960000000002,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-27 01:24",
+   "mins": 18
+  },
+  {
+   "file": "8e33f539",
+   "proj": "UpgradeScout",
+   "turns": 6,
+   "compactions": 0,
+   "first_ctx": 20513,
+   "max_ctx": 78630,
+   "models": {
+    "claude-sonnet-5-5": 6
+   },
+   "cost": 0.2173288,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-26 14:11",
+   "mins": 1
+  },
+  {
+   "file": "29566cc9",
+   "proj": "UpgradeScout",
+   "turns": 9,
+   "compactions": 0,
+   "first_ctx": 16074,
+   "max_ctx": 53784,
+   "models": {
+    "claude-sonnet-5-5": 9
+   },
+   "cost": 0.2127343,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-26 19:55",
+   "mins": 35
+  },
+  {
+   "file": "f3d56be5",
+   "proj": "UpgradeScout",
+   "turns": 5,
+   "compactions": 0,
+   "first_ctx": 20516,
+   "max_ctx": 81931,
+   "models": {
+    "claude-sonnet-5-5": 5
+   },
+   "cost": 0.2122866,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-26 14:12",
+   "mins": 1
+  },
+  {
+   "file": "7882eeb0",
+   "proj": "opencode-worktree",
+   "turns": 9,
+   "compactions": 0,
+   "first_ctx": 28700,
+   "max_ctx": 42896,
+   "models": {
+    "claude-sonnet-5": 9
+   },
+   "cost": 0.1713109,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-26 22:29",
+   "mins": 12
+  },
+  {
+   "file": "8499d4ee",
+   "proj": "opencode-worktree",
+   "turns": 8,
+   "compactions": 0,
+   "first_ctx": 29117,
+   "max_ctx": 45077,
+   "models": {
+    "claude-sonnet-5": 8
+   },
+   "cost": 0.1654806,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-27 00:35",
+   "mins": 1
+  },
+  {
+   "file": "ce4a7bce",
+   "proj": "UpgradeScout",
+   "turns": 9,
+   "compactions": 0,
+   "first_ctx": 30937,
+   "max_ctx": 46242,
+   "models": {
+    "claude-sonnet-5-5": 9
+   },
+   "cost": 0.1643675,
+   "sidechain": 0,
+   "prompts": 1,
+   "start": "11-27 13:13",
+   "mins": 1
+  },
+  {
+   "file": "7a252608",
+   "proj": "UpgradeScout",
+   "turns": 8,
+   "compactions": 0,
+   "first_ctx": 30881,
+   "max_ctx": 48400,
+   "models": {
+    "claude-sonnet-5-5": 8
+   },
+   "cost": 0.16394559999999997,
+   "sidechain": 0,
+   "prompts": 1,
+   "start": "11-27 13:12",
+   "mins": 1
+  },
+  {
+   "file": "827fd291",
+   "proj": "UpgradeScout",
+   "turns": 5,
+   "compactions": 0,
+   "first_ctx": 24637,
+   "max_ctx": 38001,
+   "models": {
+    "claude-sonnet-5-5": 5
+   },
+   "cost": 0.1629483,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-24 14:03",
+   "mins": 1
+  },
+  {
+   "file": "4f0c3749",
+   "proj": "UpgradeScout",
+   "turns": 4,
+   "compactions": 0,
+   "first_ctx": 20570,
+   "max_ctx": 54556,
+   "models": {
+    "claude-sonnet-5-5": 4
+   },
+   "cost": 0.134501,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-26 14:12",
+   "mins": 0
+  },
+  {
+   "file": "85341557",
+   "proj": "UpgradeScout",
+   "turns": 6,
+   "compactions": 0,
+   "first_ctx": 16942,
+   "max_ctx": 30805,
+   "models": {
+    "claude-sonnet-5-5": 6
+   },
+   "cost": 0.1255722,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-22 17:19",
+   "mins": 1
+  },
+  {
+   "file": "f6e3b3c5",
+   "proj": "UpgradeScout",
+   "turns": 4,
+   "compactions": 0,
+   "first_ctx": 20496,
+   "max_ctx": 52521,
+   "models": {
+    "claude-sonnet-5-5": 4
+   },
+   "cost": 0.1229509,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-26 14:11",
+   "mins": 0
+  },
+  {
+   "file": "cea56b75",
+   "proj": "UpgradeScout",
+   "turns": 2,
+   "compactions": 0,
+   "first_ctx": 20489,
+   "max_ctx": 42835,
+   "models": {
+    "claude-sonnet-5-5": 2
+   },
+   "cost": 0.1183456,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-26 14:11",
+   "mins": 0
+  },
+  {
+   "file": "8ea383d3",
+   "proj": "UpgradeScout",
+   "turns": 8,
+   "compactions": 0,
+   "first_ctx": 17168,
+   "max_ctx": 28845,
+   "models": {
+    "claude-sonnet-5-5": 8
+   },
+   "cost": 0.11376670000000001,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-22 16:50",
+   "mins": 12
+  },
+  {
+   "file": "f8bcac82",
+   "proj": "UpgradeScout",
+   "turns": 6,
+   "compactions": 0,
+   "first_ctx": 30314,
+   "max_ctx": 41564,
+   "models": {
+    "claude-sonnet-5-5": 6
+   },
+   "cost": 0.11356300000000001,
+   "sidechain": 0,
+   "prompts": 1,
+   "start": "11-27 13:12",
+   "mins": 0
+  },
+  {
+   "file": "fcf7a3b7",
+   "proj": "opencode-worktree",
+   "turns": 1,
+   "compactions": 0,
+   "first_ctx": 25479,
+   "max_ctx": 25479,
+   "models": {
+    "claude-opus-5-5": 1
+   },
+   "cost": 0.1103874,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-27 10:12",
+   "mins": 0
+  },
+  {
+   "file": "7a4e05b5",
+   "proj": "UpgradeScout",
+   "turns": 6,
+   "compactions": 0,
+   "first_ctx": 17374,
+   "max_ctx": 28484,
+   "models": {
+    "claude-sonnet-5-5": 6
+   },
+   "cost": 0.10924339999999999,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-22 00:36",
+   "mins": 1
+  },
+  {
+   "file": "ab88286d",
+   "proj": "UpgradeScout",
+   "turns": 4,
+   "compactions": 0,
+   "first_ctx": 20484,
+   "max_ctx": 45090,
+   "models": {
+    "claude-sonnet-5-5": 4
+   },
+   "cost": 0.1056948,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-26 14:11",
+   "mins": 0
+  },
+  {
+   "file": "10cce549",
+   "proj": "UpgradeScout",
+   "turns": 4,
+   "compactions": 0,
+   "first_ctx": 21299,
+   "max_ctx": 50301,
+   "models": {
+    "claude-sonnet-5": 4
+   },
+   "cost": 0.0934288,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-22 22:41",
+   "mins": 0
+  },
+  {
+   "file": "2841b1bf",
+   "proj": "UpgradeScout",
+   "turns": 2,
+   "compactions": 0,
+   "first_ctx": 20569,
+   "max_ctx": 42938,
+   "models": {
+    "claude-sonnet-5-5": 2
+   },
+   "cost": 0.0897463,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-26 14:11",
+   "mins": 0
+  },
+  {
+   "file": "fa1d90b3",
+   "proj": "opencode-worktree",
+   "turns": 2,
+   "compactions": 0,
+   "first_ctx": 29429,
+   "max_ctx": 31142,
+   "models": {
+    "claude-sonnet-5": 2
+   },
+   "cost": 0.0858263,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-27 00:55",
+   "mins": 2
+  },
+  {
+   "file": "60813720",
+   "proj": "UpgradeScout",
+   "turns": 4,
+   "compactions": 0,
+   "first_ctx": 22956,
+   "max_ctx": 26360,
+   "models": {
+    "claude-sonnet-5": 4
+   },
+   "cost": 0.081001,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-22 22:30",
+   "mins": 0
+  },
+  {
+   "file": "4b11be90",
+   "proj": "UpgradeScout",
+   "turns": 2,
+   "compactions": 0,
+   "first_ctx": 20529,
+   "max_ctx": 37867,
+   "models": {
+    "claude-sonnet-5-5": 2
+   },
+   "cost": 0.0753648,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-26 14:11",
+   "mins": 0
+  },
+  {
+   "file": "b7ce2585",
+   "proj": "opencode-worktree",
+   "turns": 1,
+   "compactions": 0,
+   "first_ctx": 19973,
+   "max_ctx": 19973,
+   "models": {
+    "claude-opus-5-5": 1
+   },
+   "cost": 0.0740358,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-27 03:31",
+   "mins": 0
+  },
+  {
+   "file": "742e9b97",
+   "proj": "UpgradeScout",
+   "turns": 8,
+   "compactions": 0,
+   "first_ctx": 10209,
+   "max_ctx": 178101,
+   "models": {
+    "claude-haiku-5-5": 8
+   },
+   "cost": 0.039858595000000004,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-25 14:48",
+   "mins": 45
+  },
+  {
+   "file": "2fe93e02",
+   "proj": "UpgradeScout",
+   "turns": 1,
+   "compactions": 0,
+   "first_ctx": 18287,
+   "max_ctx": 18287,
+   "models": {
+    "claude-opus-5-5": 1
+   },
+   "cost": 0.0315946,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-22 21:59",
+   "mins": 0
+  },
+  {
+   "file": "783de868",
+   "proj": "UpgradeScout",
+   "turns": 3,
+   "compactions": 0,
+   "first_ctx": 19522,
+   "max_ctx": 46279,
+   "models": {
+    "claude-haiku-5-5": 3
+   },
+   "cost": 0.012914895,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-22 22:32",
+   "mins": 4
+  },
+  {
+   "file": "8266e82d",
+   "proj": "UpgradeScout",
+   "turns": 7,
+   "compactions": 0,
+   "first_ctx": 9944,
+   "max_ctx": 45835,
+   "models": {
+    "claude-haiku-5-5": 7
+   },
+   "cost": 0.011352445,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-26 19:03",
+   "mins": 1
+  },
+  {
+   "file": "4e3bfd0b",
+   "proj": "dev3-worktree",
+   "turns": 2,
+   "compactions": 0,
+   "first_ctx": 58133,
+   "max_ctx": 61232,
+   "models": {
+    "claude-haiku-5-5": 2
+   },
+   "cost": 0.00885646,
+   "sidechain": 0,
+   "prompts": 1,
+   "start": "11-24 21:53",
+   "mins": 2
+  },
+  {
+   "file": "c2c81038",
+   "proj": "dev3-worktree",
+   "turns": 1,
+   "compactions": 0,
+   "first_ctx": 58126,
+   "max_ctx": 58126,
+   "models": {
+    "claude-haiku-5-5": 1
+   },
+   "cost": 0.0072791999999999996,
+   "sidechain": 0,
+   "prompts": 1,
+   "start": "11-25 06:11",
+   "mins": 0
+  },
+  {
+   "file": "1f0fb57c",
+   "proj": "UpgradeScout",
+   "turns": 5,
+   "compactions": 0,
+   "first_ctx": 9788,
+   "max_ctx": 28985,
+   "models": {
+    "claude-haiku-5-5": 5
+   },
+   "cost": 0.006307275,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-25 13:33",
+   "mins": 0
+  },
+  {
+   "file": "bac638bf",
+   "proj": "UpgradeScout",
+   "turns": 4,
+   "compactions": 0,
+   "first_ctx": 9716,
+   "max_ctx": 29900,
+   "models": {
+    "claude-haiku-5-5": 4
+   },
+   "cost": 0.005954329999999999,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-25 09:44",
+   "mins": 0
+  },
+  {
+   "file": "81086db9",
+   "proj": "opencode-worktree",
+   "turns": 4,
+   "compactions": 0,
+   "first_ctx": 10083,
+   "max_ctx": 20516,
+   "models": {
+    "claude-haiku-5-5": 4
+   },
+   "cost": 0.00399503,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-27 01:16",
+   "mins": 0
+  },
+  {
+   "file": "4349a24a",
+   "proj": "opencode-worktree",
+   "turns": 1,
+   "compactions": 0,
+   "first_ctx": 20704,
+   "max_ctx": 20704,
+   "models": {
+    "claude-haiku-5-5": 1
+   },
+   "cost": 0.00260145,
+   "sidechain": 0,
+   "prompts": 0,
+   "start": "11-27 13:02",
+   "mins": 0
+  },
+  {
+   "file": "53400cfb",
+   "proj": "DEV-WindfuryTracker",
+   "turns": 1,
+   "compactions": 0,
+   "first_ctx": 25622,
+   "max_ctx": 25622,
+   "models": {
+    "glm-4.7-flash": 1
+   },
+   "cost": 0.0,
+   "sidechain": 0,
+   "prompts": 1,
+   "start": "11-21 20:01",
+   "mins": 2
+  },
+  {
+   "file": "55c6172e",
+   "proj": "DEV-WindfuryTracker",
+   "turns": 11,
+   "compactions": 0,
+   "first_ctx": 25845,
+   "max_ctx": 31404,
+   "models": {
+    "glm-4.7-flash": 11
+   },
+   "cost": 0.0,
+   "sidechain": 0,
+   "prompts": 1,
+   "start": "11-21 20:06",
+   "mins": 12
+  },
+  {
+   "file": "888683df",
+   "proj": "DEV-WindfuryTracker",
+   "turns": 37,
+   "compactions": 0,
+   "first_ctx": 25891,
+   "max_ctx": 47022,
+   "models": {
+    "glm-4.7-flash": 37
+   },
+   "cost": 0.0,
+   "sidechain": 0,
+   "prompts": 6,
+   "start": "11-21 20:35",
+   "mins": 78
+  }
+ ],
+ "cache": {
+  "turns": 2442,
+  "turns_after_gap_gt_1h": 29,
+  "cw_after_gap": 5711018,
+  "cw_total": 17515091,
+  "cw_nongap": 10639217,
+  "cr": 258644576,
+  "inp": 277269555
+ },
+ "sidechain": {
+  "sidechain_msgs": 0,
+  "sidechain_tokens": 0
+ }
+}
