@@ -1,0 +1,47 @@
+name: Deploy to this PC
+# Runs on the self-hosted runner on amnon-pc whenever a release is published (nightly pre-release, promote, rollback).
+# Installs through tools/deploy.ps1 (backs up, verifies by SHA-256), then runs wowsync so the Mac follows.
+# If the PC is off the job waits in the queue until the runner comes back (GitHub drops queued jobs after 24h).
+# One-time setup: register the runner (Settings > Actions > Runners, labels: self-hosted, windows, amnon-pc) and set
+# runner env WOWSYNC_CMD to the wowsync invocation, e.g. powershell -File C:\path\to\wowsync.ps1.
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+  issues: write
+jobs:
+  deploy:
+    if: vars.AUTOMATION_ENABLED == 'true'
+    runs-on: [self-hosted, windows, amnon-pc]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+      - name: Tests
+        shell: powershell
+        run: |
+          & "C:\Users\Amnon\AppData\Local\Programs\Python\Python312\python.exe" tests/run_all.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Install into AddOns (dry run first, then real)
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools/deploy.ps1 -DryRun
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools/deploy.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: wowsync (Mac)
+        shell: powershell
+        run: |
+          if (-not $env:WOWSYNC_CMD) { Write-Warning "WOWSYNC_CMD not set on this runner; skipping Mac sync"; exit 0 }
+          Invoke-Expression "$env:WOWSYNC_CMD sync"
+      - name: Push on failure
+        if: failure()
+        shell: bash
+        env:
+          KIND: release_failed
+          TEXT: "Local deploy of ${{ github.event.release.tag_name }} failed"
+          GH_TOKEN: ${{ secrets.PROJECT_PAT }}
+          GH_REPO: ${{ github.repository }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: bash tools/ci/notify.sh

@@ -1,0 +1,76 @@
+name: Rollback
+# partial: revert named PRs (plus PRs that declare "Depends on #N" of them, newest first) via a revert PR that
+#          goes through the normal gate; a conflicting revert becomes a fix-forward issue instead.
+# full:    re-publish the zip of the latest STABLE release (never a pre-release) and mark the bad build withdrawn.
+# Both then reach the PC through deploy-local.yml (release published) and wowsync.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: partial or full
+        required: true
+        type: choice
+        options: [partial, full]
+      prs:
+        description: "partial: PR numbers to revert, e.g. 41,44"
+        required: false
+      bad_tag:
+        description: "full: the bad build's tag, to mark withdrawn"
+        required: false
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+jobs:
+  partial:
+    if: inputs.mode == 'partial' && vars.AUTOMATION_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.PROJECT_PAT }}
+      GH_REPO: ${{ github.repository }}
+      PRS: ${{ inputs.prs }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.PROJECT_PAT }}
+      - run: |
+          git config user.name "upgradescout-rollback"
+          git config user.email "rollback@users.noreply.github.com"
+          branch="revert/run-${{ github.run_id }}"
+          git checkout -b "$branch"
+          python3 tools/ci/cli.py revert-plan "$PRS" > plan.txt 2> pulled.txt || { cat pulled.txt; exit 1; }
+          cat pulled.txt
+          done_list=""
+          while read -r n sha; do
+            if git revert --no-edit "$sha"; then done_list="$done_list #$n"; else
+              git revert --abort
+              gh issue create --title "Fix-forward needed: revert of #$n conflicts" --label fix-forward \
+                --body "Reverting #$n conflicts. The fixer agent should open a fix-forward PR. Run: ${{ github.run_id }}"
+              exit 1
+            fi
+          done < plan.txt
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" --label shift:auto --label revert \
+            --title "Revert$done_list" --body "Partial rollback. $(cat pulled.txt)"
+  full:
+    if: inputs.mode == 'full' && vars.AUTOMATION_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.PROJECT_PAT }}
+      GH_REPO: ${{ github.repository }}
+      BAD: ${{ inputs.bad_tag }}
+    steps:
+      - name: Re-publish latest stable, withdraw the bad build
+        run: |
+          stable=$(gh release list --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName')
+          [ -n "$stable" ] || { echo "no stable release exists"; exit 1; }
+          mkdir dl && gh release download "$stable" --dir dl --pattern '*.zip'
+          new="${stable}-restore.$(date -u +%Y%m%d%H%M)"
+          sha=$(gh api "repos/$GH_REPO/git/ref/tags/$stable" --jq .object.sha)
+          gh release create "$new" dl/*.zip --target "$(gh release view "$stable" --json targetCommitish --jq .targetCommitish)" \
+            --title "$new" --notes "Restore of $stable (rollback). Withdrawn: ${BAD:-n/a}"
+          if [ -n "$BAD" ]; then
+            gh release edit "$BAD" --prerelease --title "WITHDRAWN $BAD" --notes "Withdrawn: do not use. Restored $stable as $new."
+          fi

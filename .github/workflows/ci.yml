@@ -1,0 +1,39 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  actionlint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: actionlint (workflow syntax and expression check)
+        uses: docker://rhysd/actionlint:1.7.7
+        with:
+          args: -color
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install lupa
+      - name: luacheck (syntax errors only; the file is WoW-global heavy)
+        run: |
+          sudo apt-get install -y luacheck
+          luacheck UpgradeScout.lua --std lua51 --only 0 -q
+      - name: Regression tests + static checks (200-local ceiling etc.)
+        run: python tests/run_all.py
+      - name: .toc check
+        run: python tools/ci/cli.py toc-check
+      - name: Packaging dry run
+        run: python tools/ci/cli.py package dist
+      - name: Weight drift (informational; the merge gate enforces it)
+        if: github.event_name == 'pull_request'
+        run: python tools/ci/cli.py weight-check "origin/${{ github.base_ref }}" || true

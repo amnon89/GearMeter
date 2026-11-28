@@ -1,0 +1,70 @@
+name: Nightly pre-release
+# 04:30 UTC (06:30 Israel in winter, 07:30 in summer: GitHub cron is UTC only).
+# Bundles everything merged since the last tag into ONE -beta pre-release, uploads to CurseForge as a beta
+# (BigWigs packager: the tag name decides the release type), then deploy-local.yml installs it on the PC.
+# Needs: secrets PROJECT_PAT (so the release event triggers deploy-local), CF_API_KEY, NTFY_TOPIC; variable CF_PROJECT_ID.
+on:
+  schedule:
+    - cron: "30 4 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+  issues: write
+jobs:
+  release:
+    if: vars.AUTOMATION_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.PROJECT_PAT }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install lupa
+      - name: Anything new?
+        id: new
+        run: |
+          last=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          range=${last:+$last..}HEAD
+          git log --first-parent --pretty='- %s' $range > notes.md
+          if [ ! -s notes.md ]; then echo "nothing merged since ${last:-start}"; exit 0; fi
+          ver=$(sed -n 's/^## Version: *//p' UpgradeScout.toc | tr -d '\r')
+          echo "tag=v${ver}-beta.$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"
+      - name: Test, then package
+        if: steps.new.outputs.tag != ''
+        run: |
+          python tests/run_all.py
+          python tools/ci/cli.py toc-check
+          PKG_VERSION="${{ steps.new.outputs.tag }}" python tools/ci/cli.py package dist
+      - name: Publish pre-release (notes = merged PR titles + in-game smoke checklist)
+        if: steps.new.outputs.tag != ''
+        run: |
+          printf '\n\nIn-game smoke (5 min): log in with no Lua errors; hover an item on each spec; open Settings and Combat tabs; /reload keeps saved settings.\n' >> notes.md
+          gh release create "${{ steps.new.outputs.tag }}" dist/*.zip --prerelease --target "$(git rev-parse HEAD)" \
+            --title "${{ steps.new.outputs.tag }}" --notes-file notes.md
+      - name: CurseForge (beta, because of the -beta tag)
+        if: steps.new.outputs.tag != '' && vars.CF_PROJECT_ID != ''
+        run: |
+          git fetch --tags
+          git checkout "${{ steps.new.outputs.tag }}"
+      - uses: BigWigsMods/packager@v2
+        if: steps.new.outputs.tag != '' && vars.CF_PROJECT_ID != ''
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          GITHUB_OAUTH: ${{ secrets.PROJECT_PAT }}
+        with:
+          args: -p ${{ vars.CF_PROJECT_ID }}
+      - uses: ./.github/actions/notify
+        if: failure()
+        with:
+          kind: release_failed
+          text: "Nightly pre-release failed"
+          token: ${{ secrets.PROJECT_PAT }}
+          ntfy_topic: ${{ secrets.NTFY_TOPIC }}

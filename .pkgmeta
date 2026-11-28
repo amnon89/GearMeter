@@ -1,0 +1,12 @@
+package-as: UpgradeScout
+ignore:
+  - tests
+  - tools
+  - docs
+  - art
+  - dist
+  - .github
+  - .claude
+  - CLAUDE.md
+  - AGENTS.md
+  - .gitattributes
