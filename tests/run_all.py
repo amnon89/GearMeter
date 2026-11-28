@@ -50,7 +50,7 @@ def main():
 
     print("\n-- static checks --")
     checks_failed = False
-    for check in ["check_locals.py", "check_crit.py", "check_pipes.py"]:
+    for check in ["check_locals.py", "check_crit.py", "check_pipes.py", "test_ci_gates.py"]:
         r = subprocess.run([sys.executable, os.path.join(HERE, check), ADDON_LUA])
         if r.returncode != 0:
             checks_failed = True

@@ -1,0 +1,32 @@
+name: notify
+description: Alert via GitHub issue @mention (or ntfy if a topic is set) with quiet hours and 30-minute batching (logic in tools/ci/gates.py, wrapper tools/ci/notify.sh)
+inputs:
+  kind:
+    description: blocked | release_failed | flush | other
+    required: true
+  text:
+    description: Message (passed through env, never interpolated into the script)
+    default: ""
+  token:
+    description: PAT that can read/write repo variables
+    required: true
+  alert_token:
+    description: Token that files the alert issue; must not be the owner's PAT or GitHub will not notify the owner of their own activity
+    required: false
+    default: ${{ github.token }}
+  ntfy_topic:
+    description: Private ntfy topic
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        KIND: ${{ inputs.kind }}
+        TEXT: ${{ inputs.text }}
+        GH_TOKEN: ${{ inputs.token }}
+        GH_REPO: ${{ github.repository }}
+        ALERT_TOKEN: ${{ inputs.alert_token }}
+        NTFY_TOPIC: ${{ inputs.ntfy_topic }}
+      run: bash tools/ci/notify.sh
