@@ -1,0 +1,168 @@
+"""Pure launcher policy (docs/phase-c5/launcher-v2.md). Stdlib only; the only
+I/O is load_policy(). Every rule is deterministic: callers pass `now` in."""
+import fnmatch
+import json
+import os
+import re
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+NEXT_MODEL = {"haiku": "sonnet", "sonnet": "opus"}
+
+
+def load_policy(path=None):
+    with open(path or os.path.join(HERE, "policy.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _scopes_overlap(a, b):
+    for x in a:
+        for y in b:
+            if x == y or fnmatch.fnmatch(x, y) or fnmatch.fnmatch(y, x):
+                return True
+    return False
+
+
+def lint(card, ctx, policy):
+    errs = []
+    g = card.get
+    if g("state") != "open":
+        errs.append("issue is not open: reopen it or pick another card")
+    if g("archived"):
+        errs.append("item is archived: unarchive it or pick another card")
+    if g("author") != ctx.get("owner"):
+        errs.append("author is not the owner: only owner-authored issues are claimable")
+    if g("poison"):
+        errs.append("card is poisoned: clear the poison flag after human review")
+    if g("number") in ctx.get("open_agent_prs", set()):
+        errs.append("an open agent PR exists for this card: merge or close it first")
+    for fld in ("goal", "scope", "acceptance", "tier", "level", "model", "effort"):
+        if not g(fld):
+            errs.append("missing field '%s': fill it in on the card" % fld)
+    est = g("est_tokens")
+    if not isinstance(est, int) or isinstance(est, bool) or est <= 0:
+        errs.append("est_tokens must be a positive int: set an estimate")
+        est = None
+    acc = g("acceptance")
+    if acc and not re.match(policy["acceptance_regex"], acc):
+        errs.append("acceptance must be a single `python tests/...` command with no shell syntax")
+    tier, level, model = g("tier"), g("level"), g("model")
+    if (tier == "hard" or level == "hard") and model != "opus":
+        errs.append("tier/level hard requires model opus: set model to opus")
+    # Stricter reading: haiku needs BOTH easy tier and chore type.
+    if model == "haiku" and not (tier == "easy" and g("type") == "chore"):
+        errs.append("haiku only for tier easy and type chore: use sonnet or change the card")
+    if g("effort") == "high" and g("type") not in ("debug", "profile"):
+        errs.append("effort high only for type debug or profile: lower the effort")
+    ceil = policy["ceilings"].get(tier)
+    if est is not None and ceil is not None and est > ceil:
+        errs.append("est_tokens %d exceeds %s ceiling %d: split the card" % (est, tier, ceil))
+    closed = ctx.get("closed_issues", set())
+    for d in g("depends_on") or []:
+        if d not in closed:
+            errs.append("dependency #%s is not closed: wait for it or remove it" % d)
+    scope = g("scope") or []
+    for other in ctx.get("inflight", []):
+        if other.get("number") == g("number"):
+            continue
+        if _scopes_overlap(scope, other.get("scope") or []):
+            errs.append("scope overlaps in-flight card #%s: wait for it to finish" % other.get("number"))
+    return errs
+
+
+def order(cards, hint=None):
+    def key(c):
+        p = c.get("priority")
+        return (0 if hint is not None and c.get("number") == hint else 1,
+                1 if p is None else 0, p if p is not None else 0,
+                c.get("ready_since") or "")
+    return sorted(cards, key=key)
+
+
+def set_tokens(usage, model, policy):
+    u = usage or {}
+    n = (u.get("input_tokens", 0) or 0) + (u.get("cache_creation_input_tokens", 0) or 0) \
+        + (u.get("output_tokens", 0) or 0)
+    return float(n * policy["weights"][model])
+
+
+def attempt_budget(card, policy):
+    return min(2 * card["est_tokens"], policy["ceilings"][card["tier"]])
+
+
+def caps_ok(card, spent_today, spent_week, inflight, policy):
+    warn = spent_week >= policy["week_warn_frac"] * policy["week_cap"]
+    if len(inflight) >= policy["max_parallel"]:
+        return False, "max_parallel reached", warn
+    res = policy["reserve_mult"] * (card["est_tokens"] + sum(c["est_tokens"] for c in inflight))
+    if spent_today + res > policy["day_cap"]:
+        return False, "day cap would be exceeded", warn
+    if spent_week + res > policy["week_cap"]:
+        return False, "week cap would be exceeded", warn
+    return True, "", warn
+
+
+_AUTH_RE = re.compile(r"(invalid|expired).*(oauth|auth)|(oauth|auth).*(invalid|expired)", re.I | re.S)
+_QUOTA_RE = re.compile(r"rate.?limit|usage.?limit|quota", re.I)
+
+
+def classify(cli, result_line, verify_ok):
+    if cli is None:
+        return "fail", "no cli output"
+    status = cli.get("api_error_status")
+    text = str(cli.get("result") or "")
+    # Text patterns apply only to error runs; a successful answer may mention these words.
+    err = bool(cli.get("is_error"))
+    if status in (401, 403) or (err and _AUTH_RE.search(text)):
+        return "auth", text or str(status)
+    if status == 429 or (err and _QUOTA_RE.search(text)):
+        return "quota", text or str(status)
+    if isinstance(status, int) and (status == 529 or 500 <= status <= 599):
+        return "transient", str(status)
+    if cli.get("subtype") in ("error_max_turns", "error_max_budget_usd") or cli.get("is_error"):
+        return "fail", str(cli.get("subtype") or "is_error")
+    rl = (result_line or "").strip()
+    if rl.startswith("RESULT: BLOCKED"):
+        return "blocked", rl[len("RESULT: BLOCKED"):].strip()
+    if rl.startswith("RESULT: DONE") and verify_ok:
+        return "ok", ""
+    return "fail", rl or "no result line"
+
+
+def next_attempt(card, cls, policy):
+    model, effort = card["model"], card["effort"]
+    att, esc = card.get("attempts", 0), bool(card.get("escalated"))
+
+    def out(action, **kw):
+        d = {"action": action, "model": model, "effort": effort, "attempts": att, "escalated": esc}
+        d.update(kw)
+        return d
+
+    if cls == "quota":
+        return out("requeue", pause_min=policy["quota_pause_min"])
+    if cls == "transient":
+        return out("requeue", pause_min=policy["transient_pause_min"])
+    if cls == "auth":
+        return out("pause_all")
+    if cls == "blocked":
+        return out("block")
+    if cls == "ok":
+        return out("advance")
+    att += 1
+    if att < 2:
+        return out("retry")
+    if not esc and model != "opus":
+        return {"action": "escalate", "model": NEXT_MODEL[model],
+                "effort": "high" if card.get("type") == "debug" else effort,
+                "attempts": 0, "escalated": True}
+    return out("poison")
+
+
+def tdd_check(red_exit, green_exit, qa_files, builder_files):
+    if red_exit == 0:
+        return False, "red run passed: qa tests must fail before implementation"
+    if green_exit != 0:
+        return False, "green run failed: implementation does not pass the tests"
+    both = set(qa_files) & set(builder_files)
+    if both:
+        return False, "builder touched qa files: " + ", ".join(sorted(both))
+    return True, ""

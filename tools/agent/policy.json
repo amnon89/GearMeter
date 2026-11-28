@@ -1,0 +1,13 @@
+{
+  "ceilings": {"easy": 150000, "medium": 300000, "hard": 600000},
+  "weights": {"opus": 2.0, "sonnet": 1.0, "haiku": 0.33},
+  "per_card_all_attempts_mult": 2.5,
+  "day_cap": 1800000,
+  "week_cap": 6000000,
+  "week_warn_frac": 0.8,
+  "reserve_mult": 1.2,
+  "max_parallel": 2,
+  "quota_pause_min": 60,
+  "transient_pause_min": 15,
+  "acceptance_regex": "^(python3?|C:/Users/(Amnon|gearmeter-agent)/AppData/Local/Programs/Python/Python312/python\\.exe) tests/[\\w./-]+( [\\w=./-]+)*$"
+}

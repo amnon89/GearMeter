@@ -1,0 +1,21 @@
+# B0 spike results (2026-11-28)
+
+Claude Code CLI 2.1.330, run as Amnon unless noted. Every probe used `--model haiku`. Raw outputs were kept in the session scratchpad only, not committed.
+
+| # | Question | Result | Evidence |
+|---|---|---|---|
+| A1 | `claude -p --output-format json` returns usage, turns, subtype, is_error, result | **Verified** | Keys present: `usage` (`input_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`, `output_tokens`, `output_tokens_details.thinking_tokens`), `num_turns`, `subtype`, `is_error`, `result`, plus `total_cost_usd`, `terminal_reason`, `stop_reason`, `api_error_status`, `modelUsage`, `session_id`. |
+| A2 | Effort can be set per run | **Verified** | `--effort low` vs `--effort high`, same reasoning prompt: thinking tokens 0 vs 107; low answered wrong (`5`), high right (`0.05`). |
+| A3 | `--max-budget-usd` exists in print mode | **Verified, soft cap** | `--max-budget-usd 0.0001` → `subtype: error_max_budget_usd`, `is_error: true`, `terminal_reason: budget_exhausted`, exit 1. Spent $0.0094: it's checked after a turn, so a run can overshoot by up to one turn. Size caps with that in mind; keep max-turns and the timeout too. |
+| A4 | `--json-schema` structured output works | **Verified alone; false with `--agent`** | Without `--agent`: `structured_output: {"answer":"4"}`. With `--agent scout`, tried twice: `structured_output: null`, plain-text result. Likely cause: structured output arrives as a tool call, and the agent's `tools:` allowlist excludes it (unconfirmed). **Decision:** card runs use `--agent` and take the result from a file the worker writes (`.agent/result.json`), validated by the poller. That's v1's fallback. |
+| A8 | Quota/rate-limit error text is matchable and carries a reset time | **Not verified** | Can't be triggered on purpose without burning the quota. **Decision:** classify on `is_error` plus `api_error_status` 429 or a `rate`/`limit`/`quota` match in `result`, and pause a fixed 60 min. Record the real text the first time it happens, then tighten. |
+| A11 | `CLAUDE_CODE_OAUTH_TOKEN` run with `--strict-mcp-config` loads no claude.ai connectors | **Verified for Amnon's login; agent user pending** | As Amnon, the stream-json `init` event shows `mcp_servers: [claude.ai Claude Docs: connected]`, 8 `mcp__` tools, without strict config. With `--strict-mcp-config --mcp-config C:\agent\bin\empty-mcp.json`: `mcp_servers: []`, 0 `mcp__` tools. Agent-user run: `SPIKE-MCP` job added to `C:\agent\bin\run-card.ps1` (old copy kept as `run-card.ps1.bak`), and `next.txt` is set. Triggering the task needs an elevated shell (`schtasks /run` returned access denied unelevated). |
+| B0a | `claude -p` can run a repo agent | **Verified** | `--agent scout` from `.claude/agents/scout.md`: the model quoted "You are a read-only scout." from the agent body. |
+| B0b | The poller can fetch from the worker's checkout | **Verified** | As Amnon, `git -c safe.directory=C:/agent/GearMeter -c core.hooksPath=NUL fetch C:/agent/GearMeter HEAD` → FETCH_HEAD `a68ea19`. Without `-c safe.directory`, git refuses ("dubious ownership"). That's intended: no global safe.directory. |
+
+## Findings to carry into B1–B4
+
+- **`C:\agent` ACL is loose.** `Authenticated Users` has Modify (inherited) on `C:\agent\bin\run-card.ps1`, and presumably on all of `C:\agent`. That's harmless while only the agent executes from it, but anything the poller reads there is untrusted input. Never execute anything from `C:\agent` as Amnon. Tighten the ACL in B3.
+- **The agent checkout is stale and still on the old name.** `C:\agent\GearMeter` sits at `a68ea19`, and its `origin` likely still points at `amnon89/UpgradeScout`. GitHub redirects the old URL, but the agent has no credentials. B3 has to decide how the worker gets a fresh base: the poller fetches and pushes into the agent checkout, or the agent fetches anonymously if the repo is public.
+- **The escalation log is unreachable** (from §7): `C:/Users/Amnon/.claude/ops/ops.py` is outside the agent's reach. The worker logs to `C:\agent\logs` and the poller forwards those entries.
+- **Cost of a trivial run:** about $0.002–0.012 on Haiku, dominated by the ~12k-token cache write for the system prompt and CLAUDE.md.
