@@ -158,6 +158,49 @@ Local folder convention: `~/dev/wow/forever/UpgradeScout` on the Mac; on
 the PC, a plain sibling of wowsync's local repo folder (not inside it) —
 e.g. `C:\Users\Amnon\UpgradeScout`.
 
+## Hard tier
+
+Work in these areas goes to the architect (Opus) only. Every other agent
+stops and reports instead of changing them:
+
+- `Cal.*` scoring, `Sets`, `Pair`, `PROFILES` weights
+- a new top-level `local`, or restructuring the `do ... end` blocks
+- `ParseItem`, `COND_SUFFIX`, random-suffix handling, the
+  `EquipmentManager_UnpackLocation` flow
+- anything touching `UNIT_COMBAT` / `Cal.Avoid` / `Cal.Trace` / `Cal.Probe`
+- judgment about what the WoW Forever API allows
+- the final review of any delegated change before commit
+
+## Verification, review rounds, deploy
+
+- **Baseline first.** Before any change, record the exact
+  `X/Y regression tests passed.` line and which static checks fail.
+- **Review-fix rounds: up to 5.** One round = implement or fix, run the
+  suite, review. Stop at reviewer APPROVE plus `All clear.`. A round where
+  the same test failure or the same review finding comes back is a *failed
+  attempt*; two failed attempts in a row escalate one tier immediately, even
+  before round 5. Round 5 without approval also escalates. Log every
+  escalation (command under Delegation).
+- **Tool errors are separate:** the same action (an Edit, a command) failing
+  twice means stop and report the exact call and error; no third variation,
+  no riskier workaround.
+- **Proof is one independent run** (runner) against the final files. Read
+  the counts, never the exit code alone: Y = baseline + tests added, X = Y,
+  output ends `All clear.`. If the suite can't run, the task is NOT VERIFIED.
+- **Level, stated with a reason:** *Full* for anything the player sees or
+  feels and any Hard-tier change: qa writes failing acceptance tests before
+  implementation; runner records SHA-256 of `UpgradeScout.lua` and
+  `UpgradeScout.toc`; reviewer writes the in-game test plan. *Light* when the
+  player sees no difference and the suite already defines correct behavior
+  (refactors, cleanup, tests, docs, tooling). When in doubt, Full.
+- **Deploy** only through `tools/deploy.ps1` (directly or via the
+  deploy-local workflow), never by copying into AddOns. Only on `All clear.`
+  with hashes matching the verified run. On a task branch only
+  `-Task <id>`, no `.toc` bump there. Exit code 2 = another task holds the
+  validation lock: report and stop, never delete the lock. On a deploy
+  failure or hash MISMATCH, report verbatim and stop.
+- Never commit or push without the user's explicit approval.
+
 ## Communication
 - Talk to me like a peer engineer. Plain words, no pleasantries, no apologies.
 - Lead with the result or the question. 1–3 sentences by default.
@@ -166,3 +209,10 @@ e.g. `C:\Users\Amnon\UpgradeScout`.
 - When you need me: one line saying what you need and why, plus your recommended default.
 - Subagents return one line: result, files touched, blockers. Nothing else.
 - Never delegate to local models (Ollama or any local LLM). Claude models only.
+
+## Delegation
+Delegate by matrix. Escalate one tier only after a failed attempt, and log the escalation.
+- Matrix: scout/runner = Haiku low (batch one investigation per brief; ~20k cold start each); builder = Sonnet medium; qa = Sonnet medium (acceptance tests before implementation); debugger = Sonnet high; reviewer = Sonnet medium; researcher = Opus high (profile math, stat weights). Main session = Sonnet medium; Opus only for planning, chosen at session start, never switched mid-session (cache loss).
+- Escalate (Haiku→Sonnet→Opus) only after two failed attempts; log with: C:/Users/Amnon/AppData/Local/Programs/Python/Python312/python.exe -I C:/Users/Amnon/.claude/ops/ops.py log escalation "<from>-><to> <reason>"
+- Brief every delegation with file paths and the acceptance test. Effort is medium by default; high only for debugging and profile math.
+- One board card per session. When a hook nudge appears, tell the user in one line to start fresh and write .claude/handoff.md (goal, state, next step, key files; under 200 words).
