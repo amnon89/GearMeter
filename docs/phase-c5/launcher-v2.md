@@ -93,7 +93,9 @@ Bootstrap here, with the normal matrix (architect plans, builder builds, reviewe
 | B1 | `tools/agent/policy.py`: lint, order, caps, classify, next attempt, TDD red/green check | ≥25 pure tests |
 | B2 | `tools/agent/board.py`: one GraphQL read, field and status writes, fake transport | tests with no network |
 | B3 | Worker + job/result handoff | fake `claude` end to end |
-| B4 | Poller core: Ready → claim → Light pipeline → Awaiting approval | one real throwaway card goes through |
+| B4 | Poller core: Ready → claim → Light pipeline → Awaiting approval, plus the progress channel (below) | one real throwaway card goes through |
+
+Progress channel (Amnon, 2026-11-28): the worker streams `stream-json` and writes a per-job heartbeat (B3). The poller (B4) edits one marked progress comment per running card each tick (stage/round, model, elapsed, tokens vs budget, last steps, heartbeat age), mirrors a one-liner into a `Stage` text field, flags a card stalled after 10 min without heartbeat change, and shows poller/worker last-seen on the status issue. Edits are silent; @mentions only for Blocked, Awaiting approval, failure/escalation, quota pause. Stop: drag out of In progress (one card), `pause` label on the Control issue (claiming), `stop-all` label (kill every run).
 
 After B4, every remaining piece goes on the board as a card: the Full/Hard pipelines, Testing deploy, Done merge + bump, review rounds, failure/escalation, quota pause, status issue, digest, epic planner, the GearMeter rename. Cards that edit `tools/agent/**` or other protected files get the architect's diff review on top of Amnon's approval.
 

@@ -1,0 +1,20 @@
+{
+  "owner": "amnon89",
+  "owner_type": "user",
+  "project_number": 2,
+  "repo": "amnon89/GearMeter",
+  "fields": {
+    "status": "Status",
+    "goal": "Goal",
+    "scope": "Scope",
+    "acceptance": "Acceptance",
+    "tier": "Tier",
+    "level": "Level",
+    "model": "Model",
+    "effort": "Effort",
+    "type": "Card type",
+    "est_tokens": "Est. tokens",
+    "priority": "Priority",
+    "depends_on": "Depends on"
+  }
+}
