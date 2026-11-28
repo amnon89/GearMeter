@@ -2,7 +2,7 @@
 
 Source: "Claude Code Operating Model — Execution Plan" (Claude Doc, 2026-11-27). This file holds only what Phase A needs.
 
-Scope: Claude Code only (CLI + cloud sessions). OpenClaw, Codex, OpenCode are left alone. Plan: Claude Max 5x. Repo: amnon89/UpgradeScout. Machine: amnon-pc (Windows); a MacBook also exists.
+Scope: Claude Code only (CLI + cloud sessions). OpenClaw, Codex, OpenCode are left alone. Plan: Claude Max 5x. Repo: amnon89/GearMeter. Machine: amnon-pc (Windows); a MacBook also exists.
 
 ## Task 1 — Talk like a colleague, talk less (Sonnet · low)
 

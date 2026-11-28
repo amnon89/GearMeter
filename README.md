@@ -1,13 +1,13 @@
-# UpgradeScout
+# GearMeter
 
-Gear comparison for **WoW Forever**. Hover any item and UpgradeScout tells you whether it's an upgrade for your spec, using your actual level, talents and gear:
+Gear comparison for **WoW Forever**. Hover any item and GearMeter tells you whether it's an upgrade for your spec, using your actual level, talents and gear:
 
-    [icon] UpgradeScout (Affliction)
+    [icon] GearMeter (Affliction)
       Upgrade: +12.4 score (+1.3% dmg)
       vs [Your Current Item]
       hold Shift for breakdown
 
-**Bag marks:** items in your bags that are an upgrade of at least 1% damage get marked. With Baganator, UpgradeScout becomes Baganator's upgrade-detection source (its green arrow); you can also enable the "UpgradeScout: upgrade %" corner in Baganator's icon settings to see the %. With the default bags, a green "+X%" appears on the icon. Change the threshold with `/us threshold <pct>`.
+**Bag marks:** items in your bags that are an upgrade of at least 1% damage get marked. With Baganator, GearMeter becomes Baganator's upgrade-detection source (its green arrow); you can also enable the "GearMeter: upgrade %" corner in Baganator's icon settings to see the %. With the default bags, a green "+X%" appears on the icon. Change the threshold with `/us threshold <pct>`.
 
 **Score** turns every stat into one number so different stats can be added up: 1 score = 1 Attack Power for melee specs, 1 spell power for casters. Hold **Shift** while hovering to see what each stat difference is worth.
 
@@ -17,7 +17,7 @@ Racial passives that change stat values are counted automatically (Dwarf hit, Hu
 The profile is picked automatically from your class and the talent tree with the most points. Change it with `/us profile <name>`.
 
 ## Install
-1. Unzip so you get a folder called `UpgradeScout` containing `UpgradeScout.toc` and `UpgradeScout.lua`.
+1. Unzip so you get a folder called `GearMeter` containing `UpgradeScout.toc` and `UpgradeScout.lua`.
 2. Put that folder in your WoW Forever AddOns folder:
    - Mac: `/Applications/World of Warcraft/_forever_/Interface/AddOns/`
    - Windows: `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\`
@@ -25,7 +25,7 @@ The profile is picked automatically from your class and the talent tree with the
 4. If the AddOns list says "out of date" or "incompatible", tick **Load out of date AddOns**.
 
 ## Learn how it works
-Type `/us` to open the UpgradeScout window:
+Type `/us` to open the GearMeter window:
 - **Overview**: what the tooltip means, what's not counted, how far to trust it
 - **Character**: your detected profile, stats, hit and caps
 - **Weights**: what each stat is worth to you right now, and why
@@ -63,7 +63,7 @@ The **Weights** tab has an editor for individual stat weights. It starts locked;
 - `/us on|off`
 
 ## Talent data check
-On login, UpgradeScout reads the in-game tooltip of every talent its math uses and compares the numbers with the values it was built for. If Blizzard changed one (like the Nov 10 Mental Dexterity nerf), the math switches to the new value on its own, silently. Only if it can't adjust (it can't tell which rank the tooltip shows) do you get a chat warning that the addon needs an update.
+On login, GearMeter reads the in-game tooltip of every talent its math uses and compares the numbers with the values it was built for. If Blizzard changed one (like the Nov 10 Mental Dexterity nerf), the math switches to the new value on its own, silently. Only if it can't adjust (it can't tell which rank the tooltip shows) do you get a chat warning that the addon needs an update.
 
 ## Notes
 - English game client only (it reads tooltip text).
@@ -72,7 +72,7 @@ On login, UpgradeScout reads the in-game tooltip of every talent its math uses a
 - Small differences of a few score are close calls; large ones are reliable.
 
 ## Enhancement tank
-With a shield equipped as Enhancement, UpgradeScout switches to the **Enhancement Tank** profile automatically (or `/us profile enhtank`). Its score mixes threat and survival (effective health); `/us tank <survival %>` sets the mix (default 50). 10 score = 1% overall.
+With a shield equipped as Enhancement, GearMeter switches to the **Enhancement Tank** profile automatically (or `/us profile enhtank`). Its score mixes threat and survival (effective health); `/us tank <survival %>` sets the mix (default 50). 10 score = 1% overall.
 
 ## Protection Warrior
 Chosen automatically with most points in Protection, or whenever a warrior has a shield on. Score = 45% survival + 55% threat by default (`/us tank <survival %>`); 10 score = 1% overall.
@@ -162,7 +162,7 @@ wrong comparison: it reads your spell power from a mace you would never heal in.
   weaker item than you own. If the set's item is the one already in that slot, the worn
   link is used, since it is the same item with its full stats.
 - **Sets left in the bank.** The game only knows an item's stats once it has loaded it, and
-  a set sitting in the bank often hasn't been. UpgradeScout asks the game to load it and
+  a set sitting in the bank often hasn't been. GearMeter asks the game to load it and
   says so meanwhile — `/us gearset` marks the set "N slots not loaded yet" and the
   Character tab says the same in red. It never quietly fills an unreadable slot from the
   gear you have on, because a baseline that is half one set and half another is worse than
@@ -195,7 +195,7 @@ Now the whole layout is priced:
 - Hovering a two-hander already accounted for losing your off-hand, and still does.
 
 The bank is only readable while the bank window is open — the client drops it otherwise —
-so UpgradeScout takes a copy each time you visit and uses that afterwards.
+so GearMeter takes a copy each time you visit and uses that afterwards.
 
 ## What actually hit you (and what you hit)
 The combat log is closed to addons in Forever, but UNIT_COMBAT is a plain unit event and
@@ -250,10 +250,10 @@ Open your character window (C): each equipped slot shows how much damage you'd l
 Hovering an equipped item shows what it's worth. `/us doll on|off|adjusted|raw`.
 
 ## Minimap button
-Left-click opens the UpgradeScout window, right-click turns the character pane numbers on or off, drag moves it around the minimap. Works with minimap button collector addons. `/us minimap off` hides it.
+Left-click opens the GearMeter window, right-click turns the character pane numbers on or off, drag moves it around the minimap. Works with minimap button collector addons. `/us minimap off` hides it.
 
 ## Combat tab (measurements)
-UpgradeScout measures how you actually play: where your damage comes from (read from the game's own damage meter after each fight, since WoW Forever doesn't let addons read the combat log), buff uptime and mana. Solo, dungeon and raid are kept apart, per character. For now it only shows the numbers; item scores don't use them yet. `/us log on|off`, `/us log reset`, `/us log solo`, `dungeon`, `raid` or `auto`.
+GearMeter measures how you actually play: where your damage comes from (read from the game's own damage meter after each fight, since WoW Forever doesn't let addons read the combat log), buff uptime and mana. Solo, dungeon and raid are kept apart, per character. For now it only shows the numbers; item scores don't use them yet. `/us log on|off`, `/us log reset`, `/us log solo`, `dungeon`, `raid` or `auto`.
 
 ## License
 MIT — see [LICENSE](LICENSE).

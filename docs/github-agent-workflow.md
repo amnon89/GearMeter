@@ -1,4 +1,4 @@
-# UpgradeScout: GitHub Issues and agent workflow
+# GearMeter: GitHub Issues and agent workflow
 
 **Status:** Proposed. Nothing is connected to the live board yet.
 

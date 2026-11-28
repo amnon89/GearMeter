@@ -1,6 +1,6 @@
 # Brief for profile-model agents
 
-You are acting as the architect (senior engineer) for UpgradeScout, a World of Warcraft: Forever
+You are acting as the architect (senior engineer) for GearMeter, a World of Warcraft: Forever
 addon. It scores gear on item tooltips with a per-spec stat-weight model. The weights are the
 addon's main strength, so being thorough matters more than being fast.
 

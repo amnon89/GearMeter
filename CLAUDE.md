@@ -1,4 +1,4 @@
-# UpgradeScout — notes for whoever (or whatever) works on this next
+# GearMeter — notes for whoever (or whatever) works on this next
 
 A World of Warcraft Forever addon. On an item's tooltip, it scores whether
 that item is an upgrade for your character's spec, using a per-spec weight
@@ -21,7 +21,9 @@ actually does; this file is for editing the code).
    real bugs this project hit were architectural footguns (see "Known
    footguns") that only a test catches before a player does.
 4. Run `python3 tests/run_all.py`. It must pass clean.
-5. Bump the version in `UpgradeScout.toc`.
+5. Bump the version in `UpgradeScout.toc` — interactive sessions only. Board
+   card runs (`agent/<n>-<slug>` branches) never bump it; the poller bumps it
+   at merge.
 6. Update `README.md` if player-visible behavior changed.
 
 ## The 200-local ceiling (read this before adding a top-level `local`)
@@ -58,6 +60,11 @@ Run Python as `C:\Users\Amnon\AppData\Local\Programs\Python\Python312\python.exe
 not `python3`/`python`/`py`: the first two resolve to 3.15 (no `lupa` wheel) or the
 Store stub. Python 3.12 there has `lupa`.
 
+Board card runs execute as the `gearmeter-agent` Windows user, which can't
+read Amnon's profile. Its Python is
+`C:\Users\gearmeter-agent\AppData\Local\Programs\Python\Python312\python.exe`
+(3.12.10, `lupa` 2.8).
+
 ## Testing
 
 ```
@@ -91,8 +98,11 @@ case.
 
 - **Random-suffix items**: `GetItemInfo(id)` on a bare numeric item ID
   returns the *base* item, losing any random suffix (e.g. "...of the
-  Channeler"). Always resolve the real link via
-  `EquipmentManager_UnpackLocation` + container/inventory link APIs first;
+  Channeler"). Always resolve the real link from the item's location first:
+  `LinkAt` in `UpgradeScout.lua` decodes the location bits itself and calls
+  the container/inventory link APIs. Don't use
+  `EquipmentManager_UnpackLocation` — it's Wrath FrameXML and doesn't exist
+  on this client; relying on it once lost every set item in your bags.
   `GetItemInfo` is a last-resort fallback only.
 - **Install verification by file size**: two different `.toc` versions were
   once byte-identical in size. Compare installs by **content hash**
@@ -154,9 +164,9 @@ and don't treat "push this repo" and "run a sync" as related steps — they
 aren't. Installing a built version onto a machine for actual play is a
 separate concern from committing source here.
 
-Local folder convention: `~/dev/wow/forever/UpgradeScout` on the Mac; on
+Local folder convention: `~/dev/wow/forever/GearMeter` on the Mac; on
 the PC, a plain sibling of wowsync's local repo folder (not inside it) —
-e.g. `C:\Users\Amnon\UpgradeScout`.
+e.g. `C:\Users\Amnon\GearMeter`.
 
 ## Hard tier
 
@@ -165,8 +175,8 @@ stops and reports instead of changing them:
 
 - `Cal.*` scoring, `Sets`, `Pair`, `PROFILES` weights
 - a new top-level `local`, or restructuring the `do ... end` blocks
-- `ParseItem`, `COND_SUFFIX`, random-suffix handling, the
-  `EquipmentManager_UnpackLocation` flow
+- `ParseItem`, `COND_SUFFIX`, random-suffix handling, the `LinkAt`
+  location-to-link flow
 - anything touching `UNIT_COMBAT` / `Cal.Avoid` / `Cal.Trace` / `Cal.Probe`
 - judgment about what the WoW Forever API allows
 - the final review of any delegated change before commit
@@ -199,7 +209,9 @@ stops and reports instead of changing them:
   `-Task <id>`, no `.toc` bump there. Exit code 2 = another task holds the
   validation lock: report and stop, never delete the lock. On a deploy
   failure or hash MISMATCH, report verbatim and stop.
-- Never commit or push without the user's explicit approval.
+- Never commit or push without the user's explicit approval. One exception:
+  the board poller may push `agent/<n>-<slug>` branches and open PRs without
+  asking. Merging still needs Amnon's drag of the card to Done.
 
 ## Communication
 - Talk to me like a peer engineer. Plain words, no pleasantries, no apologies.

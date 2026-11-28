@@ -1,7 +1,7 @@
 <!-- written 2026-11-27 08:14:22 +02:00 -->
 Written: 2026-11-27 08:14:22 +02:00
 
-# Handoff: UpgradeScout profile models
+# Handoff: GearMeter profile models
 
 This file was written automatically at the time above. The static part was written at 08:13. The
 "Live snapshot" sections below were captured when the file was written.
@@ -51,7 +51,7 @@ role in WoW Forever.
 - `docs/profile-drafts/`: every draft, plus `BRIEF.md` (the instructions every model agent
   follows) and `QUEUE.md` (the queue, session IDs, open decisions and needed revisions).
 
-**Main checkout** `C:\Users\Amnon\UpgradeScout`: on branch `fix/flurry-mw-tracking`, with another
+**Main checkout** `C:\Users\Amnon\GearMeter`: on branch `fix/flurry-mw-tracking`, with another
 session's uncommitted work. Don't touch it. Copies of the docs there (`docs/profile-*`,
 `docs/context-weights-plan.md`) are older; the worktree copies are current.
 

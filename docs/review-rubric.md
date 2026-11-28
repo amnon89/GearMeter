@@ -9,7 +9,7 @@ Check only what the diff touches; don't re-review unchanged code.
 
 Label the PR `risk:high` and review it on Opus (not Sonnet) if any of:
 - a stat weight moves >15% (relative), or
-- the SavedVariables schema changes (`UpgradeScoutDB`, `DEFAULTS`), or
+- the SavedVariables schema changes (`GearMeterDB`, `DEFAULTS`), or
 - `InitDB` is touched at all.
 
 ## 1. Correctness
@@ -68,7 +68,7 @@ Label the PR `risk:high` and review it on Opus (not Sonnet) if any of:
 ## 3. SavedVariables compatibility
 
 - [ ] **If `DEFAULTS` or `InitDB` changed: a migration is included** that
-  upgrades existing `UpgradeScoutDB` contents in `InitDB`.
+  upgrades existing `GearMeterDB` contents in `InitDB`.
   Prevents: old saved files breaking or losing settings after an update.
 - [ ] **A fixture test under `tests/` with `migrat` in its filename** loads
   a saved file from the current version, runs `InitDB`, and checks the

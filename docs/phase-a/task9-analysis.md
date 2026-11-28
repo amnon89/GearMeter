@@ -30,7 +30,7 @@ Opus ≈ 90% of spend. Effort: high $90.3 (767 turns), medium $84.5 (1,669), low
 
 | Project | $ | Entrypoint | $ |
 | --- | --- | --- | --- |
-| UpgradeScout (main checkout) | 130.7 | opencode (OpenCode via claude-agent) | 118.2 |
+| GearMeter (main checkout) | 130.7 | opencode (OpenCode via claude-agent) | 118.2 |
 | opencode worktrees | 43.4 | sdk-ts (Claude Code SDK) | 55.0 |
 | DEV-WindfuryTracker | 0.8 | cli | 1.2 |
 | dev3 worktrees | 0.02 | sdk-cli | 0.4 |
