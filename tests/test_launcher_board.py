@@ -1,0 +1,301 @@
+#!/usr/bin/env python3
+"""Pins tools/agent/board.py against a fake transport (no network)."""
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "tools", "agent"))
+import board as B  # noqa: E402
+import policy as P  # noqa: E402
+
+CFG = {"owner": "amnon89", "owner_type": "user", "project_number": 3, "repo": "amnon89/GearMeter", "fields": {}}
+
+
+def tv(name, text, ts=None):
+    return {"__typename": "ProjectV2ItemFieldTextValue", "text": text, "updatedAt": ts, "field": {"name": name}}
+
+
+def nv(name, n):
+    return {"__typename": "ProjectV2ItemFieldNumberValue", "number": n, "updatedAt": None, "field": {"name": name}}
+
+
+def sv(name, val, ts=None):
+    return {"__typename": "ProjectV2ItemFieldSingleSelectValue", "name": val, "updatedAt": ts, "field": {"name": name}}
+
+
+def issue_item(n, values, item_id=None, state="OPEN", archived=False, author="amnon89"):
+    return {"id": item_id or "PVTI_%d" % n, "isArchived": archived, "updatedAt": "2026-02-02T00:00:00Z",
+            "content": {"__typename": "Issue", "number": n, "title": "t%d" % n, "body": "b",
+                        "state": state, "author": {"login": author}},
+            "fieldValues": {"nodes": values}}
+
+
+FIELDS = [
+    {"__typename": "ProjectV2SingleSelectField", "id": "F_status", "name": "Status", "dataType": "SINGLE_SELECT",
+     "options": [{"id": "O_ready", "name": "Ready"}, {"id": "O_prog", "name": "In progress"}]},
+    {"__typename": "ProjectV2SingleSelectField", "id": "F_tier", "name": "Tier", "dataType": "SINGLE_SELECT",
+     "options": [{"id": "O_med", "name": "Medium"}, {"id": "O_hard", "name": "Hard"}]},
+    {"__typename": "ProjectV2Field", "id": "F_goal", "name": "Goal", "dataType": "TEXT"},
+    {"__typename": "ProjectV2Field", "id": "F_est", "name": "Est. tokens", "dataType": "NUMBER"},
+]
+
+
+def page(items, more=False, cursor=None):
+    return {"user": {"projectV2": {"id": "PVT_1", "fields": {"nodes": FIELDS},
+                                   "items": {"pageInfo": {"hasNextPage": more, "endCursor": cursor},
+                                             "nodes": items}}}}
+
+
+class Fake:
+    def __init__(self, *responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    def __call__(self, query, variables):
+        self.calls.append((query, variables))
+        return self.responses.pop(0)
+
+
+FULL = issue_item(7, [
+    sv("Status", "Ready", "2026-03-03T00:00:00Z"), tv("Goal", "do it"), tv("Scope", "tools/a.py, tests/*.py\nsrc/x"),
+    tv("Acceptance", "python tests/run_all.py"), sv("Tier", "Medium"), sv("Level", "Light"), sv("Model", "Sonnet"),
+    sv("Effort", "Medium"), sv("Card type", "Feature"), nv("Est. tokens", 120000.0), nv("Priority", 2),
+    tv("Depends on", "#12, #15"),
+])
+
+
+class T(unittest.TestCase):
+    def read_one(self, item=FULL):
+        f = Fake(page([item]))
+        b = B.Board(f, CFG)
+        return b, f, b.read()
+
+    def test_one_call_per_read(self):
+        _, f, cards = self.read_one()
+        self.assertEqual(len(f.calls), 1)
+        self.assertEqual(f.calls[0][1], {"owner": "amnon89", "number": 3, "cursor": None})
+        self.assertIn("user(login: $owner)", f.calls[0][0])
+        self.assertEqual(len(cards), 1)
+
+    def test_org_owner_query(self):
+        f = Fake({"organization": page([])["user"]})
+        B.Board(f, dict(CFG, owner_type="org")).read()
+        self.assertIn("organization(login: $owner)", f.calls[0][0])
+
+    def test_card_fields(self):
+        _, _, (c,) = self.read_one()
+        self.assertEqual((c["number"], c["title"], c["body"], c["state"], c["archived"], c["author"]),
+                         (7, "t7", "b", "open", False, "amnon89"))
+        self.assertEqual((c["status"], c["item_id"], c["goal"]), ("Ready", "PVTI_7", "do it"))
+        self.assertEqual((c["tier"], c["level"], c["model"], c["effort"], c["type"]),
+                         ("medium", "light", "sonnet", "medium", "feature"))
+        self.assertEqual(c["acceptance"], "python tests/run_all.py")
+
+    def test_scope_split(self):
+        _, _, (c,) = self.read_one()
+        self.assertEqual(c["scope"], ["tools/a.py", "tests/*.py", "src/x"])
+
+    def test_depends_on(self):
+        _, _, (c,) = self.read_one()
+        self.assertEqual(c["depends_on"], [12, 15])
+
+    def test_est_tokens_and_priority(self):
+        _, _, (c,) = self.read_one()
+        self.assertEqual((c["est_tokens"], c["priority"]), (120000, 2))
+
+    def test_est_tokens_invalid(self):
+        for bad in (0, -5, 1.5, None):
+            item = issue_item(1, [nv("Est. tokens", bad)] if bad is not None else [])
+            _, _, (c,) = self.read_one(item)
+            self.assertIsNone(c["est_tokens"], bad)
+
+    def test_est_tokens_from_text(self):
+        _, _, (c,) = self.read_one(issue_item(1, [tv("Est. tokens", "5000")]))
+        self.assertEqual(c["est_tokens"], 5000)
+
+    def test_missing_fields_empty(self):
+        _, _, (c,) = self.read_one(issue_item(1, []))
+        self.assertEqual((c["scope"], c["depends_on"], c["goal"], c["priority"], c["status"]), ([], [], "", None, None))
+
+    def test_closed_and_archived(self):
+        _, _, (c,) = self.read_one(issue_item(1, [], state="CLOSED", archived=True))
+        self.assertEqual((c["state"], c["archived"]), ("closed", True))
+
+    def test_non_issue_items_skipped(self):
+        draft = {"id": "D", "isArchived": False, "updatedAt": "x", "content": {"__typename": "DraftIssue"},
+                 "fieldValues": {"nodes": []}}
+        _, _, cards = self.read_one(draft)
+        self.assertEqual(cards, [])
+
+    def test_ready_since_status_stamp_else_item(self):
+        _, _, (c,) = self.read_one()
+        self.assertEqual(c["ready_since"], "2026-03-03T00:00:00Z")
+        _, _, (c2,) = self.read_one(issue_item(1, [sv("Status", "Ready")]))
+        self.assertEqual(c2["ready_since"], "2026-02-02T00:00:00Z")
+
+    def test_pagination(self):
+        f = Fake(page([issue_item(1, [])], True, "CUR1"), page([issue_item(2, [])]))
+        cards = B.Board(f, CFG).read()
+        self.assertEqual([c["number"] for c in cards], [1, 2])
+        self.assertEqual(len(f.calls), 2)
+        self.assertEqual(f.calls[1][1]["cursor"], "CUR1")
+
+    def test_set_status_mutation(self):
+        b, f, _ = self.read_one()
+        f.responses.append({})
+        b.set_status("PVTI_7", "In progress")
+        q, v = f.calls[-1]
+        self.assertIn("updateProjectV2ItemFieldValue", q)
+        self.assertEqual(v, {"project": "PVT_1", "item": "PVTI_7", "field": "F_status",
+                             "value": {"singleSelectOptionId": "O_prog"}})
+        self.assertEqual(len(f.calls), 2)
+
+    def test_set_status_case_insensitive(self):
+        b, f, _ = self.read_one()
+        f.responses.append({})
+        b.set_status("PVTI_7", "ready")
+        self.assertEqual(f.calls[-1][1]["value"], {"singleSelectOptionId": "O_ready"})
+
+    def test_set_field_text_number_select(self):
+        b, f, _ = self.read_one()
+        f.responses.extend([{}, {}, {}])
+        b.set_field("I", "goal", "hello")
+        b.set_field("I", "est_tokens", 5000)
+        b.set_field("I", "tier", "hard")
+        self.assertEqual(f.calls[-3][1]["value"], {"text": "hello"})
+        self.assertEqual(f.calls[-2][1]["value"], {"number": 5000.0})
+        self.assertEqual((f.calls[-1][1]["field"], f.calls[-1][1]["value"]), ("F_tier", {"singleSelectOptionId": "O_hard"}))
+
+    def test_set_field_by_board_name(self):
+        b, f, _ = self.read_one()
+        f.responses.append({})
+        b.set_field("I", "Est. tokens", 9)
+        self.assertEqual(f.calls[-1][1]["field"], "F_est")
+
+    def test_unknown_column_lists_valid(self):
+        b, f, _ = self.read_one()
+        with self.assertRaises(ValueError) as cm:
+            b.set_status("I", "Nowhere")
+        self.assertIn("Ready", str(cm.exception))
+        self.assertIn("In progress", str(cm.exception))
+        self.assertEqual(len(f.calls), 1)
+
+    def test_unknown_field(self):
+        b, _, _ = self.read_one()
+        with self.assertRaises(ValueError) as cm:
+            b.set_field("I", "bogus", 1)
+        self.assertIn("Goal", str(cm.exception))
+
+    def test_write_before_read(self):
+        with self.assertRaises(ValueError):
+            B.Board(Fake(), CFG).set_status("I", "Ready")
+
+    def test_comment_rest(self):
+        calls = []
+        b = B.Board(Fake(), CFG, rest=lambda path, body: calls.append((path, body)) or {})
+        b.comment(7, "hi")
+        self.assertEqual(calls, [("repos/amnon89/GearMeter/issues/7/comments", {"body": "hi"})])
+
+    def test_unset_project_number(self):
+        with self.assertRaises(ValueError):
+            B.Board(Fake(), dict(CFG, project_number=None))
+
+    def test_shipped_config_defaults(self):
+        cfg = B.load_config()
+        self.assertEqual((cfg["owner"], cfg["owner_type"]), ("amnon89", "user"))
+        self.assertEqual(cfg["project_number"], 2)  # "Addon Implementation", checked live 2026-11-28
+        self.assertEqual(cfg["fields"]["est_tokens"], "Est. tokens")  # real board spelling
+        self.assertEqual(len(cfg["fields"]), 12)
+
+    def test_card_feeds_policy_lint(self):
+        _, _, (c,) = self.read_one()
+        c.update(attempts=0, escalated=False, poison=False)
+        errs = P.lint(c, dict(owner="amnon89", closed_issues={12, 15}, inflight=[], open_agent_prs=set()),
+                      P.load_policy())
+        self.assertEqual([e for e in errs if "missing field" in e or "est_tokens" in e or "issue is not" in e], [])
+
+
+class R(unittest.TestCase):
+    def test_pr_and_null_content_skipped(self):
+        pr = {"id": "P", "isArchived": False, "updatedAt": "x", "content": {"__typename": "PullRequest"},
+              "fieldValues": {"nodes": []}}
+        nul = {"id": "N", "isArchived": False, "updatedAt": "x", "content": None, "fieldValues": {"nodes": []}}
+        cards = B.Board(Fake(page([pr, nul, issue_item(4, [])])), CFG).read()
+        self.assertEqual([c["number"] for c in cards], [4])
+
+    def test_bad_value_non_select(self):
+        f = Fake(page([FULL]))
+        b = B.Board(f, CFG)
+        b.read()
+        with self.assertRaises(ValueError):
+            b.set_field("I", "est_tokens", "abc")
+        self.assertEqual(len(f.calls), 1)
+
+    def _deps(self, text):
+        return B.Board(Fake(page([issue_item(1, [tv("Depends on", text)])])), CFG).read()[0]["depends_on"]
+
+    def test_depends_on_mixed(self):
+        self.assertEqual(self._deps("12, #15, org/repo#3"), [12, 15, "org/repo#3"])
+        self.assertEqual(self._deps("foo"), ["foo"])
+
+    def test_depends_on_garbage_fails_lint(self):
+        c = B.Board(Fake(page([FULL])), CFG).read()[0]
+        c.update(depends_on=[12, "org/repo#3"], attempts=0, escalated=False, poison=False)
+        errs = P.lint(c, dict(owner="amnon89", closed_issues={12}, inflight=[], open_agent_prs=set()), P.load_policy())
+        self.assertTrue(any("org/repo#3" in e for e in errs))
+
+    def test_priority_forms(self):
+        def pr(v):
+            vals = [nv("Priority", v)] if isinstance(v, (int, float)) else [tv("Priority", v)]
+            return B.Board(Fake(page([issue_item(1, vals)])), CFG).read()[0]["priority"]
+        self.assertEqual((pr("P2"), pr("p3"), pr(0), pr("high"), pr(-1)), (2, 3, 0, None, None))
+
+    def test_duplicate_option_names(self):
+        dup = [{"__typename": "ProjectV2SingleSelectField", "id": "F", "name": "Tier", "dataType": "SINGLE_SELECT",
+                "options": [{"id": "a", "name": "Hard"}, {"id": "b", "name": "hard"}]}]
+        p = page([])
+        p["user"]["projectV2"]["fields"]["nodes"] = dup
+        with self.assertRaises(ValueError):
+            B.Board(Fake(p), CFG).read()
+
+    def test_gh_argv_no_shell_encoding_timeout(self):
+        from unittest import mock
+        seen = []
+
+        def fake_run(argv, **kw):
+            seen.append((argv, kw))
+            return mock.Mock(returncode=0, stdout='{"data": {"x": 1}}', stderr="")
+        with mock.patch.object(B.subprocess, "run", fake_run):
+            self.assertEqual(B.gh_transport()("q", {"a": 1}), {"x": 1})
+            B.gh_rest()("repos/o/r/issues/1/comments", {"body": "b"})
+        for argv, kw in seen:
+            self.assertIsInstance(argv, list)
+            self.assertEqual(argv[0], "gh")
+            self.assertFalse(kw.get("shell", False))
+            self.assertEqual((kw["encoding"], kw["timeout"]), ("utf-8", 60))
+        self.assertEqual(seen[0][0], ["gh", "api", "graphql", "--input", "-"])
+
+    def test_gh_failures_raise_runtime_error(self):
+        from unittest import mock
+        import subprocess as sp
+        cases = [mock.Mock(returncode=1, stdout="", stderr="boom"),
+                 mock.Mock(returncode=0, stdout="not json", stderr="warn")]
+        for res in cases:
+            with mock.patch.object(B.subprocess, "run", lambda *a, **k: res):
+                with self.assertRaises(RuntimeError):
+                    B.gh_transport()("q", {})
+
+        def timeout(*a, **k):
+            raise sp.TimeoutExpired("gh", 60)
+        with mock.patch.object(B.subprocess, "run", timeout):
+            with self.assertRaises(RuntimeError):
+                B.gh_rest()("p", {})
+        with mock.patch.object(B.subprocess, "run", lambda *a, **k: cases[0]):
+            with self.assertRaises(RuntimeError) as cm:
+                B.gh_rest()("p", {})
+            self.assertIn("boom", str(cm.exception))
+
+
+if __name__ == "__main__":
+    unittest.main(argv=sys.argv[:1])  # run_all.py passes the addon path as argv[1]
