@@ -21,5 +21,26 @@ class TestSplit(unittest.TestCase):
         self.assertIs(PO.AGENT, M.AGENT)
 
 
+class TestPromptBody(unittest.TestCase):
+    CS = {"number": 27, "goal": "g", "scope": ["a.py"], "acceptance": "x", "round": 1}
+    CFG = {"agent_python": "py", "owner": "o"}
+
+    def _prompt(self, card, stage, cs=None):
+        obj = type("P", (), {"cfg": self.CFG})()
+        return M.StagesMixin.prompt(obj, cs or dict(self.CS), card, stage)
+
+    def test_body_in_every_stage(self):
+        for stage in ("builder", "reviewer", "proof"):
+            p = self._prompt({"title": "t", "body": "Details: use the foo flag"}, stage)
+            self.assertIn("Details: use the foo flag", p)
+
+    def test_body_from_claim_state_fallback(self):
+        cs = dict(self.CS, body="saved details")
+        self.assertIn("saved details", self._prompt({"title": "t"}, "reviewer", cs))
+
+    def test_empty_body_adds_nothing(self):
+        self.assertNotIn("Card details", self._prompt({"title": "t", "body": ""}, "builder"))
+
+
 if __name__ == "__main__":
     unittest.main(argv=sys.argv[:1])

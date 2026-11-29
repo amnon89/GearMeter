@@ -88,7 +88,7 @@ class ClaimMixin:
                 self.ledger("blocked", card=n, why="bundle failed")
                 return
         cs.update({"active": True, "stage": "builder", "attempt_id": None, "slug": slug, "branch": branch,
-                   "bundle": bundle, "goal": c["goal"], "scope": c["scope"], "acceptance": c["acceptance"],
+                   "bundle": bundle, "goal": c["goal"], "body": c.get("body") or "", "scope": c["scope"], "acceptance": c["acceptance"],
                    "tier": c["tier"], "est_tokens": c["est_tokens"], "model": c["model"], "effort": c["effort"],
                    "round": 1, "attempts": 0, "escalated": False, "tokens": 0, "history": [],
                    "findings": "", "last_stage_text": None,
