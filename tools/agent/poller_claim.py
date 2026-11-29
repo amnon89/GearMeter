@@ -1,0 +1,102 @@
+"""Poller handler group: claiming Ready cards."""
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import policy as P  # noqa: E402
+from poller_comments import iso  # noqa: E402
+
+
+def slugify(title):
+    s = re.sub(r"[^a-z0-9]+", "-", (title or "").lower()).strip("-")[:40].strip("-")
+    return s or "card"
+
+
+class ClaimMixin:
+    def _claim(self, cards):
+        ready = [c for c in cards if c.get("status") == "Ready"]
+        if not ready:
+            return
+        closed = {c["number"] for c in self.gh_json(
+            ["issue", "list", "--repo", self.cfg["repo"], "--state", "closed", "--json", "number", "--limit", "500"], [])}
+        open_prs = set()
+        for pr in self.gh_json(["pr", "list", "--repo", self.cfg["repo"], "--state", "open", "--json",
+                                "headRefName", "--limit", "200"], []):
+            m = re.match(r"agent/(\d+)-", pr.get("headRefName") or "")
+            if m:
+                open_prs.add(int(m.group(1)))
+
+        def ctx(card):
+            # A card's own open agent PR is a rework, not a conflict: it reuses that branch and PR.
+            return {"owner": self.cfg["owner"], "closed_issues": closed,
+                    "open_agent_prs": open_prs - {card["number"]},
+                    "inflight": [{"number": n, "scope": cs["scope"]} for n, cs in self.active().items()]}
+
+        good = []
+        for c in ready:
+            errs = P.lint(c, ctx(c), self.pol)
+            hard = [e for e in errs if not e.startswith("scope overlaps in-flight")]
+            if hard:
+                self.board.set_status(c["item_id"], "Blocked")
+                self.say(c["number"], "lint failed, not claimed:\n" + "\n".join("- " + e for e in hard))
+                self.ledger("lint_blocked", card=c["number"], errors=hard)
+            elif not errs:
+                good.append(c)
+        for c in P.order(good, self.state.get("top_hint")):
+            if P.lint(c, ctx(c), self.pol):  # an overlap with a card claimed earlier this tick
+                continue
+            infl = [{"est_tokens": cs["est_tokens"]} for cs in self.active().values()]
+            ok, why, _warn = P.caps_ok(c, self._spent(86400), self._spent(7 * 86400), infl, self.pol)
+            if not ok:
+                self.ledger("claim_deferred", card=c["number"], why=why)
+                break
+            self._claim_one(c)
+
+    def _claim_one(self, c):
+        n = c["number"]
+        old = self.state["cards"].get(str(n)) or {}
+        slug = old.get("slug") or slugify(c.get("title"))  # a rework keeps its branch even if the title changed
+        branch = old.get("branch") or "agent/%d-%s" % (n, slug)
+        bundle = os.path.join(self.cfg["job_dir"], "card-%d-base.bundle" % n)
+        self.board.set_status(c["item_id"], "In progress")
+        self.ledger("claim", card=n, branch=branch, model=c["model"])
+        cs = {"number": n, "active": False, "item_id": c["item_id"]}
+        try:
+            self._claim_setup(c, old, cs, slug, branch, bundle)
+        except Exception as e:
+            cs["active"] = False
+            self.ledger("error", card=n, error=repr(e)[:300])
+            try:
+                self.board.set_status(c["item_id"], "Blocked")
+                self.say(n, "blocked: could not start the run: %r" % (e,), mention=True)
+            except Exception:
+                pass
+            self._save_state()
+
+    def _claim_setup(self, c, old, cs, slug, branch, bundle):
+        n = c["number"]
+        os.makedirs(self.cfg["job_dir"], exist_ok=True)
+        src, base = self.cfg["source_repo"], self.cfg["base_branch"]
+        for argv in (["fetch", "origin", base], ["bundle", "create", bundle, "origin/" + base]):
+            rc, out = self.deps.git(argv, src)
+            if rc != 0:
+                self.board.set_status(c["item_id"], "Blocked")
+                self.say(n, "could not prepare the base bundle (git %s): %s" % (argv[0], str(out)[-300:]), mention=True)
+                self.ledger("blocked", card=n, why="bundle failed")
+                return
+        cs.update({"active": True, "stage": "builder", "attempt_id": None, "slug": slug, "branch": branch,
+                   "bundle": bundle, "goal": c["goal"], "scope": c["scope"], "acceptance": c["acceptance"],
+                   "tier": c["tier"], "est_tokens": c["est_tokens"], "model": c["model"], "effort": c["effort"],
+                   "round": 1, "attempts": 0, "escalated": False, "tokens": 0, "history": [],
+                   "findings": "", "last_stage_text": None,
+                   "progress_comment_id": None, "progress_body": None,
+                   "new_comments": self._owner_comments(n, old.get("last_run_iso")),
+                   "last_run_iso": iso(self.now)})
+        self.state["cards"][str(n)] = cs
+        if self.state.get("top_hint") == n:
+            self.state["top_hint"] = None
+        self._save_state()  # claimed and remembered before any job exists
+        self._start(cs, c, "builder")
