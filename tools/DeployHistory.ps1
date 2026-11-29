@@ -169,6 +169,7 @@ function Backup-Installed([string]$Destination, [string]$HistoryDir, [string]$Re
     New-Item -ItemType Directory -Path $dir | Out-Null
 
     foreach ($f in $plan.Hashes.Keys) {
+        $null = New-Item -ItemType Directory -Force (Split-Path -Parent (Join-Path $dir $f))
         Copy-Item -LiteralPath (Join-Path $Destination $f) -Destination (Join-Path $dir $f)
         $copied = Get-Sha256 (Join-Path $dir $f)
         if ($copied -ne $plan.Hashes[$f]) { throw "backup copy of $f does not match the installed file by SHA-256." }
