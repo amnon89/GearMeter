@@ -192,6 +192,15 @@ class Desktop(TP.Base):
         self.assertTrue(any("could not start the desktop session" in b for b in self.board.comments(23)))
         self.assertFalse(self.cs(23)["active"])
 
+    def test_spawn_failure_keeps_an_existing_rework_branch(self):
+        self.deps.register_on_resume = False
+        self.deps.branches = ("refs/heads/agent/23-card-23-title",)
+        self.claim()
+        git = [c[0] for c in self.deps.git_calls]
+        self.assertIn(["worktree", "remove", "--force", ".claude/worktrees/23-card-23-title"], git)
+        self.assertNotIn(["branch", "-D", "agent/23-card-23-title"], git)
+        self.assertIn("Blocked", self.board.statuses(23))
+
     def test_progress_comment_has_session_link(self):
         self.claim()
         self.tick()
