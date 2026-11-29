@@ -19,6 +19,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import uuid
 
@@ -30,6 +31,7 @@ DEFAULT_JOBS = r"C:\agent\jobs"
 EMPTY_MCP = os.path.join(HERE, "empty-mcp.json")
 REQUIRED = ["card", "slug", "stage", "agent", "model", "effort", "prompt", "base_bundle", "base_ref",
             "max_budget_usd", "timeout_s", "max_turns", "verify_cmd", "repo"]
+_SETUP_LOCK = threading.Lock()
 _SAFE_NAME = re.compile(r"[A-Za-z0-9_-]+")
 ALLOWED = [
     "Bash(C:/Users/gearmeter-agent/AppData/Local/Programs/Python/Python312/python.exe tests/*)",
@@ -439,7 +441,8 @@ def _run_job(job, job_dir, claude, empty_mcp, started, hb):
     if os.path.splitext(str(claude[0]))[1].lower() in (".cmd", ".bat"):
         return _crash(job, "claude must be the real executable, not a .cmd/.bat shim: %s" % claude[0])
     try:
-        wt, base_sha = prepare_worktree(job)
+        with _SETUP_LOCK:  # parallel slots share one repo: serialize fetch/worktree add
+            wt, base_sha = prepare_worktree(job)
     except Exception as e:  # setup failure: nothing ran
         return _crash(job, str(e))
     stopfile = stop_path(job_dir, job["card"])
@@ -601,24 +604,64 @@ def run_once(job_dir=DEFAULT_JOBS, claude=("claude",), empty_mcp=EMPTY_MCP):
     return None
 
 
+
+def run_slots(job_dir=DEFAULT_JOBS, claude=("claude",), slots=1, loop=False, interval=5.0,
+              empty_mcp=EMPTY_MCP, stop=None):
+    """Run up to `slots` card jobs at once (one thread per slot, each calling run_once; the
+    exclusive .running.json claim keeps two slots off one job). Without loop, each slot makes
+    one pass and the result paths are returned. With loop, slots poll until `stop` (a
+    threading.Event) is set."""
+    import threading
+    slots = max(1, int(slots))
+    results, rlock = [], threading.Lock()
+
+    def slot():
+        while not (stop and stop.is_set()):
+            try:
+                done = run_once(job_dir, list(claude), empty_mcp)
+            except Exception as e:  # keep the slot alive
+                print("worker error: %r" % e, file=sys.stderr)
+                done = None
+            if done:
+                with rlock:
+                    results.append(done)
+            if not loop:
+                return
+            if done is None:
+                if stop:
+                    stop.wait(interval)
+                else:
+                    time.sleep(interval)
+    ts = [threading.Thread(target=slot, daemon=True) for _ in range(slots)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        while t.is_alive():
+            t.join(0.5)
+    return results
+
+
+def slot_count(policy_path=None):
+    """Number of run slots = policy.json max_parallel (at least 1). run-card.ps1 takes one
+    Local\\GearMeterCardWorker-<i> mutex per run, i in 0..slot_count-1."""
+    return max(1, int(policy.load_policy(policy_path)["max_parallel"]))
+
+
 def main(argv=None):
     import argparse
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--print-slots", action="store_true", help="print the slot count (max_parallel) and exit")
     ap.add_argument("--jobs", default=DEFAULT_JOBS)
     ap.add_argument("--claude", default="claude")
     ap.add_argument("--loop", action="store_true", help="keep polling for jobs")
     ap.add_argument("--interval", type=float, default=5.0)
+    ap.add_argument("--slots", type=int, default=1, help="jobs to run concurrently (poller's max_parallel)")
     a = ap.parse_args(argv)
-    while True:
-        try:
-            done = run_once(a.jobs, [a.claude])
-        except Exception as e:  # keep the loop alive
-            print("worker error: %r" % e, file=sys.stderr)
-            done = None
-        if not a.loop:
-            return 0
-        if done is None:
-            time.sleep(a.interval)
+    if a.print_slots:
+        print(slot_count())
+        return 0
+    run_slots(a.jobs, [a.claude], a.slots, a.loop, a.interval)
+    return 0
 
 
 if __name__ == "__main__":
