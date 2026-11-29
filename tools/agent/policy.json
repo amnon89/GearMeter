@@ -10,5 +10,6 @@
   "lock_units": ["Cal", "Cal.Combat", "Sets", "Pair", "Doll", "PROFILES", "Parse", "UI"],
   "quota_pause_min": 60,
   "transient_pause_min": 15,
+  "planner": {"est_tokens": 180000, "day_cap": 720000, "max_budget_usd": 3, "max_children": 8},
   "acceptance_regex": "^(python3?|C:/Users/(Amnon|gearmeter-agent)/AppData/Local/Programs/Python/Python312/python\\.exe) tests/[\\w./-]+( [\\w=./-]+)*$"
 }
