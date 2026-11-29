@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Pins tools/agent/poller_sessions.py (session_mode desktop) with a fake claude/git and a fake sessions dir."""
+import json
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "..", "tools", "agent"))
+import poller as PO  # noqa: E402
+import test_launcher_poller as TP  # noqa: E402
+
+SID = "11111111-2222-3333-4444-555555555555"
+
+
+class DesktopDeps(TP.FakeDeps):
+    def __init__(self, sdir):
+        super().__init__()
+        self.sdir, self.calls, self.who = sdir, [], "Amnon"
+        self.register_on_resume, self.resume_rc, self.name = True, 0, "card-23"
+
+    def user(self):
+        return self.who
+
+    def sleep(self, s):
+        pass
+
+    def register(self, name=None):
+        with open(os.path.join(self.sdir, "x.json"), "w", encoding="utf-8") as f:
+            json.dump({"sessionId": SID, "name": name or self.name}, f)
+
+    def claude(self, argv, cwd, env):
+        self.calls.append((list(argv), cwd, dict(env)))
+        if argv[:2] == ["claude", "--bg"] and "--resume" in argv:
+            if self.register_on_resume and self.resume_rc == 0:
+                self.register()
+            return self.resume_rc, ""
+        if argv[:2] == ["claude", "--bg"]:
+            return 0, "started session %s" % SID
+        if argv[:2] == ["claude", "-p"]:
+            return 0, "sent"
+        return 0, ""
+
+
+class Desktop(TP.Base):
+    def setUp(self):
+        super().setUp()
+        self.sdir = os.path.join(self.tmp, "sessions")
+        os.makedirs(self.sdir)
+        self.deps = DesktopDeps(self.sdir)
+        self.cfg.update(session_mode="desktop", sessions_dir=self.sdir, desktop_wait_tries=1,
+                        agent_repo="C:\\agent\\GearMeter", card_sessions_path=os.path.join(self.tmp, "cs.txt"))
+        self.p = PO.Poller(self.board, self.cfg, self.deps)
+
+    def claim(self):
+        self.board.cards = [TP.mkcard(23, goal="g")]
+        self.tick()
+
+    def sends(self):
+        return [c for c in self.deps.calls if c[0][:2] == ["claude", "-p"]]
+
+    def session_writes(self):
+        return [c[3] for c in self.board.calls if c[0] == "field" and c[2] == "session"]
+
+    def test_spawn_runs_commands_in_order_in_worktree_with_clean_env(self):
+        self.deps.register_on_resume = True
+        os.environ["CLAUDECODE"] = "1"
+        self.addCleanup(os.environ.pop, "CLAUDECODE", None)
+        self.claim()
+        wt = "C:/agent/GearMeter/.claude/worktrees/23-card-23-title"
+        wt_git = [c for c in self.deps.git_calls if c[0][:2] == ["worktree", "add"]]
+        self.assertEqual(wt_git[0][0][:3], ["worktree", "add", "-b"])
+        self.assertEqual(wt_git[0][0][3], "agent/23-card-23-title")
+        kinds = [(c[0][1] if c[0][1] != "--bg" else ("resume" if "--resume" in c[0] else "bg")) for c in self.deps.calls]
+        self.assertEqual(kinds, ["bg", "stop", "resume"])
+        self.assertEqual(self.deps.calls[2][0][-1], "/desktop")
+        for c in self.deps.calls:
+            self.assertEqual(c[1], wt)
+            self.assertFalse([k for k in c[2] if k.upper().startswith(("CLAUDE", "AI_AGENT"))])
+        self.assertEqual(self.cs(23)["desktop_session_id"], SID)
+
+    def test_session_written_only_after_registry_shows_it(self):
+        self.deps.register_on_resume = False
+        self.claim()
+        self.assertEqual(self.session_writes(), [])
+        self.assertIn("Blocked", self.board.statuses(23))
+
+    def test_session_written_with_forward_slashes(self):
+        self.claim()
+        self.assertEqual(self.session_writes(), [SID + " C:/agent/GearMeter/.claude/worktrees/23-card-23-title"])
+
+    def test_live_one_send_by_name(self):
+        self.claim()
+        self.deps.calls.clear()
+        self.assertTrue(self.p._deliver(23, "ping"))
+        self.assertEqual(len(self.sends()), 1)
+        self.assertIn("card-23", self.sends()[0][0][-1])
+        self.assertEqual(len([c for c in self.deps.calls if "--resume" in c[0]]), 0)
+
+    def test_duplicate_name_refused(self):
+        self.claim()
+        with open(os.path.join(self.sdir, "y.json"), "w", encoding="utf-8") as f:
+            json.dump({"sessionId": "other", "name": "card-23"}, f)
+        self.deps.calls.clear()
+        self.assertFalse(self.p._deliver(23, "ping"))
+        self.assertEqual(self.sends(), [])
+        self.assertTrue(self.board.comments(23))
+
+    def test_not_live_resume_then_send(self):
+        self.claim()
+        os.remove(os.path.join(self.sdir, "x.json"))
+        self.deps.calls.clear()
+        self.assertTrue(self.p._deliver(23, "ping"))
+        order = ["resume" if "--resume" in c[0] else "send" for c in self.deps.calls]
+        self.assertEqual(order, ["resume", "send"])
+        self.assertEqual(self.deps.calls[0][1], self.cs(23)["worktree"])
+
+    def test_resume_fails_comment_and_deep_link(self):
+        self.claim()
+        os.remove(os.path.join(self.sdir, "x.json"))
+        self.deps.resume_rc = 1
+        self.deps.calls.clear()
+        self.assertFalse(self.p._deliver(23, "ping"))
+        self.assertEqual(self.sends(), [])
+        self.assertTrue(any("claude://code/new?folder=" in b for b in self.board.comments(23)))
+
+    def test_progress_comment_has_session_link(self):
+        self.claim()
+        self.tick()
+        bodies = [c["body"] for c in self.deps.comments]
+        self.assertTrue(any(b.startswith("[Open the session](claude://code/continue?session=%s)" % SID) and
+                            "C:/agent/GearMeter/.claude/worktrees/" in b for b in bodies))
+
+    def test_refuses_desktop_mode_when_not_amnon(self):
+        self.deps.who = "gearmeter-agent"
+        with self.assertRaises(RuntimeError):
+            PO.Poller(self.board, self.cfg, self.deps)
+
+    def test_worker_mode_unchanged(self):
+        self.cfg["session_mode"] = "worker"
+        self.deps.who = "gearmeter-agent"
+        p = PO.Poller(self.board, self.cfg, self.deps)  # no user check in worker mode
+        self.board.cards = [TP.mkcard(23)]
+        self.deps.t += 60
+        p.tick()
+        self.assertEqual(self.deps.calls, [])
+        self.assertTrue(os.path.exists(os.path.join(self.cfg["job_dir"], "card-23-builder.job.json")))
+
+
+if __name__ == "__main__":
+    unittest.main(argv=sys.argv[:1])

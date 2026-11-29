@@ -305,5 +305,16 @@ class R(unittest.TestCase):
             self.assertIn("boom", str(cm.exception))
 
 
+class TestParseSession(unittest.TestCase):
+    def test_both_forms_read_back_to_same_path(self):
+        for stored in ("s1 C:/agent/GearMeter/wt/card-19", "s1 C:\\agent\\GearMeter\\wt\\card-19",
+                       "s1 C:\\\\agent\\\\GearMeter\\\\wt\\\\card-19"):
+            self.assertEqual(B.parse_session(stored), ("s1", "C:/agent/GearMeter/wt/card-19"))
+
+    def test_empty_or_bare_id(self):
+        self.assertIsNone(B.parse_session(""))
+        self.assertIsNone(B.parse_session("s1"))
+
+
 if __name__ == "__main__":
     unittest.main(argv=sys.argv[:1])  # run_all.py passes the addon path as argv[1]

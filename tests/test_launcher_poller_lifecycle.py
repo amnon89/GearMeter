@@ -63,7 +63,7 @@ class TestSessionField(TP.Base):
         self.start_with_stream("sess-new")
         self.board.card(16)["session"] = "sess-old " + os.path.join("AGENT_REPO", "wt", "card-16")
         self.tick()
-        self.assertEqual(self.fields(), ["sess-new " + os.path.join("AGENT_REPO", "wt", "card-16")])
+        self.assertEqual(self.fields(), ["sess-new AGENT_REPO/wt/card-16"])
 
     def test_cleared_field_survives_retick(self):
         self.p.cfg["merge_on_done"] = True
@@ -101,7 +101,7 @@ class TestSessionField(TP.Base):
         with open(stream, "w", encoding="utf-8") as f:
             f.write('{"type":"system","subtype":"init","session_id":"sess-abc"}\n')
         self.tick()
-        want = "sess-abc " + os.path.join("AGENT_REPO", "wt", "card-16")
+        want = "sess-abc AGENT_REPO/wt/card-16"
         self.assertEqual(self.fields(), [want])
         self.board.card(16)["session"] = want  # the board now returns it
         self.tick()  # already on the card: not rewritten
