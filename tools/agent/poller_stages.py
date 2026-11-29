@@ -167,6 +167,9 @@ class StagesMixin:
     def prompt(self, cs, card, stage):
         head = "Card #%d: %s\n\nGoal: %s\nScope: %s\nAcceptance: %s\n" % (
             cs["number"], card.get("title", ""), cs["goal"], ", ".join(cs["scope"]), cs["acceptance"])
+        body = (card.get("body") or cs.get("body") or "").strip()
+        if body:
+            head += "\nCard details (issue body):\n%s\n" % body
         if stage == "builder":
             p = head + "\nYou are the builder. Follow CLAUDE.md. Add a regression test, run the acceptance command, " \
                        "and commit nothing outside the scope.\n" \
