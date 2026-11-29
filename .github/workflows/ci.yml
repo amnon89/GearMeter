@@ -26,7 +26,7 @@ jobs:
       - run: pip install lupa
       - name: luacheck (syntax errors only; the file is WoW-global heavy)
         run: |
-          sudo apt-get install -y luacheck
+          sudo apt-get install -y lua-check
           luacheck UpgradeScout.lua --std lua51 --only 0 -q
       - name: Regression tests + static checks (200-local ceiling etc.)
         run: python tests/run_all.py

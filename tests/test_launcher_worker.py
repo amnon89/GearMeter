@@ -97,6 +97,17 @@ class WorkerTests(Env):
         self.assertEqual(r["head_sha"], self.base_sha)
         self.assertEqual(r["changed_files"], [])
 
+    def test_reviewer_verdict_classifies_ok(self):
+        # A review verdict is not pass/fail; the result's classify must match what the poller acts on.
+        for mode in ("approve", "changes"):
+            r = self.run_job(mode, stage="reviewer", agent="reviewer")
+            self.assertTrue(r["result_line"].startswith("RESULT: "), r["result_line"])
+            self.assertEqual(r["classify"], ["ok", ""], mode)
+
+    def test_reviewer_ratelimit_still_quota(self):
+        r = self.run_job("ratelimit", stage="reviewer", agent="reviewer")
+        self.assertEqual(r["classify"][0], "quota")
+
     def test_failing_verify_is_fail(self):
         r = self.run_job("write", verify_cmd=[sys.executable, "-c", "import sys; print('boom'); sys.exit(3)"])
         self.assertEqual(r["verify_exit"], 3)
@@ -619,6 +630,51 @@ class WorkerTests(Env):
         W.request_stop(self.jobs, 1)
         t.join(30)
         self.assertGreaterEqual(len(stamps), 2)
+
+    def test_build_cmd_permission_flags(self):
+        cmd = W.build_cmd(self.job(), ["claude"], "mcp.json")
+        i = cmd.index("--permission-mode")
+        self.assertEqual(cmd[i + 1], "acceptEdits")
+        a = cmd.index("--allowedTools")
+        d = cmd.index("--disallowedTools")
+        self.assertEqual(cmd[a + 1:d], [
+            "Bash(C:/Users/gearmeter-agent/AppData/Local/Programs/Python/Python312/python.exe tests/*)",
+            "Bash(python tests/*)", "Bash(python3 tests/*)", "Bash(git add:*)", "Bash(git commit:*)",
+            "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)",
+            "Read", "Grep", "Glob", "Edit", "Write"])
+        self.assertEqual(cmd[d + 1:], ["Task", "WebFetch", "WebSearch", "mcp__*"])
+        joined = " ".join(cmd)
+        self.assertNotIn("bypassPermissions", joined)
+        self.assertNotIn("dangerously", joined)
+
+    def _newer_bundle(self):
+        src = os.path.join(self.tmp, "src")
+        with open(os.path.join(src, "new.txt"), "w") as f:
+            f.write("new\n")
+        git(src, "add", "-A")
+        git(src, "commit", "-q", "-m", "newer")
+        git(src, "bundle", "create", "-q", self.bundle, "main")
+        return git(src, "rev-parse", "HEAD")
+
+    def test_stale_worktree_without_agent_work_is_recreated(self):
+        wt, old = W.prepare_worktree(self.job())
+        new = self._newer_bundle()
+        self.assertNotEqual(old, new)
+        wt2, base = W.prepare_worktree(self.job())
+        self.assertEqual(base, new)
+        self.assertEqual(git(wt2, "rev-parse", "HEAD"), new)
+        self.assertTrue(os.path.exists(os.path.join(wt2, "new.txt")))
+
+    def test_stale_worktree_with_agent_commits_is_kept(self):
+        wt, old = W.prepare_worktree(self.job())
+        with open(os.path.join(wt, "work.txt"), "w") as f:
+            f.write("w\n")
+        git(wt, "add", "-A")
+        git(wt, "commit", "-q", "-m", "agent")
+        mine = git(wt, "rev-parse", "HEAD")
+        self._newer_bundle()
+        wt2, _ = W.prepare_worktree(self.job())
+        self.assertEqual(git(wt2, "rev-parse", "HEAD"), mine)
 
 
 if __name__ == "__main__":

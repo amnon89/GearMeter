@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Stand-in for `claude -p --output-format stream-json --verbose` in worker tests.
-Mode comes from env GM_FAKE_MODE: write | blocked | slow | sleep | grandchild |
+Mode comes from env GM_FAKE_MODE: write | blocked | approve | changes | slow | sleep | grandchild |
 ratelimit | noresult | garbage. argv, cwd, GM_CARD_RUN and the prompt (read from
 stdin) are recorded as JSON in the file named by GM_FAKE_ARGV. GM_FAKE_COUNT
 (optional) gets one line appended per run; GM_FAKE_PIDFILE gets the grandchild's
@@ -55,6 +55,12 @@ if mode == "write":
 elif mode == "blocked":
     init()
     result(result="RESULT: BLOCKED which file?")
+elif mode == "approve":
+    init()
+    result(result="looks fine\nRESULT: APPROVE")
+elif mode == "changes":
+    init()
+    result(result="RESULT: CHANGES fix the typo")
 elif mode == "slow":
     init()
     for i in range(4):
