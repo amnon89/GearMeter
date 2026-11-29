@@ -100,6 +100,31 @@ class TestAutoMerge(T.Base):
         self.assertIn(fragment, last)
         self.assertIn("escalated", [e["event"] for e in self.ledger()])
 
+    def test_why_follows_stage_advance_block_and_done(self):
+        self.claim(T.mkcard(7))
+        self.assertEqual(self.board.whys[-1], ("I7", "In progress: builder round 1"))
+        self.finish(7, "builder")
+        self.tick()
+        self.assertEqual(self.board.whys[-1], ("I7", "In progress: reviewer round 1"))
+        self.finish(7, "reviewer", line="RESULT: APPROVE")
+        self.tick()
+        self.assertEqual(self.board.whys[-1], ("I7", "In progress: proof round 1"))
+        self.finish(7, "proof")
+        self.deps.gate_out = {"action": "merge", "reasons": [], "ci": "green"}
+        self.tick()
+        self.tick()
+        self.assertEqual(self.board.card(7)["status"], "Done")
+        self.assertRegex(self.board.whys[-1][1], r"^Done: PR #\d+ merged$")
+
+    def test_builder_question_becomes_why(self):
+        self.claim(T.mkcard(3))
+        self.finish(3, "builder", line="RESULT: BLOCKED " + "which API? " * 20)
+        self.tick()
+        self.assertEqual(self.board.card(3)["status"], "Blocked")
+        why = self.board.whys[-1][1]
+        self.assertTrue(why.startswith("Blocked: builder asked — which API?"), why)
+        self.assertLessEqual(len(why), len("Blocked: builder asked — ") + 80)
+
     def test_gates_pass_merges_closes_done_and_ledger(self):
         self.to_publish()
         self.assertEqual(self.board.card(7)["status"], "In progress")  # waiting on CI
