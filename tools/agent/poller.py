@@ -41,6 +41,7 @@ DEFAULTS = {
     "runner_model": "haiku", "runner_effort": "low",
     "max_rounds": 5, "stall_s": 600, "stop_grace_s": 180, "max_budget_usd": 5, "timeout_s": 3000, "max_turns": 80,
     "auth_pause_min": 360, "stage_field": "Stage", "base_branch": "main",
+    "wont_do_status": "Won't do",
 }
 MARKER = "<!-- gm-agent:poller -->"
 GIT_NOHOOKS = ["-c", "core.hooksPath=NUL"]
@@ -169,6 +170,7 @@ class Poller:
             self._reap(by_num)
             self._collect(by_num, flags)
             self._resume(by_num)
+            self._wont_do(cards)
             if not self._paused(flags):
                 self._claim(cards)
             self._progress(by_num, before)
@@ -233,6 +235,39 @@ class Poller:
                 continue
             self.ledger("resume_job", card=n, stage=cs["stage"])
             self.guard(cs, card, self._start, cs, card, cs["stage"])
+
+    def _wont_do(self, cards):
+        """Status "Won't do": close its agent PR and branch, then the issue as not planned.
+        The issue closes last, so a partial failure is retried next tick (open issue = still pending)."""
+        act = self.active()
+        for c in cards:
+            n = c["number"]
+            if c.get("status") != self.cfg["wont_do_status"] or c.get("state") != "open" or n in act:
+                continue  # an active run is stopped by the dragged-out path first
+            try:
+                self._wont_do_one(c)
+            except Exception as e:
+                self.ledger("error", card=n, error=repr(e)[:300])
+
+    def _wont_do_one(self, c):
+        n, repo = c["number"], self.cfg["repo"]
+        branch = (self.state["cards"].get(str(n)) or {}).get("branch")
+        open_heads = [p.get("headRefName") for p in self.gh_json(
+            ["pr", "list", "--repo", repo, "--state", "open", "--json", "headRefName"], [])]
+        heads = [h for h in open_heads if h and (h == branch or h.startswith("agent/%d-" % n))]
+        for h in heads:
+            rc, out = self.deps.gh(["pr", "close", h, "--repo", repo, "--delete-branch",
+                                    "--comment", "Closed: card #%d moved to Won't do." % n])
+            if rc != 0:
+                return self.ledger("wont_do_failed", card=n, step="pr close", detail=str(out)[-200:])
+        if branch and not heads:  # no open PR: the pushed branch (if any) still goes
+            rc, out = self.deps.git(GIT_NOHOOKS + ["push", "origin", "--delete", branch], self.cfg["source_repo"])
+            if rc != 0:
+                self.ledger("wont_do_branch_delete", card=n, branch=branch, detail=str(out)[-200:])  # may not exist
+        rc, out = self.deps.gh(["issue", "close", str(n), "--repo", repo, "--reason", "not planned"])
+        if rc != 0:
+            return self.ledger("wont_do_failed", card=n, step="issue close", detail=str(out)[-200:])
+        self.ledger("wont_do", card=n, branches=heads or ([branch] if branch else []))
 
     def _stop(self, n):
         W.request_stop(self.cfg["job_dir"], n)
