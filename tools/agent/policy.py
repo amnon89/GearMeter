@@ -1,6 +1,5 @@
 """Pure launcher policy (docs/phase-c5/launcher-v2.md). Stdlib only; the only
 I/O is load_policy(). Every rule is deterministic: callers pass `now` in."""
-import fnmatch
 import json
 import os
 import re
@@ -14,12 +13,63 @@ def load_policy(path=None):
         return json.load(f)
 
 
-def _scopes_overlap(a, b):
-    for x in a:
-        for y in b:
-            if x == y or fnmatch.fnmatch(x, y) or fnmatch.fnmatch(y, x):
-                return True
-    return False
+LUA = "UpgradeScout.lua"
+_RANGE_RE = re.compile(r"^tests/run(\d+)-(\d+)$")
+_RUN_RE = re.compile(r"^tests/run(\d+)\.lua$")
+
+
+def _scope_unit(entry, units):
+    """Classify one Scope entry. Returns (lock, error): lock is a tuple, error a
+    fix-it string; exactly one is None."""
+    if not isinstance(entry, str) or not entry.strip():
+        return None, "scope entry must be a non-empty string: fix the Scope field"
+    if entry == "UpgradeScout.toc":
+        return None, "scope entry 'UpgradeScout.toc' is never in Scope: remove it, the poller bumps it at merge"
+    if re.search(r"[*?\[\]{}]", entry):
+        return None, "scope entry '%s' is a glob: list exact files or declared lock units" % entry
+    if entry.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", entry) or "\\" in entry:
+        return None, "scope entry '%s' is an absolute path: use a repo-relative path" % entry
+    if ".." in entry.split("/"):
+        return None, "scope entry '%s' contains '..': use a repo-relative path" % entry
+    if entry == LUA:
+        return ("lua", None), None
+    if entry.startswith(LUA + ":"):
+        unit = entry[len(LUA) + 1:]
+        if unit not in units:
+            return None, "unknown lock unit '%s' in '%s': use one of %s" % (unit, entry, ", ".join(units))
+        return ("lua", unit), None
+    m = _RANGE_RE.match(entry)
+    if m:
+        lo, hi = int(m.group(1)), int(m.group(2))
+        if lo > hi:
+            return None, "test range '%s' is reversed: write tests/run<low>-<high>" % entry
+        return ("range", lo, hi), None
+    m = _RUN_RE.match(entry)
+    if m:
+        n = int(m.group(1))
+        return ("range", n, n), None
+    return ("file", entry), None
+
+
+def _locks_overlap(x, y):
+    if x[0] != y[0]:
+        return False
+    if x[0] == "lua":
+        return x[1] is None or y[1] is None or x[1] == y[1]
+    if x[0] == "range":
+        return x[1] <= y[2] and y[1] <= x[2]
+    return x[1] == y[1]
+
+
+def _scopes_overlap(a, b, units):
+    """Unit-aware overlap. Entries that don't parse fall back to exact match."""
+    def locks(entries):
+        out = []
+        for e in entries:
+            lock, _ = _scope_unit(e, units)
+            out.append(lock if lock else ("file", e))
+        return out
+    return any(_locks_overlap(x, y) for x in locks(a) for y in locks(b))
 
 
 def lint(card, ctx, policy):
@@ -61,10 +111,15 @@ def lint(card, ctx, policy):
         if d not in closed:
             errs.append("dependency #%s is not closed: wait for it or remove it" % d)
     scope = g("scope") or []
+    units = policy["lock_units"]
+    for e in scope:
+        _, err = _scope_unit(e, units)
+        if err:
+            errs.append(err)
     for other in ctx.get("inflight", []):
         if other.get("number") == g("number"):
             continue
-        if _scopes_overlap(scope, other.get("scope") or []):
+        if _scopes_overlap(scope, other.get("scope") or [], units):
             errs.append("scope overlaps in-flight card #%s: wait for it to finish" % other.get("number"))
     return errs
 
