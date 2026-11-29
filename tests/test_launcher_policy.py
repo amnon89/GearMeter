@@ -43,6 +43,13 @@ class Lint(unittest.TestCase):
     def test_lint_owner_only(self):
         self.assertTrue(L(card(author="stranger")))
 
+    def test_lint_bot_author_needs_owner_ok(self):
+        bot = dict(ctx(), bot="gearmeterbot")
+        self.assertTrue(L(card(author="gearmeterbot"), bot))
+        self.assertEqual(L(card(author="gearmeterbot"), dict(bot, owner_ok={1})), [])
+        self.assertTrue(L(card(author="gearmeterbot"), dict(bot, owner_ok={2})))
+        self.assertTrue(L(card(author="stranger"), dict(bot, owner_ok={1})))
+
     def test_lint_poison(self):
         self.assertTrue(L(card(poison=True)))
 
