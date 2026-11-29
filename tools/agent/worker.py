@@ -641,15 +641,25 @@ def run_slots(job_dir=DEFAULT_JOBS, claude=("claude",), slots=1, loop=False, int
     return results
 
 
+def slot_count(policy_path=None):
+    """Number of run slots = policy.json max_parallel (at least 1). run-card.ps1 takes one
+    Local\\GearMeterCardWorker-<i> mutex per run, i in 0..slot_count-1."""
+    return max(1, int(policy.load_policy(policy_path)["max_parallel"]))
+
+
 def main(argv=None):
     import argparse
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--print-slots", action="store_true", help="print the slot count (max_parallel) and exit")
     ap.add_argument("--jobs", default=DEFAULT_JOBS)
     ap.add_argument("--claude", default="claude")
     ap.add_argument("--loop", action="store_true", help="keep polling for jobs")
     ap.add_argument("--interval", type=float, default=5.0)
     ap.add_argument("--slots", type=int, default=1, help="jobs to run concurrently (poller's max_parallel)")
     a = ap.parse_args(argv)
+    if a.print_slots:
+        print(slot_count())
+        return 0
     run_slots(a.jobs, [a.claude], a.slots, a.loop, a.interval)
     return 0
 
