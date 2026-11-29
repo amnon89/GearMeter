@@ -70,6 +70,9 @@ class ClaimMixin:
         ready = [c for c in cards if c.get("status") == "Ready"]
         waiting = self._dep_blocked(cards)
         if not ready and not waiting:
+            if self.state.get("deferred"):  # nothing is deferred any more
+                self.state["deferred"] = {}
+                self._save_state()
             return
         closed, not_planned = set(), set()
         for i in self.gh_json(
@@ -105,6 +108,8 @@ class ClaimMixin:
             deps = c["depends_on"]
             bad = [d for d in deps if d in not_planned]
             if bad:
+                self.board.set_why(c["item_id"], "Blocked: needs Amnon — dependency %s closed as not planned"
+                                   % ", ".join("#%s" % d for d in bad))
                 if c["number"] not in noted:
                     noted.append(c["number"])
                     self.say(c["number"], "dependency %s was closed as not planned / Won't do: needs a human"
@@ -114,30 +119,77 @@ class ClaimMixin:
             errs = P.lint(c, ctx(c), self.pol)
             if not [e for e in errs if not e.startswith("scope overlaps in-flight")]:
                 names = ", ".join("#%s" % d for d in deps)
-                self.board.set_status(c["item_id"], "Ready")
+                self.board.set_status(c["item_id"], "Ready", why="Released: dependencies %s done" % names)
                 self.say(c["number"], "released: dependencies %s done" % names)
                 self.ledger("dep_released", card=c["number"], deps=list(deps))
 
         good = []
+        self._deferred_now = set()
         for c in ready:
             errs = P.lint(c, ctx(c), self.pol)
             hard = [e for e in errs if not e.startswith("scope overlaps in-flight")]
             if hard:
-                self.board.set_status(c["item_id"], "Blocked")
+                deps_only = all(DEP_ERR.match(e) for e in hard)
+                why = ("Blocked: dependency %s not done" % ", ".join(re.findall(r"#\d+", " ".join(hard)))
+                       if deps_only else "Blocked: lint — " + hard[0])
+                self.board.set_status(c["item_id"], "Blocked", why=why)
                 self.say(c["number"], "lint failed, not claimed:\n" + "\n".join("- " + e for e in hard))
-                extra = {"reason": "deps"} if all(DEP_ERR.match(e) for e in hard) else {}
+                extra = {"reason": "deps"} if deps_only else {}
                 self.ledger("lint_blocked", card=c["number"], errors=hard, **extra)
             elif not errs:
                 good.append(c)
+            else:
+                self._defer_overlap(c, ctx(c))
+        capped = None
         for c in P.order(good, self.state.get("top_hint")):
             if P.lint(c, ctx(c), self.pol):  # an overlap with a card claimed earlier this tick
+                self._defer_overlap(c, ctx(c))
                 continue
-            infl = [{"est_tokens": cs["est_tokens"]} for cs in self.active(True).values()]
-            ok, why, _warn = P.caps_ok(c, self._spent(86400), self._spent(7 * 86400), infl, self.pol)
-            if not ok:
-                self.ledger("claim_deferred", card=c["number"], why=why)
-                break
-            self._claim_one(c)
+            if capped is None:
+                infl = [{"est_tokens": cs["est_tokens"]} for cs in self.active(True).values()]
+                ok, why, _warn = P.caps_ok(c, self._spent(86400), self._spent(7 * 86400), infl, self.pol)
+                if ok:
+                    self.state.get("deferred", {}).pop(str(c["number"]), None)
+                    self._claim_one(c)
+                    continue
+                capped = why
+            # No capacity: this card and every later one waits (the old loop stopped here).
+            text = ("Waiting: max_parallel %s reached" % self.pol["max_parallel"]
+                    if capped.startswith("max_parallel") else "Waiting: day/week token cap")
+            self._defer(c, text, {"why": capped})
+        # A card no longer deferred (claimed, blocked, moved off Ready) forgets its entry: a later
+        # deferral logs again.
+        seen = self.state.get("deferred", {})
+        stale = [k for k in seen if k not in self._deferred_now]
+        for k in stale:
+            del seen[k]
+        if stale:
+            self._save_state()
+
+    def _defer(self, c, text, extra):
+        """Ready card that is not claimed: say why on the board; one claim_deferred per card per state change."""
+        self.board.set_why(c["item_id"], text)
+        self._deferred_now.add(str(c["number"]))
+        seen = self.state.setdefault("deferred", {})
+        sig = json.dumps([text, extra], sort_keys=True)
+        if seen.get(str(c["number"])) != sig:
+            seen[str(c["number"])] = sig
+            self.ledger("claim_deferred", card=c["number"], **extra)
+            self._save_state()
+
+    def _defer_overlap(self, c, context):
+        others, units = [], []
+        for o in context["inflight"]:
+            hit = [e for e in c["scope"] if P._scopes_overlap([e], o.get("scope") or [], self.pol["lock_units"])]
+            if hit:
+                others.append(o["number"])
+                units += [e for e in hit if e not in units]
+        if not others:  # overlap came from something that is no longer in flight: no stale "Waiting:"
+            self.board.set_why(c["item_id"], "Ready: next tick")
+            return
+        text = "Waiting: scope overlaps %s (%s)" % (", ".join("#%s" % n for n in others),
+                                                  ", ".join(os.path.basename(u.rstrip("/")) for u in units))
+        self._defer(c, text, {"why": "scope overlap", "with": others, "units": units})
 
     def _claim_one(self, c):
         n = c["number"]
@@ -145,7 +197,7 @@ class ClaimMixin:
         slug = old.get("slug") or slugify(c.get("title"))  # a rework keeps its branch even if the title changed
         branch = old.get("branch") or "agent/%d-%s" % (n, slug)
         bundle = os.path.join(self.cfg["job_dir"], "card-%d-base.bundle" % n)
-        self.board.set_status(c["item_id"], "In progress")
+        self.board.set_status(c["item_id"], "In progress", why="In progress: builder round 1")
         self.ledger("claim", card=n, branch=branch, model=c["model"])
         cs = {"number": n, "active": False, "item_id": c["item_id"]}
         try:
@@ -154,7 +206,7 @@ class ClaimMixin:
             cs["active"] = False
             self.ledger("error", card=n, error=repr(e)[:300])
             try:
-                self.board.set_status(c["item_id"], "Blocked")
+                self.board.set_status(c["item_id"], "Blocked", why="Blocked: failed — could not start the run: %r" % (e,))
                 self.say(n, "blocked: could not start the run: %r" % (e,), mention=True)
             except Exception:
                 pass
@@ -167,7 +219,7 @@ class ClaimMixin:
         for argv in (["fetch", "origin", base], ["bundle", "create", bundle, "origin/" + base]):
             rc, out = self.deps.git(argv, src)
             if rc != 0:
-                self.board.set_status(c["item_id"], "Blocked")
+                self.board.set_status(c["item_id"], "Blocked", why="Blocked: failed — base bundle (git %s)" % argv[0])
                 self.say(n, "could not prepare the base bundle (git %s): %s" % (argv[0], str(out)[-300:]), mention=True)
                 self.ledger("blocked", card=n, why="bundle failed")
                 return

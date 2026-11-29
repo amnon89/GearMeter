@@ -135,5 +135,42 @@ class TestSessionField(TP.Base):
         self.assertEqual(self.fields(), [""])
 
 
+class TestWhyPaths(unittest.TestCase):
+    """Each lifecycle status change names its reason on the board (stubbed poller, no gh)."""
+
+    def _stub(self, cs_map=None):
+        said, whys = [], []
+
+        class Board:
+            def set_status(self, item_id, status, why=None):
+                whys.append((item_id, status, why))
+
+        class Stub(M.LifecycleMixin):
+            say = lambda self, n, t, mention=False: said.append(n)
+            ledger = lambda self, event, **kw: None
+            active = lambda self, desktop=False: cs_map or {}
+
+        s = Stub()
+        s.board = Board()
+        s.state = {"cards": {}}
+        return s, whys
+
+    def test_orphan_sets_why(self):
+        s, whys = self._stub()
+        s._orphans([{"number": 9, "item_id": "i9", "status": "In progress"}])
+        self.assertEqual(whys, [("i9", "Blocked", "Blocked: stalled — poller lost track of this run")])
+
+    def test_stop_all_sets_why(self):
+        s, whys = self._stub()
+        cs = {"number": 9, "stopped": "stop-all"}
+        s._finish(cs, {"item_id": "i9", "status": "In progress"}, "stopped")
+        self.assertEqual(whys, [("i9", "Blocked", "Blocked: needs Amnon — stopped by stop-all")])
+
+    def test_stopped_outside_poller_sets_why(self):
+        s, whys = self._stub()
+        s._finish({"number": 9}, {"item_id": "i9", "status": "In progress"}, "stopped")
+        self.assertEqual(whys, [("i9", "Blocked", "Blocked: stalled — run stopped outside the poller")])
+
+
 if __name__ == "__main__":
     unittest.main(argv=sys.argv[:1])

@@ -29,11 +29,17 @@ class FakeBoard:
     def card(self, n):
         return next(c for c in self.cards if c["number"] == n)
 
-    def set_status(self, item_id, name):
+    def set_status(self, item_id, name, why=None):
         self.calls.append(("status", item_id, name))
         for c in self.cards:
             if c["item_id"] == item_id:
                 c["status"] = name
+        if why is not None:
+            self.set_why(item_id, why)
+
+    def set_why(self, item_id, text):
+        self.whys = getattr(self, "whys", [])
+        self.whys.append((item_id, text))
 
     def set_field(self, item_id, field, value):
         self.calls.append(("field", item_id, field, value))
@@ -1035,8 +1041,8 @@ class TestCrash(Base):
         real = self.board.set_status
 
         def install(raise_):
-            def set_status(item_id, name):
-                real(item_id, name)
+            def set_status(item_id, name, why=None):
+                real(item_id, name, why)
                 if name == "In progress":
                     raise_()
             self.board.set_status = set_status

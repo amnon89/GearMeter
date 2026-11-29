@@ -116,12 +116,15 @@ class StagesMixin:
             self.state["top_hint"] = cs["number"]
             cs["active"] = False
             if card:
-                self.board.set_status(card["item_id"], "Ready")
+                self.board.set_status(card["item_id"], "Ready", why="Waiting: %s pause until %s"
+                                      % (cls, iso(self.state["quota_until"])))
             self.say(cs["number"], "%s: card back to Ready, claiming paused until %s. %s"
                      % (cls, iso(self.state["quota_until"]), str(detail)[:300]), mention=True)
             return
         if act == "block" or act == "poison":
-            return self._block(cs, card, "%s (%s): %s" % (cls, act, str(detail)[:500]))
+            short = ("%s asked — %s" % (cs["stage"], str(detail)[:80]) if cls == "blocked"
+                     else "%s — %s" % (cls, str(detail)[:80]))
+            return self._block(cs, card, "%s (%s): %s" % (cls, act, str(detail)[:500]), short)
         if cs["stage"] != "builder":  # escalation is for the builder; reviewer/proof retry once, same model
             cs["attempts"] = cs.get("attempts", 0) + 1
             if cs["attempts"] >= 2:
@@ -135,10 +138,11 @@ class StagesMixin:
             cs["model"], cs["effort"], cs["escalated"] = nxt["model"], nxt["effort"], True
         self._start(cs, card, cs["stage"])
 
-    def _block(self, cs, card, why):
+    def _block(self, cs, card, why, short=None):
         cs["active"] = False
         if card:
-            self.board.set_status(card["item_id"], "Blocked")
+            self.board.set_status(card["item_id"], "Blocked",
+                                  why="Blocked: " + (short or "stalled / budget / failed — " + why))
         self.say(cs["number"], "blocked: " + why, mention=True)
         self.ledger("blocked", card=cs["number"], why=why[:300])
 
@@ -232,3 +236,9 @@ class StagesMixin:
         W.write_job(self.cfg["job_dir"], job)
         self.ledger("stage_start", card=cs["number"], stage=stage, round=cs["round"], model=model,
                     attempt_id=job["attempt_id"])
+        item_id = (card or {}).get("item_id") or cs.get("item_id")
+        if item_id:
+            try:  # Why is cosmetic: a board error must not break stage start
+                self.board.set_why(item_id, "In progress: %s round %s" % (stage, cs["round"]))
+            except Exception as e:
+                self.ledger("error", card=cs["number"], error="set_why: " + repr(e)[:200])
