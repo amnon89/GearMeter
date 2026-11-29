@@ -94,11 +94,14 @@ class TestForward(TP.Base):
     def test_failed_send_reported_once(self):
         self.reg()
         self.deps.claude = lambda argv, cwd, env: (1, "boom")
+        calls = []
+        self.deps.claude = lambda argv, cwd, env: (calls.append(1) or (1, "boom"))
         self.comment("x")
-        self.fwd()
-        self.fwd()
+        for _ in range(6):
+            self.fwd()
         self.assertEqual(len(self.board.comments(7)), 1)
         self.assertEqual([e["event"] for e in self.ledger()].count("comment_forward_failed"), 1)
+        self.assertEqual(len(calls), M.MAX_SEND_TRIES)  # paid retries are capped
 
     def test_comment_before_first_sight_dropped(self):
         self.reg()

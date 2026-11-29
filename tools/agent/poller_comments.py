@@ -5,6 +5,7 @@ import time
 
 MARKER = "<!-- gm-agent:poller -->"
 GIT_NOHOOKS = ["-c", "core.hooksPath=NUL"]
+MAX_SEND_TRIES = 3  # paid haiku sends per failing comment before it is dropped (cost cap)
 
 
 def iso(ts):
@@ -50,7 +51,9 @@ class CommentsMixin:
 
         cards: board cards (need "number" and "session"). The Session field is "<id> <worktree>"; only the
         id is used. Per-card watermark cs["comment_wm"] = [created_at, comment id]; edits never move it.
-        Not live / failed: nothing advances, so the comment is retried on the next tick. Desktop-mode cards
+        First sight seeds the watermark at that tick's time, so a comment made before it (or in the same
+        second) is not forwarded. Not live: nothing advances, retried when live. Failed send: retried up to
+        MAX_SEND_TRIES, then dropped (ledger comment_forward_dropped). Desktop-mode cards
         are handled by _desktop_events and skipped here."""
         import peer_send as PS
         sd = self.cfg.get("sessions_dir") or PS.default_sessions_dir()
@@ -84,12 +87,16 @@ class CommentsMixin:
                         break  # queued: the watermark stays, so it goes out on the first tick it is live
                     else:
                         if cs.get("fwd_failed_for") != cid:
-                            cs["fwd_failed_for"] = cid
-                            self.say(n, "could not forward comment %s to the card session (%s): %s"
-                                     % (cid, st, detail), mention=True)
+                            cs["fwd_failed_for"], cs["fwd_tries"] = cid, 0
+                            self.say(n, "could not forward comment %s to the card session (%s): %s; "
+                                     "retrying up to %d times, then dropping it."
+                                     % (cid, st, detail, MAX_SEND_TRIES), mention=True)
                             self.ledger("comment_forward_failed", card=n, comment=cid, why=st)
-                        self._save_state()
-                        break
+                        cs["fwd_tries"] = cs.get("fwd_tries", 0) + 1
+                        if cs["fwd_tries"] < MAX_SEND_TRIES:
+                            self._save_state()
+                            break
+                        self.ledger("comment_forward_dropped", card=n, comment=cid, tries=cs["fwd_tries"])
                 cs["comment_wm"] = [ts, cid]
                 self._save_state()
 
