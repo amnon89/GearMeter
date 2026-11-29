@@ -4789,7 +4789,7 @@ local function BuildWindow()
     if ok and f then
       f.usForever = true
       if f.SetTitle then f:SetTitle("UpgradeScout") end
-      if f.SetPortraitToAsset then pcall(f.SetPortraitToAsset, f, "Interface\\Icons\\INV_Misc_Spyglass_02") end
+      if f.SetPortraitToAsset then pcall(f.SetPortraitToAsset, f, "Interface\\AddOns\\UpgradeScout\\Media\\UpgradeScout-icon") end
       -- Questie's Forever background (QuestieOptionsWindow.lua): the template's Bg as a dark brown at 85%
       if type(f.Bg) == "table" and f.Bg.SetColorTexture then f.Bg:SetColorTexture(30 / 255, 23 / 255, 18 / 255, 0.85) end
       if type(f.NineSlice) == "table" and f.NineSlice.SetBorderColor then pcall(f.NineSlice.SetBorderColor, f.NineSlice, 1, 0.84, 0.45, 1) end
@@ -5365,7 +5365,7 @@ local MANA = { low = 0.005, med = 0.015, medium = 0.015, high = 0.03 }
 -- Minimap button (uses LibDBIcon when another addon provides it, so minimap
 -- button collectors can gather it; otherwise draws its own)
 ------------------------------------------------------------------------
-local MINIMAP_ICON = "Interface\\Icons\\INV_Misc_Spyglass_02"
+local MINIMAP_ICON = "Interface\\AddOns\\UpgradeScout\\Media\\UpgradeScout-icon"
 local minimapBtn, minimapLib
 
 local function MinimapTooltip(tt)

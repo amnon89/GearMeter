@@ -126,13 +126,14 @@ class Lint(unittest.TestCase):
         self.assertEqual(L(card(scope=["tools/agent/poller.py", ".claude/settings.json", "README.md"])), [])
 
     def test_lint_scope_rejects_bad_entries(self):
-        for s in ("UpgradeScout.toc", "UpgradeScout.lua:Nope", "UpgradeScout.lua:", "UpgradeScout.lua:cal",
+        for s in ("UpgradeScout.lua:Nope", "UpgradeScout.lua:", "UpgradeScout.lua:cal",
                   "tests/*.lua", "tests/*", "tools/a?.py", "/etc/passwd", "C:/x/y.py", "tools\\a.py",
                   "../x.py", "tools/../x.py", "tests/run55-45", ""):
             self.assertTrue(L(card(scope=["tools/a.py", s])), s)
 
-    def test_lint_scope_toc_message_names_poller(self):
-        self.assertIn("poller", " ".join(L(card(scope=["UpgradeScout.toc"]))))
+    def test_lint_scope_toc_allowed(self):
+        # a card may edit non-version .toc lines (IconTexture, Notes); the poller still owns the Version bump
+        self.assertEqual(L(card(scope=["UpgradeScout.toc", "Media/UpgradeScout-icon.tga"])), [])
 
     def test_lint_scope_distinct_lua_units_parallel(self):
         def run(a, b):

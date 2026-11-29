@@ -221,7 +221,8 @@ class Package(unittest.TestCase):
             r = self.run_cli("package", d)
             self.assertEqual(r.returncode, 0, r.stderr)
             names = zipfile.ZipFile(r.stdout.strip()).namelist()
-            self.assertEqual(sorted(names), ["UpgradeScout/UpgradeScout.lua", "UpgradeScout/UpgradeScout.toc"])
+            self.assertEqual(sorted(names), ["UpgradeScout/Media/UpgradeScout-icon.tga", "UpgradeScout/UpgradeScout.lua",
+                                           "UpgradeScout/UpgradeScout.toc"])
 
 
 if __name__ == "__main__":

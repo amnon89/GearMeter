@@ -169,6 +169,7 @@ try {
         New-Item -ItemType Directory -Path $Destination -Force | Out-Null
     }
     foreach ($f in $Files) {
+        $null = New-Item -ItemType Directory -Force (Split-Path -Parent (Join-Path $Destination $f))
         Copy-Item -LiteralPath (Join-Path $target.Path $f) -Destination (Join-Path $Destination $f) -Force
     }
 } catch {

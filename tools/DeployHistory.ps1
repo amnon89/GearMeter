@@ -24,7 +24,7 @@
   returns the bare element -- callers wrap list results in @().
 #>
 
-$Script:ShippedFiles = @('UpgradeScout.lua', 'UpgradeScout.toc')
+$Script:ShippedFiles = @('UpgradeScout.lua', 'UpgradeScout.toc', 'Media/UpgradeScout-icon.tga')
 $Script:HistoryKeep  = 10
 
 function Get-Sha256([string]$Path) {
