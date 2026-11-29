@@ -374,6 +374,32 @@ class TestPlanApproval(T.Base):
         self.tick()
         self.assertTrue(self.has_job(7, "builder"))
 
+    def test_plan_job_does_not_run_the_suite(self):
+        self.claim(T.mkcard(7, labels=["plan-approval"]))
+        verify = self.job(7, "plan")["verify_cmd"]
+        self.assertNotIn("tests/run_all.py", verify)
+        self.assertEqual(verify[1:], ["-c", "pass"])
+
+    def test_plan_ignores_failing_verify(self):
+        self.claim(T.mkcard(7, labels=["plan-approval"]))
+        self.finish(7, "plan", text="1. change poller_stages.py", verify=1)  # red baseline / flaky suite
+        self.tick()
+        self.assert_held()
+        self.assertTrue(any("<!-- gm-agent plan -->" in c for c in self.board.comments(7)))
+        self.assertNotEqual(self.board.card(7)["status"], "Blocked")
+
+    def test_prelabelled_approved_is_voided_by_first_plan(self):
+        self.board.events.append({"id": 99, "event": "labeled", "label": {"name": "approved"},
+                                  "actor": {"login": "amnon89"}, "created_at": PO.iso(self.deps.t - 100)})
+        self.claim(T.mkcard(7, labels=["plan-approval", "approved"]))
+        self.assertTrue(self.has_job(7, "plan"))  # the label does not skip planning
+        self.finish(7, "plan", text="1. change poller_stages.py")
+        self.tick()
+        self.tick()
+        self.assert_held()
+        self.assertEqual(self.board.removed, [(7, "approved")])
+        self.assertIn("approval_voided", [e["event"] for e in self.ledger()])
+
 
 if __name__ == "__main__":
     unittest.main(argv=sys.argv[:1])

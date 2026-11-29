@@ -77,6 +77,9 @@ class StagesMixin:
         if stage == "reviewer":
             # The worker's classify wants RESULT: DONE; for reviews only infrastructure errors matter.
             cls, detail = P.classify(r.get("cli"), "RESULT: DONE", True)
+        elif stage == "plan":
+            # Planning edits nothing, so the suite says nothing about it: a red or flaky suite must not fail it.
+            cls, detail = P.classify(r.get("cli"), r.get("result_line"), True)
         else:
             cls, detail = (r.get("classify") or P.classify(r.get("cli"), r.get("result_line"),
                                                              r.get("verify_exit") == 0))
@@ -235,6 +238,8 @@ class StagesMixin:
         plans = [c.get("created_at") or "" for c in self.comments_of(n) if PLAN_MARKER in (c.get("body") or "")]
         if not plans:
             return  # plan comment not readable: fail closed
+        # Deliberate: approval is of a posted plan, so an `approved` label older than the latest plan is void,
+        # including one put on the card before its first plan existed (a pre-labelled card).
         if max(plans) > label_ts:
             self.board.remove_label(n, APPROVED_LABEL)
             self.say(n, "a newer plan was posted after approval: removed `%s`, re-approval needed."
@@ -299,7 +304,12 @@ class StagesMixin:
         else:
             model, effort = self.cfg["runner_model"], self.cfg["runner_effort"]
         suite = [self.cfg["agent_python"], "tests/run_all.py"]
-        verify = self._accept_cmd(cs["acceptance"]) if stage == "proof" else suite
+        if stage == "proof":
+            verify = self._accept_cmd(cs["acceptance"])
+        elif stage == "plan":
+            verify = [self.cfg["agent_python"], "-c", "pass"]  # no-op: the worker verifies every non-reviewer stage
+        else:
+            verify = suite
         job = {"card": cs["number"], "slug": cs["slug"], "stage": stage, "agent": AGENT[stage],
                "model": model, "effort": effort, "prompt": self.prompt(cs, card, stage),
                "base_bundle": cs["bundle"], "base_ref": "refs/remotes/origin/" + self.cfg["base_branch"],
