@@ -1,0 +1,926 @@
+#!/usr/bin/env python3
+"""Pins tools/agent/poller.py with fakes: board, git, gh, clock and progress. No network,
+no real git, no worker process (tests write result files the way the worker would)."""
+import json
+import os
+import shutil
+import socket
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "tools", "agent"))
+import poller as PO  # noqa: E402
+import progress as RP  # noqa: E402
+import policy as P  # noqa: E402
+import worker as W  # noqa: E402
+
+
+class FakeBoard:
+    def __init__(self):
+        self.cards, self.calls, self.reads = [], [], 0
+
+    def read(self):
+        self.reads += 1
+        return [dict(c) for c in self.cards]
+
+    def card(self, n):
+        return next(c for c in self.cards if c["number"] == n)
+
+    def set_status(self, item_id, name):
+        self.calls.append(("status", item_id, name))
+        for c in self.cards:
+            if c["item_id"] == item_id:
+                c["status"] = name
+
+    def set_field(self, item_id, field, value):
+        self.calls.append(("field", item_id, field, value))
+
+    def comment(self, n, body):
+        self.calls.append(("comment", n, body))
+
+    def comments(self, n):
+        return [c[2] for c in self.calls if c[0] == "comment" and c[1] == n]
+
+    def statuses(self, n):
+        return [c[2] for c in self.calls if c[0] == "status" and c[1] == "I%d" % n]
+
+
+class FakeDeps:
+    def __init__(self):
+        self.t = 1_800_000_000.0
+        self.progress = RP
+        self.git_calls, self.gh_calls = [], []
+        self.labels, self.closed, self.open_prs, self.comments = [], [], [], []
+        self.git_fail = None
+        self.page_size = None
+        self.next_id = 100
+
+    def clock(self):
+        return self.t
+
+    def git(self, argv, cwd):
+        self.git_calls.append((list(argv), cwd))
+        if self.git_fail and self.git_fail in argv:
+            return 1, "boom"
+        return 0, ""
+
+    def gh(self, argv):
+        self.gh_calls.append(list(argv))
+        a = list(argv)
+        if a[:2] == ["issue", "view"]:
+            return 0, json.dumps({"labels": [{"name": n} for n in self.labels]})
+        if a[:2] == ["issue", "list"]:
+            return 0, json.dumps([{"number": n} for n in self.closed])
+        if a[:2] == ["pr", "list"]:
+            if "--head" in a:
+                h = a[a.index("--head") + 1]
+                return 0, json.dumps([{"url": "https://x/pull/1"}] if h in self.open_prs else [])
+            return 0, json.dumps([{"headRefName": h} for h in self.open_prs])
+        if a[:2] == ["pr", "create"]:
+            return 0, "https://github.com/amnon89/GearMeter/pull/9\n"
+        if a[0] == "api" and "-X" in a:
+            method = a[a.index("-X") + 1]
+            body = next(x for x in a if x.startswith("body="))[5:]
+            if method == "POST":
+                self.next_id += 1
+                self.comments.append({"id": self.next_id, "body": body, "user": {"login": "amnon89"},
+                                      "created_at": "2099-01-01T00:00:00Z"})
+                return 0, json.dumps({"id": self.next_id})
+            cid = int(a[a.index("-X") + 2].rsplit("/", 1)[1])
+            for c in self.comments:
+                if c["id"] == cid:
+                    c["body"] = body
+            return 0, "{}"
+        if a[0] == "api":
+            assert "--paginate" in a, "comment lists must be paginated"
+            size = self.page_size or max(1, len(self.comments))
+            pages = [self.comments[i:i + size] for i in range(0, len(self.comments), size)] or [[]]
+            return 0, "".join(json.dumps(pg) for pg in pages)  # gh prints one array per page
+        return 1, "unexpected " + " ".join(a)
+
+
+def mkcard(n, **kw):
+    c = {"number": n, "title": "Card %d title" % n, "body": "", "state": "open", "archived": False,
+         "author": "amnon89", "status": "Ready", "item_id": "I%d" % n, "goal": "do thing %d" % n,
+         "acceptance": "python tests/test_x.py", "scope": ["tools/agent/f%d.py" % n], "tier": "medium",
+         "level": "light", "model": "sonnet", "effort": "medium", "type": "feature", "est_tokens": 50000,
+         "priority": None, "depends_on": [], "ready_since": "2026-01-0%dT00:00:00Z" % n, "poison": False}
+    c.update(kw)
+    return c
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.cfg = {"job_dir": os.path.join(self.tmp, "jobs"), "state_path": os.path.join(self.tmp, "s", "state.json"),
+                    "ledger_path": os.path.join(self.tmp, "s", "ledger.jsonl"),
+                    "pause_path": os.path.join(self.tmp, "s", "pause"),
+                    "agent_repo": "AGENT_REPO", "source_repo": "SRC_REPO", "control_issue": None}
+        self.board, self.deps = FakeBoard(), FakeDeps()
+        self.p = PO.Poller(self.board, self.cfg, self.deps)
+
+    # helpers
+    def tick(self, dt=60):
+        self.deps.t += dt
+        self.p.tick()
+
+    def cs(self, n):
+        return self.p.state["cards"][str(n)]
+
+    def job(self, n, stage):
+        with open(os.path.join(self.cfg["job_dir"], "card-%d-%s.job.json" % (n, stage)), encoding="utf-8") as f:
+            return json.load(f)
+
+    def finish(self, n, stage, line="RESULT: DONE", text="done", verify=0, is_error=False, status=None,
+               tokens=1000, **extra):
+        job = self.job(n, stage)
+        cli = {"type": "result", "result": text, "is_error": is_error, "subtype": "success",
+               "usage": {"input_tokens": tokens, "output_tokens": 500}}
+        if status:
+            cli["api_error_status"] = status
+        res = {"card": n, "stage": stage, "attempt_id": job["attempt_id"], "outcome": "ok", "cli": cli,
+               "result_line": line, "verify_exit": verify, "head_sha": "abc123", "changed_files": [],
+               "classify": list(P.classify(cli, line, verify == 0)), "error": None}
+        res.update(extra)
+        W._atomic_json(os.path.join(self.cfg["job_dir"], "card-%d-%s.result.json" % (n, stage)), res)
+
+    def ledger(self):
+        with open(self.cfg["ledger_path"], encoding="utf-8") as f:
+            return [json.loads(l) for l in f if l.strip()]
+
+    def claim(self, *cards):
+        self.board.cards.extend(cards)
+        self.tick()
+
+
+class TestPipeline(Base):
+    def test_full_light_pipeline_to_pr(self):
+        self.claim(mkcard(7, title="Add Foo"))
+        self.assertEqual(self.board.statuses(7), ["In progress"])
+        j = self.job(7, "builder")
+        self.assertEqual((j["agent"], j["model"], j["slug"], j["repo"]), ("builder", "sonnet", "add-foo", "AGENT_REPO"))
+        self.assertEqual(j["verify_cmd"][1:], ["tests/run_all.py"])
+        self.assertIn("do thing 7", j["prompt"])
+        self.assertIn(["bundle", "create", os.path.join(self.cfg["job_dir"], "card-7-base.bundle"), "origin/main"],
+                      [c[0] for c in self.deps.git_calls])
+        self.finish(7, "builder")
+        self.tick()
+        self.assertEqual(self.cs(7)["stage"], "reviewer")
+        self.assertEqual(self.job(7, "reviewer")["agent"], "reviewer")
+        self.finish(7, "reviewer", line="RESULT: CHANGES", text="1. fix the null case")
+        self.tick()
+        self.assertEqual(self.cs(7)["stage"], "builder")
+        self.assertEqual(self.cs(7)["round"], 2)
+        self.assertIn("1. fix the null case", self.job(7, "builder")["prompt"])
+        self.finish(7, "builder")
+        self.tick()
+        self.finish(7, "reviewer", line="RESULT: APPROVE", text="looks good")
+        self.tick()
+        self.assertEqual(self.cs(7)["stage"], "proof")
+        pj = self.job(7, "proof")
+        self.assertEqual((pj["agent"], pj["verify_cmd"]), ("runner", [self.p.cfg["agent_python"], "tests/test_x.py"]))
+        self.finish(7, "proof")
+        self.tick()
+        self.assertEqual(self.board.card(7)["status"], "Awaiting approval")
+        self.assertFalse(self.cs(7)["active"])
+        branch = "agent/7-add-foo"
+        gits = [c[0] for c in self.deps.git_calls]
+        self.assertIn(["-c", "safe.directory=AGENT_REPO", "-c", "core.hooksPath=NUL", "fetch", "AGENT_REPO", branch], gits)
+        self.assertIn(["-c", "core.hooksPath=NUL", "push", "origin", "FETCH_HEAD:refs/heads/" + branch], gits)
+        create = [c for c in self.deps.gh_calls if c[:2] == ["pr", "create"]]
+        self.assertEqual(len(create), 1)
+        self.assertEqual(create[0][create[0].index("--head") + 1], branch)
+        last = self.board.comments(7)[-1]
+        self.assertIn("@amnon89", last)
+        self.assertIn("https://github.com/amnon89/GearMeter/pull/9", last)
+        self.assertEqual([e["event"] for e in self.ledger()].count("claim"), 1)
+
+    def test_five_change_rounds_then_blocked(self):
+        self.claim(mkcard(3))
+        for r in range(5):
+            self.finish(3, "builder")
+            self.tick()
+            self.finish(3, "reviewer", line="RESULT: CHANGES", text="again %d" % r)
+            self.tick()
+        self.assertEqual(self.board.card(3)["status"], "Blocked")
+        self.assertIn("5 rounds", self.board.comments(3)[-1])
+
+    def test_builder_blocked_result_blocks_card(self):
+        self.claim(mkcard(3))
+        self.finish(3, "builder", line="RESULT: BLOCKED which API?")
+        self.tick()
+        self.assertEqual(self.board.card(3)["status"], "Blocked")
+        self.assertIn("which API?", self.board.comments(3)[-1])
+
+    def test_push_failure_is_a_failed_attempt_not_a_pr(self):
+        self.claim(mkcard(3))
+        self.finish(3, "builder")
+        self.tick()
+        self.finish(3, "reviewer", line="RESULT: APPROVE")
+        self.tick()
+        self.deps.git_fail = "push"
+        self.finish(3, "proof")
+        self.tick()
+        self.assertEqual(self.board.card(3)["status"], "In progress")
+        self.assertEqual(self.cs(3)["attempts"], 1)
+        self.assertFalse([c for c in self.deps.gh_calls if c[:2] == ["pr", "create"]])
+
+    def test_existing_pr_is_reused(self):
+        self.claim(mkcard(3, title="Zed"))
+        self.finish(3, "builder")
+        self.tick()
+        self.finish(3, "reviewer", line="RESULT: APPROVE")
+        self.tick()
+        self.deps.open_prs = ["agent/3-zed"]
+        self.finish(3, "proof")
+        self.tick()
+        self.assertFalse([c for c in self.deps.gh_calls if c[:2] == ["pr", "create"]])
+        self.assertIn("pull/1", self.board.comments(3)[-1])
+
+    def test_prior_findings_and_new_owner_comments_in_prompt(self):
+        self.deps.comments = [
+            {"id": 1, "body": "old note", "user": {"login": "amnon89"}, "created_at": "2000-01-01T00:00:00Z"},
+            {"id": 2, "body": "please use the cache", "user": {"login": "amnon89"}, "created_at": "2099-01-01T00:00:00Z"},
+            {"id": 3, "body": "<!-- gm-agent:poller -->\nbot", "user": {"login": "amnon89"}, "created_at": "2099-01-01T00:00:00Z"},
+            {"id": 4, "body": "stranger", "user": {"login": "evil"}, "created_at": "2099-01-01T00:00:00Z"}]
+        self.board.cards.append(mkcard(4))
+        self.p.state["cards"]["4"] = {"findings": "old finding", "last_run_iso": "2001-01-01T00:00:00Z"}
+        self.tick()
+        prompt = self.job(4, "builder")["prompt"]
+        self.assertIn("please use the cache", prompt)
+        self.assertNotIn("old finding", prompt)  # a fresh claim starts with no findings
+        self.assertNotIn("old note", prompt)
+        self.assertNotIn("stranger", prompt)
+        self.assertNotIn("bot", prompt.replace("builder", ""))
+
+
+class TestClaiming(Base):
+    def test_lint_failure_blocks_with_one_comment(self):
+        self.claim(mkcard(5, goal="", est_tokens=None))
+        self.assertEqual(self.board.card(5)["status"], "Blocked")
+        cm = self.board.comments(5)
+        self.assertEqual(len(cm), 1)
+        self.assertIn("missing field 'goal'", cm[0])
+        self.assertIn("est_tokens", cm[0])
+        self.assertFalse(self.p.active())
+        self.tick()
+        self.assertEqual(len(self.board.comments(5)), 1)  # Blocked cards are not re-linted
+
+    def test_max_parallel_caps_claims(self):
+        self.claim(mkcard(1), mkcard(2), mkcard(3))
+        self.assertEqual(sorted(self.p.active()), [1, 2])
+        self.assertEqual(self.board.card(3)["status"], "Ready")
+        self.tick()
+        self.assertEqual(sorted(self.p.active()), [1, 2])
+
+    def test_scope_overlap_defers_instead_of_blocking(self):
+        self.claim(mkcard(1, scope=["tools/a.py"]), mkcard(2, scope=["tools/a.py"]))
+        self.assertEqual(sorted(self.p.active()), [1])
+        self.assertEqual(self.board.card(2)["status"], "Ready")
+        self.assertEqual(self.board.comments(2), [])
+
+    def test_order_honours_priority(self):
+        self.claim(mkcard(1, priority=5), mkcard(2, priority=1), mkcard(3, priority=3))
+        self.assertEqual(sorted(self.p.active()), [2, 3])
+
+    def test_closed_dependency_allows_claim_open_blocks(self):
+        self.deps.closed = [10]
+        self.claim(mkcard(1, depends_on=[10]), mkcard(2, depends_on=[11]))
+        self.assertEqual(sorted(self.p.active()), [1])
+        self.assertEqual(self.board.card(2)["status"], "Blocked")
+
+    def test_rework_with_own_open_pr_reruns_and_reuses_pr(self):
+        # Card 8 sits in Awaiting approval with an open PR; Amnon comments and drags it to Ready.
+        self.deps.open_prs = ["agent/8-card-8-title"]
+        self.deps.comments = [{"id": 1, "body": "also handle the empty bag case", "user": {"login": "amnon89"},
+                               "created_at": "2099-01-01T00:00:00Z"}]
+        self.p.state["cards"]["8"] = {"findings": "", "last_run_iso": "2001-01-01T00:00:00Z", "active": False}
+        self.claim(mkcard(8))
+        self.assertEqual(self.board.card(8)["status"], "In progress")
+        self.assertIn("also handle the empty bag case", self.job(8, "builder")["prompt"])
+        self.finish(8, "builder")
+        self.tick()
+        self.finish(8, "reviewer", line="RESULT: APPROVE")
+        self.tick()
+        self.finish(8, "proof")
+        self.tick()
+        self.assertFalse([c for c in self.deps.gh_calls if c[:2] == ["pr", "create"]])
+        self.assertIn("pull/1", self.board.comments(8)[-1])
+        self.assertEqual(self.board.card(8)["status"], "Awaiting approval")
+
+    def test_other_cards_open_pr_does_not_block(self):
+        self.deps.open_prs = ["agent/99-other"]
+        self.claim(mkcard(1))
+        self.assertEqual(self.board.card(1)["status"], "In progress")
+
+
+class TestControl(Base):
+    def test_pause_file_stops_claiming(self):
+        os.makedirs(os.path.dirname(self.cfg["pause_path"]))
+        open(self.cfg["pause_path"], "w").close()
+        self.claim(mkcard(1))
+        self.assertEqual(self.board.card(1)["status"], "Ready")
+        os.remove(self.cfg["pause_path"])
+        self.tick()
+        self.assertEqual(self.board.card(1)["status"], "In progress")
+
+    def test_pause_label_stops_claiming(self):
+        self.cfg["control_issue"] = 99
+        self.p.cfg["control_issue"] = 99
+        self.deps.labels = ["pause"]
+        self.claim(mkcard(1))
+        self.assertEqual(self.board.card(1)["status"], "Ready")
+        self.assertTrue(any(c[:3] == ["issue", "view", "99"] for c in self.deps.gh_calls))
+
+    def test_stop_all_stops_every_inflight_card(self):
+        self.claim(mkcard(1), mkcard(2))
+        self.p.cfg["control_issue"] = 99
+        self.deps.labels = ["stop-all"]
+        self.tick()
+        for n in (1, 2):
+            self.assertTrue(os.path.exists(W.stop_path(self.cfg["job_dir"], n)))
+        self.board.cards.append(mkcard(3))
+        self.tick()
+        self.assertEqual(self.board.card(3)["status"], "Ready")  # stop-all also pauses claiming
+        self.finish(1, "builder", outcome="stopped")
+        self.finish(2, "builder", outcome="stopped")
+        self.tick()
+        self.assertFalse(self.p.active())
+        self.assertEqual((self.board.card(1)["status"], self.board.card(2)["status"]), ("Blocked", "Blocked"))
+        self.assertIn("stopped by stop-all; drag to Ready to rerun", self.board.comments(1)[-1])
+
+    def test_dragged_out_stops_run_keeps_branch(self):
+        self.claim(mkcard(1))
+        self.board.card(1)["status"] = "Testing"
+        self.tick()
+        self.assertTrue(os.path.exists(W.stop_path(self.cfg["job_dir"], 1)))
+        self.assertTrue(self.cs(1)["active"])  # until the result arrives
+        n_git = len(self.deps.git_calls)
+        self.finish(1, "builder", outcome="stopped")
+        self.tick()
+        self.assertFalse(self.cs(1)["active"])
+        self.assertEqual(self.board.card(1)["status"], "Testing")  # the poller doesn't fight Amnon's drag
+        after = [c[0] for c in self.deps.git_calls[n_git:]]
+        self.assertEqual([a for a in after if {"push", "branch", "worktree", "-D", "--delete", "reset"} & set(a)], [])
+        self.assertFalse([c for c in self.deps.gh_calls if c[:2] == ["pr", "create"]])
+
+
+class TestFailures(Base):
+    def test_quota_requeues_and_pauses_claiming(self):
+        self.claim(mkcard(1, priority=9))
+        self.finish(1, "builder", line="", is_error=True, text="usage limit reached", status=429)
+        self.tick()
+        self.assertEqual(self.board.card(1)["status"], "Ready")
+        self.assertEqual(self.cs(1)["attempts"], 0)
+        self.assertEqual(self.p.state["top_hint"], 1)
+        self.assertGreater(self.p.state["quota_until"], self.deps.t)
+        self.assertIn("@amnon89", self.board.comments(1)[-1])
+        self.board.cards += [mkcard(2, priority=1), mkcard(3, priority=2)]
+        self.tick()
+        self.assertEqual(self.p.active(), {})  # claiming paused, nothing starts
+        self.deps.t = self.p.state["quota_until"] + 1
+        self.p.tick()
+        # The requeued card goes first despite the worse priority; the second slot goes to the best of the rest.
+        self.assertEqual(sorted(self.p.active()), [1, 2])
+        self.assertEqual(self.board.card(3)["status"], "Ready")
+
+    def test_stale_claim_counts_as_failed_attempt(self):
+        self.claim(mkcard(1))
+        aid = self.cs(1)["attempt_id"]
+        W._atomic_json(os.path.join(self.cfg["job_dir"], "card-1-builder.running.json"),
+                       {"pid": 2147483000, "started_ts": self.deps.t, "host": socket.gethostname(),
+                        "card": 1, "stage": "builder", "attempt_id": aid, "timeout_s": 10})
+        self.tick()
+        self.assertEqual(self.cs(1)["attempts"], 1)
+        self.assertNotEqual(self.cs(1)["attempt_id"], aid)  # job rewritten for the retry
+        self.assertTrue(self.cs(1)["active"])
+        self.assertIn("stale_claim", [e["event"] for e in self.ledger()])
+
+    def test_two_failures_escalate_then_block(self):
+        self.claim(mkcard(1))
+        self.finish(1, "builder", line="RESULT: DONE", verify=1)
+        self.tick()
+        self.assertEqual((self.cs(1)["attempts"], self.cs(1)["model"]), (1, "sonnet"))
+        self.finish(1, "builder", line="RESULT: DONE", verify=1)
+        self.tick()
+        self.assertEqual((self.cs(1)["model"], self.cs(1)["escalated"], self.cs(1)["attempts"]), ("opus", True, 0))
+        self.assertEqual(self.job(1, "builder")["model"], "opus")
+        esc = [e for e in self.ledger() if e["event"] == "escalation"]
+        self.assertEqual((esc[0]["frm"], esc[0]["to"]), ("sonnet", "opus"))
+        self.finish(1, "builder", line="RESULT: DONE", verify=1)
+        self.tick()
+        self.assertEqual(self.board.card(1)["status"], "In progress")
+        self.finish(1, "builder", line="RESULT: DONE", verify=1)
+        self.tick()
+        self.assertEqual(self.board.card(1)["status"], "Blocked")
+        self.assertIn("@amnon89", self.board.comments(1)[-1])
+
+    def test_stale_result_from_old_attempt_ignored(self):
+        self.claim(mkcard(1))
+        self.finish(1, "builder")
+        self.p.state["cards"]["1"]["attempt_id"] = "other"
+        self.tick()
+        self.assertEqual(self.cs(1)["stage"], "builder")
+        self.assertEqual([e["outcome"] for e in self.cs(1)["history"]], ["running"])
+
+
+class TestProgress(Base):
+    def hb(self, n, stage, events, tokens=10, attempt_id=None):
+        aid = attempt_id if attempt_id is not None else self.cs(n)["attempt_id"]
+        W._atomic_json(W.hb_path(self.cfg["job_dir"], n, stage),
+                       {"attempt_id": aid, "events": events, "tokens": tokens, "last_event": "e%d" % events})
+
+    def test_progress_comment_edited_not_duplicated(self):
+        self.claim(mkcard(1))
+        self.hb(1, "builder", 1)
+        self.tick()
+        self.assertEqual(len(self.deps.comments), 1)
+        self.hb(1, "builder", 2)
+        self.tick()
+        self.hb(1, "builder", 3)
+        self.tick()
+        self.assertEqual(len(self.deps.comments), 1)
+        self.assertIn(RP.MARKER, self.deps.comments[0]["body"])
+        posts = [c for c in self.deps.gh_calls if c[:3] == ["api", "-X", "POST"]]
+        patches = [c for c in self.deps.gh_calls if c[:3] == ["api", "-X", "PATCH"]]
+        self.assertEqual((len(posts), len(patches)), (1, 3))
+
+    def test_existing_progress_comment_found_after_restart(self):
+        self.deps.comments = [{"id": 55, "body": RP.MARKER + "\nold", "user": {"login": "amnon89"},
+                               "created_at": "2000-01-01T00:00:00Z"}]
+        self.claim(mkcard(1))
+        self.hb(1, "builder", 1)
+        self.tick()
+        self.assertEqual(len(self.deps.comments), 1)
+        self.assertIn("builder", self.deps.comments[0]["body"])
+        self.assertEqual(self.cs(1)["progress_comment_id"], 55)
+
+    def test_finished_stage_summary_appended(self):
+        self.claim(mkcard(1))
+        self.finish(1, "builder")
+        self.tick()
+        self.hb(1, "reviewer", 1)
+        self.tick()
+        self.assertIn("stage transcript", self.deps.comments[-1]["body"])
+
+    def test_stage_field_written_only_on_change(self):
+        self.claim(mkcard(1))
+        self.hb(1, "builder", 1)
+        self.tick(0)
+        self.tick(0)
+        self.tick(0)
+        writes = [c for c in self.board.calls if c[0] == "field"]
+        self.assertEqual(len(writes), 2)  # claim tick (no heartbeat yet), then the first heartbeat
+        self.assertEqual(writes[1][2], "Stage")
+        self.assertTrue(writes[1][3].startswith("builder r1"))
+        self.hb(1, "builder", 2, tokens=2500)
+        self.tick(0)
+        self.assertEqual(len([c for c in self.board.calls if c[0] == "field"]), 3)
+
+    def test_stall_mentions_once_per_stall(self):
+        self.claim(mkcard(1))
+        self.hb(1, "builder", 1)
+        self.tick(0)
+        self.tick(700)  # signature unchanged for > 10 min
+        self.tick(60)
+        stalls = [c for c in self.board.comments(1) if "stalled" in c]
+        self.assertEqual(len(stalls), 1)
+        self.assertIn("@amnon89", stalls[0])
+        self.hb(1, "builder", 2)
+        self.tick(60)  # signature changed: stall over
+        self.tick(700)
+        self.assertEqual(len([c for c in self.board.comments(1) if "stalled" in c]), 2)
+
+    def test_new_stage_resets_stall_clock(self):
+        self.claim(mkcard(1))
+        self.hb(1, "builder", 1)
+        self.tick(0)
+        self.tick(500)
+        self.finish(1, "builder")
+        self.tick(500)  # reviewer starts here
+        self.tick(300)
+        self.assertEqual([c for c in self.board.comments(1) if "stalled" in c], [])
+
+    def test_session_id_recorded_in_history(self):
+        self.claim(mkcard(1))
+        stream = os.path.join(self.cfg["job_dir"], "card-1-builder.stream.jsonl")
+        with open(stream, "w", encoding="utf-8") as f:
+            f.write(json.dumps({"type": "system", "subtype": "init", "session_id": "sess-abc"}) + "\n")
+        self.finish(1, "builder")
+        self.tick()
+        self.assertEqual(self.cs(1)["history"][0]["session_id"], "sess-abc")
+
+    def test_progress_errors_do_not_break_tick(self):
+        self.claim(mkcard(1))
+
+        class Boom:
+            def __getattr__(self, name):
+                return getattr(RP, name)
+
+            def stage_line(self, *a, **k):
+                raise ValueError("x")
+        self.deps.progress = Boom()
+        self.tick()
+        self.assertIn("progress_error", [e["event"] for e in self.ledger()])
+        self.assertTrue(self.cs(1)["active"])
+
+
+class TestHardening(Base):
+    def test_one_board_read_per_tick(self):
+        self.board.cards.append(mkcard(1))
+        for i in range(3):
+            self.tick()
+        self.assertEqual(self.board.reads, 3)
+        self.finish(1, "builder")
+        self.tick()
+        self.assertEqual(self.board.reads, 4)
+
+    def test_hostile_title_gives_safe_slug_and_branch(self):
+        self.claim(mkcard(5, title="../../Foo; rm -rf / --force $(x) `y` \\ main"))
+        slug = self.cs(5)["slug"]
+        self.assertRegex(slug, r"^[a-z0-9][a-z0-9-]*$")
+        self.assertEqual(self.cs(5)["branch"], "agent/5-" + slug)
+        self.assertEqual(PO.slugify("!!!"), "card")
+        self.assertEqual(self.job(5, "builder")["slug"], slug)
+
+    def test_push_argv_is_only_the_agent_branch(self):
+        self.claim(mkcard(6, title="Main --force"))
+        self.finish(6, "builder")
+        self.tick()
+        self.finish(6, "reviewer", line="RESULT: APPROVE")
+        self.tick()
+        self.finish(6, "proof")
+        self.tick()
+        pushes = [c[0] for c in self.deps.git_calls if "push" in c[0]]
+        self.assertEqual(len(pushes), 1)
+        argv = pushes[0]
+        branch = self.cs(6)["branch"]
+        self.assertEqual(argv[argv.index("push"):], ["push", "origin", "FETCH_HEAD:refs/heads/" + branch])
+        self.assertTrue(branch.startswith("agent/6-"))
+        self.assertFalse({"--force", "-f", "--force-with-lease", "--delete", "--mirror", "--all"} & set(argv))
+        self.assertNotIn("main", argv)
+        self.assertFalse([a for a in argv if a.startswith("+")])
+
+    def test_rework_keeps_branch_after_retitle(self):
+        self.claim(mkcard(8, title="Old name"))
+        branch = self.cs(8)["branch"]
+        self.finish(8, "builder")
+        self.tick()
+        self.finish(8, "reviewer", line="RESULT: APPROVE")
+        self.tick()
+        self.finish(8, "proof")
+        self.tick()
+        self.assertEqual(self.board.card(8)["status"], "Awaiting approval")
+        self.deps.open_prs = [branch]
+        self.board.card(8).update(status="Ready", title="Brand new name")
+        self.tick()
+        self.assertEqual(self.cs(8)["branch"], branch)
+        self.assertEqual(self.job(8, "builder")["slug"], "old-name")
+
+    def test_comment_lists_are_paginated(self):
+        self.deps.page_size = 2
+        self.deps.comments = [{"id": i, "body": "note %d" % i, "user": {"login": "amnon89"},
+                               "created_at": "2099-01-01T00:00:00Z"} for i in range(1, 6)]
+        self.claim(mkcard(4))
+        prompt = self.job(4, "builder")["prompt"]
+        for i in range(1, 6):
+            self.assertIn("note %d" % i, prompt)
+        self.assertTrue(all("--paginate" in c for c in self.deps.gh_calls if c[0] == "api" and "-X" not in c))
+
+    def test_progress_comment_found_on_second_page(self):
+        self.deps.page_size = 2
+        self.deps.comments = [{"id": i, "body": "x", "user": {"login": "z"}, "created_at": "2000-01-01T00:00:00Z"}
+                              for i in range(1, 5)]
+        self.deps.comments.append({"id": 77, "body": RP.MARKER + "\nold", "user": {"login": "amnon89"},
+                                   "created_at": "2000-01-01T00:00:00Z"})
+        self.claim(mkcard(1))
+        self.tick()
+        self.assertEqual(self.cs(1)["progress_comment_id"], 77)
+        self.assertEqual(len(self.deps.comments), 5)
+
+    def test_failed_progress_write_is_retried(self):
+        real = self.deps.gh
+
+        def flaky(argv):
+            if argv[:3] == ["api", "-X", "POST"]:
+                return 1, "502"
+            return real(argv)
+        self.deps.gh = flaky
+        self.claim(mkcard(1))
+        self.assertIsNone(self.cs(1)["progress_body"])
+        self.deps.gh = real
+        self.tick(0)
+        self.assertIsNotNone(self.cs(1)["progress_body"])
+        self.assertEqual(len(self.deps.comments), 1)
+
+    def test_acceptance_python_uses_agent_python(self):
+        for acc, first in (("python tests/a.py", True), ("python3 tests/a.py x=1", True),
+                           ("C:/Users/Amnon/AppData/Local/Programs/Python/Python312/python.exe tests/a.py", False)):
+            argv = self.p._accept_cmd(acc)
+            if first:
+                self.assertEqual(argv[0], self.p.cfg["agent_python"])
+                self.assertEqual(argv[1], "tests/a.py")
+            else:
+                self.assertTrue(argv[0].endswith("python.exe"))
+
+    def test_reviewer_failure_retries_once_same_model_then_blocks(self):
+        self.claim(mkcard(1))
+        self.finish(1, "builder")
+        self.tick()
+        for expect_active in (True, False):
+            self.finish(1, "reviewer", line="RESULT: ???")
+            self.tick()
+            self.assertEqual(self.cs(1)["active"], expect_active)
+        self.assertEqual(self.board.card(1)["status"], "Blocked")
+        self.assertEqual((self.cs(1)["model"], self.cs(1)["escalated"]), ("sonnet", False))
+        self.assertFalse([e for e in self.ledger() if e["event"] == "escalation"])
+        self.assertEqual(self.job(1, "reviewer")["model"], "sonnet")
+
+    def test_proof_failure_retries_once_same_model_then_blocks(self):
+        self.claim(mkcard(1))
+        self.finish(1, "builder")
+        self.tick()
+        self.finish(1, "reviewer", line="RESULT: APPROVE")
+        self.tick()
+        self.finish(1, "proof", verify=1)
+        self.tick()
+        self.assertEqual(self.board.card(1)["status"], "In progress")
+        self.assertEqual(self.job(1, "proof")["model"], "haiku")
+        self.finish(1, "proof", verify=1)
+        self.tick()
+        self.assertEqual(self.board.card(1)["status"], "Blocked")
+        self.assertFalse([e for e in self.ledger() if e["event"] == "escalation"])
+
+    def test_exception_in_a_stage_blocks_that_card_and_tick_goes_on(self):
+        self.claim(mkcard(1), mkcard(2))
+        self.finish(1, "builder")
+        self.finish(2, "builder")
+        real = self.p._start
+
+        def bad(cs, card, stage):
+            if cs["number"] == 1:
+                raise RuntimeError("disk full")
+            return real(cs, card, stage)
+        self.p._start = bad
+        self.tick()
+        self.assertEqual(self.board.card(1)["status"], "Blocked")
+        self.assertIn("disk full", self.board.comments(1)[-1])
+        self.assertEqual(self.cs(2)["stage"], "reviewer")
+
+    def test_exception_during_claim_blocks_card(self):
+        self.board.cards.append(mkcard(1))
+        self.deps.git_fail = None
+        real = self.deps.git
+
+        def boom(argv, cwd):
+            raise OSError("no git")
+        self.deps.git = boom
+        self.tick()
+        self.assertEqual(self.board.card(1)["status"], "Blocked")
+        self.assertFalse(self.p.active())
+        self.deps.git = real
+
+    def test_unrequested_stop_result_blocks_card(self):
+        self.claim(mkcard(1))
+        self.finish(1, "builder", outcome="stopped")
+        self.tick()
+        self.assertEqual(self.board.card(1)["status"], "Blocked")
+        self.assertIn("stopped outside the poller", self.board.comments(1)[-1])
+
+    def test_day_cap_defers_claim(self):
+        self.claim(mkcard(1))
+        self.finish(1, "builder", tokens=1_790_000)
+        self.tick()
+        self.board.cards.append(mkcard(2, scope=["other"]))
+        self.tick()
+        self.assertEqual(self.board.card(2)["status"], "Ready")
+        d = [e for e in self.ledger() if e["event"] == "claim_deferred"]
+        self.assertIn("day cap", d[-1]["why"])
+        self.tick(25 * 3600)  # a day later the spend has aged out
+        self.assertEqual(self.board.card(2)["status"], "In progress")
+
+    def test_week_cap_defers_claim(self):
+        for n in (1, 2, 3, 4):
+            self.board.cards.append(mkcard(n, scope=["s%d" % n]))
+            self.tick(25 * 3600)
+            self.finish(n, "builder", tokens=1_490_000)
+            self.tick()
+            self.assertEqual(self.board.card(n)["status"], "Blocked")  # card budget used up
+        self.board.cards.append(mkcard(5, scope=["s5"]))
+        self.tick(25 * 3600)
+        self.assertEqual(self.board.card(5)["status"], "Ready")
+        d = [e for e in self.ledger() if e["event"] == "claim_deferred"]
+        self.assertIn("week cap", d[-1]["why"])
+
+
+class TestReviewFixes(Base):
+    def hb(self, n, stage, events, tokens=10, attempt_id=None):
+        aid = attempt_id if attempt_id is not None else self.cs(n)["attempt_id"]
+        W._atomic_json(W.hb_path(self.cfg["job_dir"], n, stage),
+                       {"attempt_id": aid, "events": events, "tokens": tokens, "last_event": "e%d" % events})
+
+    def test_progress_body_capped_and_latest_attempt_per_stage(self):
+        self.claim(mkcard(1))
+        for r in range(1, 4):  # three builder+reviewer rounds share one stream path per stage
+            self.finish(1, "builder")
+            self.tick()
+            with open(self.p._stream(1, "builder"), "w", encoding="utf-8") as f:
+                f.write(json.dumps({"type": "system", "subtype": "init", "session_id": "sess-round-%d" % r}) + "\n")
+            self.finish(1, "reviewer", line="RESULT: CHANGES")
+            self.tick()
+        body = self.deps.comments[-1]["body"]
+        self.assertEqual(body.count("stage transcript"), 2)  # builder + reviewer, once each
+        self.assertIn("sess-round-3", body)
+        self.assertNotIn("sess-round-1", body)
+        # a huge history can never push the body past the GitHub limit
+        cs = self.cs(1)
+        cs["history"] = cs["history"] * 400
+        body = self.p._progress_body(RP, 1, {"number": 1, "title": "t", "level": "light"}, cs["history"], None, False)
+        self.assertLess(len(body), 60000)
+
+    def test_stale_heartbeat_from_old_attempt_ignored(self):
+        self.claim(mkcard(1))
+        self.hb(1, "builder", 5, tokens=999000, attempt_id="old-attempt")
+        self.tick(0)
+        self.assertIsNone(self.cs(1)["last_sig"])  # not read as this attempt's progress
+        self.assertNotIn("999k", self.deps.comments[-1]["body"])
+        self.hb(1, "builder", 1)
+        self.tick(0)
+        self.assertEqual(self.cs(1)["last_sig"], [1, 10])
+
+    def test_deactivated_card_gets_final_progress_write_and_idle_stage(self):
+        self.claim(mkcard(1))
+        self.hb(1, "builder", 1)
+        self.tick()
+        self.finish(1, "builder")
+        self.tick()
+        self.finish(1, "reviewer", line="RESULT: APPROVE")
+        self.tick()
+        self.finish(1, "proof")
+        self.tick()  # publishes
+        self.assertFalse(self.cs(1)["active"])
+        fields = [c for c in self.board.calls if c[0] == "field"]
+        self.assertEqual(fields[-1][3], "idle")
+        self.assertNotIn("Running", self.deps.comments[-1]["body"])
+
+    def test_blocked_card_stage_not_left_running(self):
+        self.claim(mkcard(1))
+        self.finish(1, "builder", line="RESULT: BLOCKED why?")
+        self.tick()
+        self.assertEqual(self.board.card(1)["status"], "Blocked")
+        self.assertEqual([c for c in self.board.calls if c[0] == "field"][-1][3], "idle")
+
+    def test_stopped_card_without_claim_or_result_is_released_after_grace(self):
+        self.claim(mkcard(1))
+        self.p.cfg["control_issue"] = 99
+        self.deps.labels = ["stop-all"]
+        self.tick()
+        self.assertTrue(self.cs(1)["active"])  # within the grace period
+        self.tick(60)
+        self.assertTrue(self.cs(1)["active"])
+        self.tick(self.cfg.get("stop_grace_s", 180))
+        self.assertFalse(self.cs(1)["active"])
+        self.assertEqual(self.board.card(1)["status"], "Blocked")
+        self.assertFalse(os.path.exists(os.path.join(self.cfg["job_dir"], "card-1-builder.job.json")))
+
+    def test_dragged_card_without_claim_leaves_in_progress_status_alone(self):
+        self.claim(mkcard(1))
+        self.board.card(1)["status"] = "Testing"
+        self.tick()
+        self.tick(self.cfg.get("stop_grace_s", 180))
+        self.assertFalse(self.cs(1)["active"])
+        self.assertEqual(self.board.card(1)["status"], "Testing")
+
+    def test_claimed_stopped_card_is_not_released_early(self):
+        self.claim(mkcard(1))
+        W._atomic_json(os.path.join(self.cfg["job_dir"], "card-1-builder.running.json"),
+                       {"card": 1, "stage": "builder", "attempt_id": self.cs(1)["attempt_id"]})
+        self.board.card(1)["status"] = "Testing"
+        self.tick()
+        self.tick(3600)
+        self.assertTrue(self.cs(1)["active"])  # a live worker owns it; reap/result decide
+
+    def test_findings_cleared_on_approve_and_on_new_claim(self):
+        self.claim(mkcard(1))
+        self.finish(1, "builder")
+        self.tick()
+        self.finish(1, "reviewer", line="RESULT: CHANGES", text="fix the thing")
+        self.tick()
+        self.assertEqual(self.cs(1)["findings"], "fix the thing")
+        self.finish(1, "builder")
+        self.tick()
+        self.finish(1, "reviewer", line="RESULT: APPROVE")
+        self.tick()
+        self.assertEqual(self.cs(1)["findings"], "")
+
+
+class TestCrash(Base):
+    class Crash(BaseException):
+        pass
+
+    def kill_after(self, install):
+        """install(raise_) arms a fake that applies its effect and then raises Crash; once Crash
+        fires the poller is 'dead': no further state saves."""
+        self.dead = False
+        real_save = self.p._save_state
+
+        def save():
+            if not self.dead:
+                real_save()
+        self.p._save_state = save
+
+        def raise_():
+            self.dead = True
+            raise self.Crash()
+        install(raise_)
+
+    def restart(self):
+        return PO.Poller(self.board, self.cfg, self.deps)
+
+    def test_crash_after_status_write_blocks_orphan_on_restart(self):
+        self.board.cards.append(mkcard(1))
+        real = self.board.set_status
+
+        def install(raise_):
+            def set_status(item_id, name):
+                real(item_id, name)
+                if name == "In progress":
+                    raise_()
+            self.board.set_status = set_status
+        self.kill_after(install)
+        with self.assertRaises(self.Crash):
+            self.tick()
+        self.assertEqual(self.board.card(1)["status"], "In progress")
+        self.board.set_status = real
+        p2 = self.restart()
+        self.deps.t += 60
+        p2.tick()
+        self.assertEqual(self.board.card(1)["status"], "Blocked")
+        self.assertIn("poller lost track of this run; drag to Ready to rerun", self.board.comments(1)[-1])
+        self.assertEqual(p2.active(), {})
+
+    def test_crash_after_write_job_resumes(self):
+        self.board.cards.append(mkcard(1))
+        real = PO.W.write_job
+
+        def install(raise_):
+            def write_job(jd, job):
+                real(jd, job)
+                raise_()
+            PO.W.write_job = write_job
+        self.kill_after(install)
+        self.addCleanup(setattr, PO.W, "write_job", real)
+        with self.assertRaises(self.Crash):
+            self.tick()
+        PO.W.write_job = real
+        p2 = self.restart()
+        self.assertEqual(list(p2.active()), [1])
+        self.assertEqual(p2.state["cards"]["1"]["attempt_id"], self.job(1, "builder")["attempt_id"])
+        self.finish(1, "builder")
+        self.deps.t += 60
+        p2.tick()
+        self.assertEqual(p2.state["cards"]["1"]["stage"], "reviewer")
+        self.assertEqual(self.board.card(1)["status"], "In progress")
+
+    def test_crash_before_write_job_republishes(self):
+        self.board.cards.append(mkcard(1))
+        real = PO.W.write_job
+
+        def install(raise_):
+            def write_job(jd, job):
+                raise_()
+            PO.W.write_job = write_job
+        self.kill_after(install)
+        self.addCleanup(setattr, PO.W, "write_job", real)
+        with self.assertRaises(self.Crash):
+            self.tick()
+        PO.W.write_job = real
+        p2 = self.restart()
+        self.assertEqual(list(p2.active()), [1])
+        self.deps.t += 60
+        p2.tick()
+        self.assertEqual(self.job(1, "builder")["attempt_id"], p2.state["cards"]["1"]["attempt_id"])
+        self.assertEqual(self.board.card(1)["status"], "In progress")
+
+
+class TestState(Base):
+    def test_state_survives_restart(self):
+        self.claim(mkcard(1))
+        p2 = PO.Poller(self.board, self.cfg, self.deps)
+        self.assertEqual(list(p2.active()), [1])
+        self.finish(1, "builder")
+        self.deps.t += 60
+        p2.tick()
+        self.assertEqual(p2.state["cards"]["1"]["stage"], "reviewer")
+
+    def test_main_once_wires_real_deps(self):
+        self.assertTrue(callable(PO.main))
+        cfg = PO.load_cfg()
+        self.assertEqual((cfg["owner"], cfg["project"], cfg["poll_s"], cfg["control_issue"]), ("amnon89", 2, 90, None))
+
+
+if __name__ == "__main__":
+    unittest.main(argv=sys.argv[:1])  # run_all.py passes the addon path as argv[1]
