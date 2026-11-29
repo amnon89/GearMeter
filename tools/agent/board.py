@@ -277,7 +277,10 @@ class Board:
         seen = self.__dict__.setdefault("_why_seen", {})
         if seen.get(item_id) == text:
             return
-        self.set_field(item_id, "why", text)
+        try:  # Why is cosmetic: a failed write must never break a status decision or the tick
+            self.set_field(item_id, "why", text)
+        except Exception:
+            return  # not recorded as seen, so the next call retries
         seen[item_id] = text
 
     def set_field(self, item_id, field, value):

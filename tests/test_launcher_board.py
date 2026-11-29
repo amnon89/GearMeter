@@ -190,6 +190,14 @@ class T(unittest.TestCase):
         b.set_why("PVTI_7", "x" * 300)
         self.assertEqual(len(f.calls[-1][1]["value"]["text"]), B.WHY_MAX)
 
+    def test_why_write_failure_is_swallowed_and_retried(self):
+        b, f, _ = self.why_board()
+        b.set_why("PVTI_7", "Ready: next tick")  # no queued response: the Fake raises IndexError
+        self.assertEqual(len(f.calls), 2)
+        f.responses.append({})
+        b.set_why("PVTI_7", "Ready: next tick")  # not recorded as seen: tried again
+        self.assertEqual(len(f.calls), 3)
+
     def test_set_status_case_insensitive(self):
         b, f, _ = self.read_one()
         f.responses.append({})
