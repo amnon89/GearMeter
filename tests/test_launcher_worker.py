@@ -677,5 +677,136 @@ class WorkerTests(Env):
         self.assertEqual(git(wt2, "rev-parse", "HEAD"), mine)
 
 
+class ParallelTests(Env):
+    def test_slots_run_jobs_concurrently(self):
+        live, peak, lock = [0], [0], threading.Lock()
+
+        def fake_run_job(job, job_dir, claude, empty_mcp=None, started=None):
+            with lock:
+                live[0] += 1
+                peak[0] = max(peak[0], live[0])
+            time.sleep(0.6)
+            with lock:
+                live[0] -= 1
+            return {"card": job["card"], "stage": job["stage"], "outcome": "ok",
+                    "attempt_id": job.get("attempt_id", "")}
+        orig = W.run_job
+        W.run_job = fake_run_job
+        self.addCleanup(setattr, W, "run_job", orig)
+        for n in (1, 2, 3):
+            W.write_job(self.jobs, self.job(card=n, slug="d%d" % n))
+        out = W.run_slots(self.jobs, FAKE, slots=2)
+        self.assertEqual(len(out), 2)  # one pass: only 2 slots, third job waits
+        self.assertEqual(peak[0], 2)
+        self.assertEqual(len([n for n in os.listdir(self.jobs) if n.endswith(".job.json")]), 1)
+
+    def test_slots_one_is_serial(self):
+        os.environ["GM_FAKE_MODE"] = "write"
+        for n in (1, 2):
+            W.write_job(self.jobs, self.job(card=n, slug="d%d" % n))
+        self.assertEqual(len(W.run_slots(self.jobs, FAKE, slots=1)), 1)
+
+    def test_two_real_cards_build_in_parallel(self):
+        os.environ["GM_FAKE_MODE"] = "write"
+        for n in (1, 2):
+            W.write_job(self.jobs, self.job(card=n, slug="d%d" % n))
+        out = W.run_slots(self.jobs, FAKE, slots=2)
+        self.assertEqual(len(out), 2)
+        for n in (1, 2):
+            r = W.read_result(self.jobs, n, "builder")
+            self.assertEqual(r["outcome"], "ok", r)
+            self.assertEqual(r["verify_exit"], 0)
+
+    def _stub_run_job(self, delay=0.5):
+        claimed, lock = [], threading.Lock()
+
+        def fake_run_job(job, job_dir, claude, empty_mcp=None, started=None):
+            with lock:
+                claimed.append(job["card"])
+            time.sleep(delay)
+            return {"card": job["card"], "stage": job["stage"], "outcome": "ok",
+                    "attempt_id": job.get("attempt_id", "")}
+        orig = W.run_job
+        W.run_job = fake_run_job
+        self.addCleanup(setattr, W, "run_job", orig)
+        return claimed
+
+    def test_two_jobs_two_separate_runs_each_claim_one(self):
+        # what two per-minute run-card.ps1 invocations (one slot each) do
+        claimed = self._stub_run_job()
+        for n in (1, 2):
+            W.write_job(self.jobs, self.job(card=n, slug="d%d" % n))
+        got = []
+        ts = [threading.Thread(target=lambda: got.append(W.run_slots(self.jobs, FAKE, slots=1))) for _ in range(2)]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join(30)
+        self.assertEqual(sorted(claimed), [1, 2])
+        self.assertEqual([len(g) for g in got], [1, 1])
+
+    def test_one_job_per_run(self):
+        claimed = self._stub_run_job(0)
+        for n in (1, 2, 3):
+            W.write_job(self.jobs, self.job(card=n, slug="d%d" % n))
+        self.assertEqual(len(W.run_slots(self.jobs, FAKE)), 1)  # default run, as run-card.ps1 calls it
+        self.assertEqual(len(claimed), 1)
+        self.assertEqual(len([n for n in os.listdir(self.jobs) if n.endswith(".job.json")]), 2)
+
+    def test_same_job_never_claimed_twice(self):
+        claimed = self._stub_run_job(0.3)
+        W.write_job(self.jobs, self.job())
+        got = []
+        ts = [threading.Thread(target=lambda: got.append(W.run_slots(self.jobs, FAKE, slots=1))) for _ in range(4)]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join(30)
+        self.assertEqual(claimed, [1])
+        self.assertEqual(sum(len(g) for g in got), 1)
+
+    def test_slot_count_follows_max_parallel(self):
+        self.assertEqual(W.slot_count(), W.policy.load_policy()["max_parallel"])
+        for n, want in ((3, 3), (1, 1), (0, 1)):
+            p = os.path.join(self.tmp, "policy%d.json" % n)
+            with open(p, "w") as f:
+                json.dump({"max_parallel": n}, f)
+            self.assertEqual(W.slot_count(p), want)
+        r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "..", "tools", "agent", "worker.py"),
+                            "--print-slots"], capture_output=True, text=True)
+        self.assertEqual(int(r.stdout.strip()), W.slot_count())
+
+    def test_run_card_ps1_uses_per_slot_mutex_and_one_job(self):
+        with open(os.path.join(HERE, "..", "tools", "agent", "run-card.ps1"), encoding="utf-8") as f:
+            ps = f.read()
+        self.assertIn("Local\\GearMeterCardWorker-$i", ps)
+        self.assertNotIn("Local\\GearMeterCardWorker'", ps)  # the old single global mutex
+        self.assertIn("--print-slots", ps)
+        self.assertIn("AbandonedMutexException", ps)
+        self.assertNotIn("--loop", ps)
+        self.assertNotIn("--slots", ps)
+        self.assertIn("VERIFY", ps)
+
+    def test_install_launcher_ps1_hash_checks(self):
+        with open(os.path.join(HERE, "..", "tools", "agent", "install_launcher.ps1"), encoding="utf-8") as f:
+            ps = f.read()
+        self.assertIn("Get-FileHash -Algorithm SHA256", ps)
+        self.assertIn("SHA-256 MATCH", ps)
+        for name in ("worker.py", "policy.py", "policy.json", "empty-mcp.json"):
+            self.assertIn(name, ps)
+            self.assertTrue(os.path.exists(os.path.join(HERE, "..", "tools", "agent", name)))
+
+    def test_loop_stops_on_event(self):
+        stop = threading.Event()
+        res = []
+        t = threading.Thread(target=lambda: res.append(W.run_slots(self.jobs, FAKE, 2, True, 0.05, stop=stop)))
+        t.start()
+        time.sleep(0.3)
+        stop.set()
+        t.join(10)
+        self.assertFalse(t.is_alive())
+        self.assertEqual(res, [[]])
+
+
 if __name__ == "__main__":
     unittest.main(argv=sys.argv[:1])  # run_all.py passes the addon path as argv[1]
