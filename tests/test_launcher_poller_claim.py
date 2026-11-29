@@ -76,7 +76,7 @@ def _stub(closed, open_prs, events=(), not_planned=()):
         _claim_one = lambda self, c: claimed.append(c["number"])
         _save_state = lambda self: None
         say = lambda self, n, t, mention=False: said.append((n, t))
-        active = lambda self: {}
+        active = lambda self, desktop=False: {}
 
         def ledger(self, event, **kw):
             ledger.append(dict(kw, event=event))
