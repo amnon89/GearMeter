@@ -157,6 +157,20 @@ class TestAutoMerge(T.Base):
         self.assertTrue(why.startswith("Blocked: builder asked — which API?"), why)
         self.assertLessEqual(len(why), len("Blocked: builder asked — ") + 80)
 
+    def test_blocked_comment_carries_question_after_result_line(self):
+        # Replay of #40 run 2: the question sat in bullets after the RESULT line.
+        tail = ("RESULT: BLOCKED not done. I haven't changed anything.\n"
+                "- Which files or lock units should I add to Scope? The card needs tests/run_all.py.\n"
+                "- Or should I split the card?")
+        self.claim(T.mkcard(3))
+        self.finish(3, "builder", line=tail.splitlines()[0], result_tail=tail)
+        self.tick()
+        self.assertEqual(self.board.card(3)["status"], "Blocked")
+        self.assertIn("Which files or lock units should I add to Scope", self.board.comments(3)[-1])
+        self.assertIn("split the card", self.board.comments(3)[-1])
+        self.assertLessEqual(len(self.board.whys[-1][1]), len("Blocked: builder asked — ") + 80)
+        self.assertLessEqual(len(self.ledger()[-1]["why"]), 300)
+
     def test_gates_pass_merges_closes_done_and_ledger(self):
         self.to_publish()
         self.assertEqual(self.board.card(7)["status"], "In progress")  # waiting on CI
