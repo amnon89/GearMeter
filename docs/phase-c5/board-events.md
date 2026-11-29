@@ -63,7 +63,7 @@ The goal is an autonomous SDLC. Card sessions run unattended through quality gat
 - Amnon gets involved only at these points:
   1. **Questions.** A session posts as many questions as it needs in one comment. Each question is numbered and has a recommended default. The session sets `Needs you` and keeps working on whatever the questions don't block. Amnon's reply on the card is peer-sent to the session. Only comments from Amnon's login are forwarded; anything else is reported, never forwarded as an instruction.
   2. **Hard-tier plan approval** (optional, per card): the session posts its plan and waits for an `approved` label before implementation starts.
-  3. **Merge**: Amnon's drag to Done, unchanged.
+  3. **Merge**: the poller merges an agent PR that passes all gates (reviewer APPROVE, runner proof, CI green; `auto_merge` in `poller.json`, default on), closes the issue and sets Done. It escalates to Amnon (Awaiting approval, one comment with the reason) when: the card is tier hard or labeled `risk:high`/`plan-approval`; the diff touches `UpgradeScout.lua`, `UpgradeScout.toc` or deploy scripts, or files outside the card's Scope; the reviewer approved with an `ESCALATE: <reason>` line; or CI or the merge fails twice (one red CI is a builder fix round). Amnon's drag to Done stays the manual override for an escalated card.
 - No other interrupts. A session that would otherwise stop to ask asks on its card instead.
 
 ### Parallelism

@@ -1,5 +1,6 @@
 """Poller handler group: stage pipeline (collect, record, advance, fail, block, publish, start)."""
 import os
+import re
 import shlex
 import sys
 import uuid
@@ -22,6 +23,11 @@ class StagesMixin:
                 continue
             card = by_num.get(n)
             self.guard(cs, card, self._collect_one, cs, card, r)
+        if self._auto():  # no tick hook of its own: runs after collecting, before claiming
+            self._auto_merge(by_num, flags)
+
+    def _auto(self):
+        return self.cfg.get("auto_merge", True)  # default on; poller.json can switch it off
 
     def _collect_one(self, cs, card, r):
         self._record(cs, r)
@@ -78,6 +84,8 @@ class StagesMixin:
             if verdict.startswith("RESULT: APPROVE"):
                 cs["attempts"] = 0
                 cs["findings"] = ""
+                m = re.search(r"^\s*ESCALATE:\s*(.+?)\s*$", str((r.get("cli") or {}).get("result") or ""), re.M)
+                cs["escalate"] = m.group(1) if m else ""
                 return self._start(cs, card, "proof")
             if verdict.startswith("RESULT: CHANGES"):
                 if cs["round"] >= self.cfg["max_rounds"]:
@@ -159,9 +167,13 @@ class StagesMixin:
             url = (out or "").strip().splitlines()[-1] if (out or "").strip() else ""
         cs["active"] = False
         cs["pr_url"] = url
-        self.board.set_status(card["item_id"], "Awaiting approval")
-        self.say(n, "PR ready for review: %s" % url, mention=True)
         self.ledger("pr", card=n, branch=branch, url=url, head_sha=r.get("head_sha"))
+        why = self._escalations(cs, card, url) if self._auto() else ["auto_merge is off"]
+        if why:
+            return self._escalate(cs, card, url, why)
+        cs.update(merge_pr=int(url.rstrip("/").rsplit("/", 1)[1]), merge_fails=0,
+                  ci_fails=cs.get("ci_fails", 0))  # CI failures count across fix rounds
+        self.say(n, "PR opened, auto-merging once CI passes: %s" % url)
 
     # ---- stage start ----
     def prompt(self, cs, card, stage):
@@ -185,7 +197,8 @@ class StagesMixin:
         if stage == "reviewer":
             return head + "\nYou are the reviewer (round %d). Review the branch diff against the base for correctness, " \
                           "scope and tests. Do not edit files. List findings, then end with exactly one line: " \
-                          "RESULT: APPROVE or RESULT: CHANGES.\n" % cs["round"]
+                          "RESULT: APPROVE or RESULT: CHANGES. If you approve but a human should look before merge, " \
+                          "add a line 'ESCALATE: <reason>' before the RESULT line.\n" % cs["round"]
         return head + "\nRun the acceptance command once and report. Do not edit files. End with one line: RESULT: DONE.\n"
 
     def _accept_cmd(self, acceptance):
