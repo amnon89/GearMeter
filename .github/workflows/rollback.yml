@@ -68,7 +68,6 @@ jobs:
           [ -n "$stable" ] || { echo "no stable release exists"; exit 1; }
           mkdir dl && gh release download "$stable" --dir dl --pattern '*.zip'
           new="${stable}-restore.$(date -u +%Y%m%d%H%M)"
-          sha=$(gh api "repos/$GH_REPO/git/ref/tags/$stable" --jq .object.sha)
           gh release create "$new" dl/*.zip --target "$(gh release view "$stable" --json targetCommitish --jq .targetCommitish)" \
             --title "$new" --notes "Restore of $stable (rollback). Withdrawn: ${BAD:-n/a}"
           if [ -n "$BAD" ]; then
