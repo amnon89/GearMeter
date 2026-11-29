@@ -86,7 +86,28 @@ class TestForward(TP.Base):
         self.fwd()
         self.fwd()
         self.assertEqual(self.sent, [])
+        cc = self.board.comments(7)
+        self.assertEqual(len(cc), 1)
+        self.assertIn(SID, cc[0])
+        self.assertIn("other", cc[0])
+
+    def test_failed_send_reported_once(self):
+        self.reg()
+        self.deps.claude = lambda argv, cwd, env: (1, "boom")
+        self.comment("x")
+        self.fwd()
+        self.fwd()
         self.assertEqual(len(self.board.comments(7)), 1)
+        self.assertEqual([e["event"] for e in self.ledger()].count("comment_forward_failed"), 1)
+
+    def test_comment_before_first_sight_dropped(self):
+        self.reg()
+        self.p.state["cards"]["7"].pop("comment_wm")
+        self.deps.comments.append({"id": 90, "body": "old", "user": {"login": "amnon89"},
+                                   "created_at": "2020-01-01T00:00:00Z"})
+        self.fwd()  # first sight: watermark = now
+        self.fwd()
+        self.assertEqual(self.sent, [])
 
     def test_not_live_queued_then_sent(self):
         self.comment("later")

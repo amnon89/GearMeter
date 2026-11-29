@@ -80,7 +80,8 @@ def send_by_name(name, text, run=None, sessions_dir=None, env=None):
     if not same:
         return NOT_LIVE, "no live session named %r" % (name,)
     if len(same) > 1:
-        return DUPLICATE, "%d live sessions are named %r" % (len(same), name)
+        return DUPLICATE, "%d live sessions are named %r: %s" % (
+            len(same), name, ", ".join(str(d.get("sessionId")) for d in same))
     prompt = ("Use the SendMessage tool to send the agent named \"%s\" exactly the message between the "
               "markers, then reply 'sent'.\n---\n%s\n---" % (name, text))
     argv = ["claude", "-p", "--model", "haiku", "--strict-mcp-config", "--allowedTools", SEND_TOOLS, prompt]
