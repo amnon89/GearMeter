@@ -71,8 +71,16 @@ def bg_agent(bg):
         return None
 
 
+def is_main_checkout(path):
+    """True for the main checkout itself. Background sessions there are refused by the app's
+    worktree guard (bgIsolation) and would consume the interactive .claude/handoff.md."""
+    return os.path.normcase(os.path.abspath(path)) == os.path.normcase(os.path.abspath(REPO))
+
+
 def to_desktop(sid, wt):
     """Resume a stopped session into the app. Returns (live registry entry or None, log text)."""
+    if is_main_checkout(wt):
+        return None, "resume->desktop REFUSED: %s is the main checkout" % wt
     rc, o = claude(["--bg", "--resume", sid, "/desktop"], wt)
     e = wait_for(lambda: live_sessions().get(sid), timeout=90)
     return e, "resume->desktop rc=%s %s" % (rc, "live" if e else "NOT LIVE: " + o[-200:])
@@ -81,6 +89,12 @@ def to_desktop(sid, wt):
 def spawn(n, slug, prompt):
     """New card session, fully unattended, in its own worktree. Returns (state dict or None, log text)."""
     wt = os.path.join(REPO, ".claude", "worktrees", "%d-%s" % (n, slug))
+    if is_main_checkout(wt):
+        return None, "spawn REFUSED: %s is the main checkout" % wt
+    # A bg session's edits pass the app's worktree guard only after it enters its worktree
+    # with EnterWorktree, so that's the first thing the card session does.
+    prompt = ('First call EnterWorktree with path="%s" (the worktree you are already in). Then: '
+              % wt.replace("\\", "/")) + prompt
     if not os.path.isdir(wt):
         g = subprocess.run(["git", "-C", REPO, "worktree", "add", "-b", "agent/%d-%s" % (n, slug), wt, "HEAD"],
                            capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -126,7 +140,12 @@ def name_of(sid):
     return nm, "ok"
 
 
-def deliver_existing(name, text):
+def deliver_existing(name, text, cwd):
+    # Run the relay from the card's worktree, never the main checkout: every `claude -p`
+    # started in the main checkout consumes the interactive .claude/handoff.md, not just
+    # card sessions.
+    if is_main_checkout(cwd):
+        return "peer-send REFUSED: %s is the main checkout" % cwd
     p = subprocess.run(
         [shutil.which("claude"), "-p", "--model", "haiku", "--strict-mcp-config",
          "--mcp-config", os.path.join(REPO, "tools", "agent", "empty-mcp.json"),
@@ -134,7 +153,7 @@ def deliver_existing(name, text):
          'Call SendMessage with to="%s" and message exactly the text between the markers.\n'
          "<<<\n%s\n>>>\nThen reply with only the tool result text." % (name, text)],
         capture_output=True, text=True, encoding="utf-8", errors="replace",
-        timeout=180, env=clean_env(), cwd=REPO)
+        timeout=180, env=clean_env(), cwd=cwd)
     try:
         d = json.loads(p.stdout or "")
         return "peer-send cost=$%.4f result=%s" % (d.get("total_cost_usd", 0), (d.get("result") or "")[:160])
@@ -172,7 +191,8 @@ def handle(n, card, ev):
     if not nm:
         return (txt + " peer-send skipped: " + why).strip()
     return (txt + " " + deliver_existing(nm, ev + " This came from the board watcher, a one-shot relay that has"
-            " already exited: do not SendMessage back. Answer here with ACK and the new status, nothing else.")).strip()
+            " already exited: do not SendMessage back. Answer here with ACK and the new status, nothing else.",
+            st["worktree"])).strip()
 
 
 def main():
