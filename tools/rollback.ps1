@@ -110,8 +110,9 @@ if ($To) {
 }
 $m = $target.Manifest
 
+$RFiles = @($Files | Where-Object { $m.files.$_ -or $_ -in @("UpgradeScout.lua", "UpgradeScout.toc") })  # backups from before a file was shipped (the icon) lack it: restore only what they recorded
 # --- validate the backup before touching anything ------------------------
-foreach ($f in $Files) {
+foreach ($f in $RFiles) {
     $want = $m.files.$f
     if (-not $want) { Fail "backup '$($target.Name)' has no recorded hash for $f (incomplete backup). Nothing was changed." }
     $p = Join-Path $target.Path $f
@@ -141,7 +142,7 @@ if ($DryRun) {
     } else {
         Write-Host '  nothing installed; no backup would be made.'
     }
-    foreach ($f in $Files) {
+    foreach ($f in $RFiles) {
         $cur = if ($installed[$f]) { $installed[$f] } else { '(not installed)' }
         Write-Host "  $f"
         Write-Host "    installed sha256: $cur"
@@ -168,7 +169,8 @@ try {
     if (-not (Test-Path -LiteralPath $Destination -PathType Container)) {
         New-Item -ItemType Directory -Path $Destination -Force | Out-Null
     }
-    foreach ($f in $Files) {
+    foreach ($f in $RFiles) {
+        $null = New-Item -ItemType Directory -Force (Split-Path -Parent (Join-Path $Destination $f))
         Copy-Item -LiteralPath (Join-Path $target.Path $f) -Destination (Join-Path $Destination $f) -Force
     }
 } catch {
@@ -177,7 +179,7 @@ try {
 
 # --- verify against the manifest -----------------------------------------
 $allOk = $true
-foreach ($f in $Files) {
+foreach ($f in $RFiles) {
     $dstHash = Get-Sha256 (Join-Path $Destination $f)
     $ok = $dstHash -eq $m.files.$f
     if (-not $ok) { $allOk = $false }

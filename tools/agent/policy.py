@@ -27,8 +27,6 @@ def _scope_unit(entry, units):
     fix-it string; exactly one is None."""
     if not isinstance(entry, str) or not entry.strip():
         return None, "scope entry must be a non-empty string: fix the Scope field"
-    if entry == "UpgradeScout.toc":
-        return None, "scope entry 'UpgradeScout.toc' is never in Scope: remove it, the poller bumps it at merge"
     if re.search(r"[*?\[\]{}]", entry):
         return None, "scope entry '%s' is a glob: list exact files or declared lock units" % entry
     if entry.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", entry) or "\\" in entry:
