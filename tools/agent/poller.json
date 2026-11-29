@@ -10,5 +10,6 @@
   "pause_path": "C:\\agent\\state\\pause",
   "control_issue": null,
   "poll_s": 90,
-  "quota_pause_min": 60
+  "quota_pause_min": 60,
+  "wont_do_status": "Won't do"
 }
