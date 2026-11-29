@@ -565,7 +565,7 @@ def session_main(argv):
         return 2
     tpath = None
     try:
-        if sid == "-" or event == "stop":
+        if (sid == "-" or event == "stop") and not sys.stdin.isatty():  # never block on a terminal
             data = json.loads(sys.stdin.read() or "{}")
             if sid == "-":
                 sid = str(data.get("session_id") or "")

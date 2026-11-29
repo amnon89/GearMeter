@@ -548,6 +548,23 @@ class S(unittest.TestCase):
             B.session_sync, sys.stdin = real, real_in
         self.assertEqual(seen, [("sid-9", "start", None, "/t.jsonl"), ("sid-9", "stop", None, "/t.jsonl")])
 
+    def test_main_stop_literal_sid_does_not_block_on_tty(self):
+        class Tty:
+            def isatty(self):
+                return True
+
+            def read(self):
+                raise AssertionError("read a TTY stdin")
+        seen = []
+        real, real_in = B.session_sync, sys.stdin
+        B.session_sync = lambda *a, **k: seen.append(a)
+        try:
+            sys.stdin = Tty()
+            self.assertEqual(B.main(["board.py", "session-sync", "sid-1", "stop"]), 0)
+        finally:
+            B.session_sync, sys.stdin = real, real_in
+        self.assertEqual(seen, [("sid-1", "stop", None, None)])
+
 
 if __name__ == "__main__":
     unittest.main(argv=sys.argv[:1])  # run_all.py passes the addon path as argv[1]
