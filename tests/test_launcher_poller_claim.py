@@ -220,6 +220,26 @@ class TestDependencyRelease(unittest.TestCase):
         self.assertTrue(s.board.whys[0][1].startswith("Waiting: max_parallel "), s.board.whys)
         self.assertEqual(len([e for e in ledger if e["event"] == "claim_deferred"]), 1)
 
+    def test_redefer_after_state_change_logs_again(self):
+        s, claimed, _, ledger = _stub([], [])
+        busy = {23: {"scope": ["tests/a.py"], "est_tokens": 1}}
+        s.active = lambda desktop=False: busy
+        card = self._card(8, "Ready", [], ["tests/a.py"])
+        self._paths = getattr(self, "_paths", []) + [s.ledger_path]
+        M.ClaimMixin._claim(s, [card])
+        M.ClaimMixin._claim(s, [dict(card, status="Blocked")])  # moved off Ready: entry forgotten
+        M.ClaimMixin._claim(s, [card])
+        self.assertEqual(len([e for e in ledger if e["event"] == "claim_deferred"]), 2)
+
+    def test_stale_waiting_becomes_ready_next_tick(self):
+        s, claimed, _, ledger = _stub([], [])
+        s.active = lambda desktop=False: {}
+        card = self._card(8, "Ready", [], ["tests/a.py"])
+        self._paths = getattr(self, "_paths", []) + [s.ledger_path]
+        s._defer_overlap(card, {"inflight": [{"number": 23, "scope": ["other/x.py"]}]})
+        self.assertEqual(s.board.whys, [("i8", "Ready: next tick")])
+        self.assertEqual(ledger, [])
+
     def test_claim_sets_in_progress_why(self):
         s, _, _, _ = _stub([], [])
         s.cfg = dict(s.cfg, job_dir="unused")
