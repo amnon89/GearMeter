@@ -24,10 +24,11 @@ class LifecycleMixin:
         return flags
 
     # ---- Session field: the one card -> session map; the poller is its only writer ----
-    def _set_session(self, card, sid):
-        """Record '<sessionId> <worktree path>' on the card once its session is known."""
-        wt = os.path.join(self.cfg["agent_repo"], "wt", "card-%d" % card["number"])
-        value = "%s %s" % (sid, wt)
+    def _set_session(self, card, sid, wt=None):
+        """Record '<sessionId> <worktree path>' on the card once its session is known.
+        The path uses forward slashes (backslashes came back doubled from the board)."""
+        wt = wt or os.path.join(self.cfg["agent_repo"], "wt", "card-%d" % card["number"])
+        value = "%s %s" % (sid, wt.replace("\\", "/"))
         if card.get("session") == value:
             return
         self.board.set_field(card["item_id"], "session", value)
@@ -78,7 +79,7 @@ class LifecycleMixin:
     # ---- in-flight housekeeping ----
     def _orphans(self, cards):
         """In progress on the board but unknown to the state file: the poller died mid-claim."""
-        act = self.active()
+        act = self.active(True)
         for c in cards:
             if c.get("status") == "In progress" and c["number"] not in act:
                 self.board.set_status(c["item_id"], "Blocked")

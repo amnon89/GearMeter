@@ -94,7 +94,7 @@ class ClaimMixin:
 
         def ctx(card):
             infl = dict(pr_scope)
-            infl.update({n: cs["scope"] for n, cs in self.active().items()})
+            infl.update({n: cs["scope"] for n, cs in self.active(True).items()})
             infl.pop(card["number"], None)  # a card's own open PR is a rework, not a conflict
             return {"owner": self.cfg["owner"], "closed_issues": closed,
                     "open_agent_prs": open_prs - {card["number"]},
@@ -132,7 +132,7 @@ class ClaimMixin:
         for c in P.order(good, self.state.get("top_hint")):
             if P.lint(c, ctx(c), self.pol):  # an overlap with a card claimed earlier this tick
                 continue
-            infl = [{"est_tokens": cs["est_tokens"]} for cs in self.active().values()]
+            infl = [{"est_tokens": cs["est_tokens"]} for cs in self.active(True).values()]
             ok, why, _warn = P.caps_ok(c, self._spent(86400), self._spent(7 * 86400), infl, self.pol)
             if not ok:
                 self.ledger("claim_deferred", card=c["number"], why=why)
@@ -183,4 +183,7 @@ class ClaimMixin:
         if self.state.get("top_hint") == n:
             self.state["top_hint"] = None
         self._save_state()  # claimed and remembered before any job exists
-        self._start(cs, c, "builder")
+        if self.cfg.get("session_mode") == "desktop":
+            self._start_desktop(cs, c)
+        else:
+            self._start(cs, c, "builder")

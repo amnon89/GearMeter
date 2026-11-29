@@ -108,6 +108,16 @@ mutation($project: ID!, $item: ID!, $field: ID!, $value: ProjectV2FieldValue!) {
 """
 
 
+def parse_session(value):
+    """'<sessionId> <worktree path>' -> (sessionId, path) or None. Accepts forward slashes, single
+    backslashes and the doubled backslashes older values were stored with; the path comes back with '/'."""
+    parts = (value or "").strip().split(None, 1)
+    if len(parts) != 2:
+        return None
+    path = parts[1].strip().replace("\\\\", "/").replace("\\", "/")
+    return parts[0], path
+
+
 def _split_list(text):
     return [p.strip() for p in re.split(r"[,\n]", text or "") if p.strip()]
 
@@ -227,6 +237,7 @@ class Board:
             "priority": _priority(raw("priority")),
             "depends_on": _deps(raw("depends_on")),
             "session": (raw("session") or "").strip() if isinstance(raw("session"), str) else "",
+            "session_ref": parse_session(raw("session") if isinstance(raw("session"), str) else ""),
             "ready_since": stamps.get(self.fields["status"]) or node.get("updatedAt"),
         }
         for k in LOWER_KEYS:
