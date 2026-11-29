@@ -12,7 +12,8 @@ import re
 import subprocess
 import time
 
-SEND_TOOLS = "SendMessage,ListAgents"
+NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,79}\Z")
+SEND_TOOLS ="SendMessage,ListAgents"
 UUID_RE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
 OK, NOT_LIVE, DUPLICATE, FAILED = "sent", "not_live", "duplicate", "failed"
@@ -70,7 +71,9 @@ def wait_for(session_id, sessions_dir=None, tries=30, interval=1.0, sleep=time.s
 def send_by_name(name, text, run=None, sessions_dir=None, env=None):
     """One peer send. Returns (status, detail); status is OK, NOT_LIVE, DUPLICATE or FAILED."""
     same = [d for d in read_registry(sessions_dir) if d.get("name") == name]
-    if not name or not same:
+    if not isinstance(name, str) or not NAME_RE.match(name):
+        return FAILED, "session name %r is not a plain name (letters, digits, space, . _ -)" % (name,)
+    if not same:
         return NOT_LIVE, "no live session named %r" % (name,)
     if len(same) > 1:
         return DUPLICATE, "%d live sessions are named %r" % (len(same), name)

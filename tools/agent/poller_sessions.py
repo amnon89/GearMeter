@@ -55,18 +55,45 @@ class SessionsMixin:
         rc, out = self.deps.git(["worktree", "add", "-b", cs["branch"], rel], repo)
         if rc != 0:
             raise RuntimeError("git worktree add failed: %s" % str(out)[-200:])
-        rc, out = self._claude(["claude", "--bg", "--model", cs["model"], self._desktop_prompt(cs, card)], wt)
-        m = PS.UUID_RE.search(out or "")
-        if rc != 0 or not m:
-            raise RuntimeError("claude --bg failed: %s" % str(out)[-200:])
-        sid = m.group(0)
-        self._claude(["claude", "stop", sid], wt)
-        rc, out = self._claude(["claude", "--bg", "--resume", sid, "/desktop"], wt)
-        if rc != 0 or not self._wait_registry(sid):
-            raise RuntimeError("session %s did not appear in the registry" % sid)
+        sid = None
+        try:
+            rc, out = self._claude(["claude", "--bg", "--model", cs["model"], self._desktop_prompt(cs, card)], wt)
+            m = PS.UUID_RE.search(out or "")
+            if rc != 0 or not m:
+                raise RuntimeError("claude --bg failed: %s" % str(out)[-200:])
+            sid = m.group(0)
+            self._claude(["claude", "stop", sid], wt)
+            rc, out = self._claude(["claude", "--bg", "--resume", sid, "/desktop"], wt)
+            if rc != 0 or not self._wait_registry(sid):
+                raise RuntimeError("session %s did not appear in the registry" % sid)
+        except Exception as e:
+            self._spawn_failed(cs, card, repo, rel, wt, sid, e)
+            return
         cs.update(desktop=True, desktop_session_id=sid, worktree=wt, last_event_iso=self._iso_now())
         self._set_session(card, sid, wt)  # only after the registry shows it
         self.ledger("desktop_spawn", card=n, session=sid, worktree=wt)
+        self._save_state()
+
+    def _spawn_failed(self, cs, card, repo, rel, wt, sid, err):
+        """Undo a half-made spawn: stop the session, drop the worktree and branch, Blocked + comment."""
+        n = cs["number"]
+        cs["active"] = False
+        for step in ((["claude", "stop", sid], True) if sid else None,
+                     (["worktree", "remove", "--force", rel], False),
+                     (["branch", "-D", cs["branch"]], False)):
+            if not step:
+                continue
+            try:
+                if step[1]:
+                    self._claude(step[0], wt)
+                else:
+                    self.deps.git(step[0], repo)
+            except Exception:
+                pass
+        self.ledger("error", card=n, error=repr(err)[:300])
+        self.board.set_status(card["item_id"], "Blocked")
+        self.say(n, "blocked: could not start the desktop session (worktree and branch removed): %s" % (err,),
+                 mention=True)
         self._save_state()
 
     def _iso_now(self):
@@ -111,7 +138,13 @@ class SessionsMixin:
         for n, cs in self.active(True).items():
             if not cs.get("desktop"):
                 continue
-            since = cs.get("last_event_iso")
-            cs["last_event_iso"] = self._iso_now()
-            for body in self._owner_comments(n, since):
-                self._deliver(n, "New comment on card #%d from the owner:\n%s" % (n, body))
+            since = cs.get("last_event_iso") or ""
+            new = sorted(((c.get("created_at") or "", c.get("body") or "") for c in self.comments_of(n)
+                          if (c.get("user") or {}).get("login") == self.cfg["owner"]
+                          and "<!-- gm-agent" not in (c.get("body") or "")
+                          and (c.get("created_at") or "") > since), key=lambda t: t[0])
+            for ts, body in new:
+                if not self._deliver(n, "New comment on card #%d from the owner:\n%s" % (n, body)):
+                    break  # keep this and later comments; retried next tick
+                cs["last_event_iso"] = ts
+                self._save_state()

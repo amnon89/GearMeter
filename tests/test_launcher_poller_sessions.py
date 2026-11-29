@@ -125,6 +125,39 @@ class Desktop(TP.Base):
         self.assertEqual(self.sends(), [])
         self.assertTrue(any("claude://code/new?folder=" in b for b in self.board.comments(23)))
 
+    def owner_comment(self, cid, ts):
+        self.deps.comments.append({"id": cid, "body": "note %d" % cid, "user": {"login": "amnon89"}, "created_at": ts})
+
+    def test_failed_delivery_keeps_comment_and_success_saves_cursor(self):
+        self.claim()
+        self.cs(23)["last_event_iso"] = "2000-01-01T00:00:00Z"
+        self.owner_comment(901, "2001-01-01T00:00:00Z")
+        self.owner_comment(902, "2002-01-01T00:00:00Z")
+        os.remove(os.path.join(self.sdir, "x.json"))
+        self.deps.resume_rc = 1
+        self.p._desktop_events()
+        self.assertEqual(self.cs(23)["last_event_iso"], "2000-01-01T00:00:00Z")
+        self.deps.resume_rc = 0
+        self.deps.calls.clear()
+        self.p._desktop_events()
+        self.assertEqual(len(self.sends()), 2)
+        self.assertEqual(self.cs(23)["last_event_iso"], "2002-01-01T00:00:00Z")
+        with open(self.cfg["state_path"], encoding="utf-8") as f:
+            self.assertIn("2002-01-01T00:00:00Z", f.read())
+        self.deps.calls.clear()
+        self.p._desktop_events()
+        self.assertEqual(self.sends(), [])
+
+    def test_spawn_failure_cleans_worktree_and_branch_and_blocks(self):
+        self.deps.register_on_resume = False
+        self.claim()
+        git = [c[0] for c in self.deps.git_calls]
+        self.assertIn(["worktree", "remove", "--force", ".claude/worktrees/23-card-23-title"], git)
+        self.assertIn(["branch", "-D", "agent/23-card-23-title"], git)
+        self.assertIn("Blocked", self.board.statuses(23))
+        self.assertTrue(any("could not start the desktop session" in b for b in self.board.comments(23)))
+        self.assertFalse(self.cs(23)["active"])
+
     def test_progress_comment_has_session_link(self):
         self.claim()
         self.tick()
