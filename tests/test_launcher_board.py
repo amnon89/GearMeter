@@ -244,6 +244,32 @@ class T(unittest.TestCase):
         b.comment(7, "hi")
         self.assertEqual(calls, [("repos/amnon89/GearMeter/issues/7/comments", {"body": "hi"})])
 
+    def test_labels_read_from_card_query(self):
+        item = issue_item(9, [])
+        item["content"]["labels"] = {"nodes": [{"name": "plan-approval"}, {"name": "approved"}]}
+        _, f, (c,) = self.read_one(item)
+        self.assertIn("labels(first: 50) { nodes { name } }", f.calls[0][0])
+        self.assertEqual(c["labels"], ["plan-approval", "approved"])
+        _, _, (c,) = self.read_one(issue_item(9, []))
+        self.assertEqual(c["labels"], [])
+
+    def test_label_events_and_remove_label(self):
+        calls = []
+        evs = [{"event": "labeled", "label": {"name": "approved"}, "actor": {"login": "amnon89"},
+                "created_at": "2026-01-01T00:00:00Z"}, {"event": "renamed"},
+               {"event": "unlabeled", "label": {"name": "approved"}, "actor": {"login": "x"}}]
+        b = B.Board(Fake(), CFG, api=lambda m, p: calls.append((m, p)) or (evs if m == "GET" else {}))
+        self.assertEqual([e["event"] for e in b.label_events(7)], ["labeled", "unlabeled"])
+        b.remove_label(7, "approved")
+        self.assertEqual(calls, [("GET", "repos/amnon89/GearMeter/issues/7/events"),
+                                 ("DELETE", "repos/amnon89/GearMeter/issues/7/labels/approved")])
+        with self.assertRaises(ValueError):
+            B.Board(Fake(), CFG).label_events(7)
+
+    def test_json_seq_flattens_pages(self):
+        self.assertEqual(B._json_seq('[1,2]\n[3]'), [1, 2, 3])
+        self.assertEqual(B._json_seq(''), [])
+
     def test_unset_project_number(self):
         with self.assertRaises(ValueError):
             B.Board(Fake(), dict(CFG, project_number=None))
