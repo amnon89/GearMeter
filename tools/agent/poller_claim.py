@@ -1,7 +1,10 @@
 """Poller handler group: claiming Ready cards."""
+import calendar
+import json
 import os
 import re
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -15,25 +18,105 @@ def slugify(title):
     return s or "card"
 
 
+DEP_ERR = re.compile(r"^dependency #\d+ is not closed")
+BLOCKING_EVENTS = ("lint_blocked", "blocked", "failure", "error", "merge_blocked", "merge_failed",
+                   "merge_gate_failed", "stale_claim", "stopped", "orphan")
+
+
+def _ts(s):
+    try:
+        return calendar.timegm(time.strptime(s, "%Y-%m-%dT%H:%M:%SZ"))
+    except (TypeError, ValueError):
+        return None
+
+
 class ClaimMixin:
+    def _last_block_events(self):
+        """card number -> its latest blocking ledger event (the ledger is append-only, so last wins)."""
+        last = {}
+        try:
+            with open(self.cfg["ledger_path"], encoding="utf-8") as f:
+                for line in f:
+                    try:
+                        rec = json.loads(line)
+                    except ValueError:
+                        continue
+                    if isinstance(rec, dict) and rec.get("event") in BLOCKING_EVENTS and rec.get("card") is not None:
+                        last[rec["card"]] = rec
+        except OSError:
+            pass
+        return last
+
+    def _dep_blocked(self, cards):
+        """Blocked cards whose latest block was a dependency-only lint failure that no human has since overridden."""
+        blocked = [c for c in cards if c.get("status") == "Blocked" and c.get("depends_on")]
+        if not blocked:
+            return []
+        last, out = self._last_block_events(), []
+        for c in blocked:
+            ev = last.get(c["number"])
+            if not ev or ev.get("event") != "lint_blocked":
+                continue
+            errs = ev.get("errors") or []
+            if not errs or not all(DEP_ERR.match(e) for e in errs):
+                continue
+            ev_ts, set_ts = _ts(ev.get("ts")), _ts(c.get("ready_since"))
+            if ev_ts is None or set_ts is None or set_ts > ev_ts + 60:
+                continue  # Status changed after the event: a human re-blocked it
+            out.append(c)
+        return out
+
     def _claim(self, cards):
         ready = [c for c in cards if c.get("status") == "Ready"]
-        if not ready:
+        waiting = self._dep_blocked(cards)
+        if not ready and not waiting:
             return
-        closed = {c["number"] for c in self.gh_json(
-            ["issue", "list", "--repo", self.cfg["repo"], "--state", "closed", "--json", "number", "--limit", "500"], [])}
+        closed, not_planned = set(), set()
+        for i in self.gh_json(
+                ["issue", "list", "--repo", self.cfg["repo"], "--state", "closed", "--json", "number,stateReason",
+                 "--limit", "500"], []):
+            (not_planned if i.get("stateReason") == "NOT_PLANNED" else closed).add(i["number"])
+        wont = self.cfg.get("wont_do_status", "Won't do")
+        for c in cards:
+            if c.get("status") == "Done":
+                closed.add(c["number"])
+            elif c.get("status") == wont:
+                not_planned.add(c["number"])
+        closed -= not_planned
         open_prs = set()
         for pr in self.gh_json(["pr", "list", "--repo", self.cfg["repo"], "--state", "open", "--json",
                                 "headRefName", "--limit", "200"], []):
             m = re.match(r"agent/(\d+)-", pr.get("headRefName") or "")
             if m:
                 open_prs.add(int(m.group(1)))
+        # A card with an open agent PR keeps its Scope (read from the board) locked until the PR is merged/closed.
+        pr_scope = {c["number"]: c["scope"] for c in cards if c["number"] in open_prs and c.get("scope")}
 
         def ctx(card):
-            # A card's own open agent PR is a rework, not a conflict: it reuses that branch and PR.
+            infl = dict(pr_scope)
+            infl.update({n: cs["scope"] for n, cs in self.active().items()})
+            infl.pop(card["number"], None)  # a card's own open PR is a rework, not a conflict
             return {"owner": self.cfg["owner"], "closed_issues": closed,
                     "open_agent_prs": open_prs - {card["number"]},
-                    "inflight": [{"number": n, "scope": cs["scope"]} for n, cs in self.active().items()]}
+                    "inflight": [{"number": n, "scope": s} for n, s in infl.items()]}
+
+        noted = self.state.setdefault("dep_wontdo_noted", [])
+        for c in waiting:  # blocked only on a dependency: back to Ready once every dependency is Done
+            deps = c["depends_on"]
+            bad = [d for d in deps if d in not_planned]
+            if bad:
+                if c["number"] not in noted:
+                    noted.append(c["number"])
+                    self.say(c["number"], "dependency %s was closed as not planned / Won't do: needs a human"
+                             % ", ".join("#%s" % d for d in bad))
+                    self._save_state()
+                continue
+            errs = P.lint(c, ctx(c), self.pol)
+            if not [e for e in errs if not e.startswith("scope overlaps in-flight")]:
+                names = ", ".join("#%s" % d for d in deps)
+                self.board.set_status(c["item_id"], "Ready")
+                self.say(c["number"], "released: dependencies %s done" % names)
+                self.ledger("dep_released", card=c["number"], deps=list(deps))
 
         good = []
         for c in ready:
@@ -42,7 +125,8 @@ class ClaimMixin:
             if hard:
                 self.board.set_status(c["item_id"], "Blocked")
                 self.say(c["number"], "lint failed, not claimed:\n" + "\n".join("- " + e for e in hard))
-                self.ledger("lint_blocked", card=c["number"], errors=hard)
+                extra = {"reason": "deps"} if all(DEP_ERR.match(e) for e in hard) else {}
+                self.ledger("lint_blocked", card=c["number"], errors=hard, **extra)
             elif not errs:
                 good.append(c)
         for c in P.order(good, self.state.get("top_hint")):
