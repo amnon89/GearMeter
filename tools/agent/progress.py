@@ -98,14 +98,30 @@ def _started(s, now):
     return ts if isinstance(ts, (int, float)) else now
 
 
-def stage_line(stages, hb, now, stalled=False):
+def _last_tool(hb):
+    """Name of the most recent tool the worker ran (first word of the last heartbeat step), or None."""
+    steps = hb.get("steps") if isinstance(hb, dict) and isinstance(hb.get("steps"), list) else []
+    for step in reversed(steps):
+        word = str(step).split(None, 1)[0] if str(step).strip() else ""
+        if word:
+            return _safe_cut(word, 20)
+    return None
+
+
+def stage_line(stages, hb, now, stalled=False, active_ts=None):
+    """Board Stage field text. active_ts: when the poller last saw the heartbeat signature change;
+    it drives the 'last tool, how long ago' part (minute granularity, so the text only changes once a minute)."""
     s = _running(stages)
     if not s:
         return "idle"
     rest = " r%s · %s · %s/%s" % (_safe_cut(s.get("round") or 1, 6), _dur(now - _started(s, now)),
                                          _k(_tokens(s, hb)), _k(s.get("budget")))
+    tool = _last_tool(hb)
+    if tool:
+        ago = "<1m" if not isinstance(active_ts, (int, float)) or now - active_ts < 60 else _dur(now - active_ts)
+        rest += " · %s %s ago" % (tool, ago) if ago != "<1m" else " · %s now" % tool
     if stalled:
-        rest += " · stalled"
+        rest += " · STALLED"
     return _safe_cut(s.get("stage") or "?", max(1, LINE - len(rest))) + rest
 
 

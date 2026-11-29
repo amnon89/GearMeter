@@ -93,7 +93,7 @@ class ProgressMixin:
         if cs.get("last_change_ts") is None or sig != cs.get("last_sig"):
             cs["last_sig"], cs["last_change_ts"] = sig, self.now
         stalled = bool(pr.is_stalled(cs["last_change_ts"], self.now, self.cfg["stall_s"]))
-        text = pr.stage_line(cs["history"], hb, self.now, stalled=stalled)
+        text = pr.stage_line(cs["history"], hb, self.now, stalled=stalled, active_ts=cs["last_change_ts"])
         if text != cs.get("last_stage_text"):
             self.board.set_field(card["item_id"], self.cfg["stage_field"], text)
             cs["last_stage_text"] = text
