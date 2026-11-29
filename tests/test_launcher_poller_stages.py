@@ -42,6 +42,38 @@ class TestPromptBody(unittest.TestCase):
         self.assertNotIn("Card details", self._prompt({"title": "t", "body": ""}, "builder"))
 
 
+class TestImpliedTests(unittest.TestCase):
+    ROOT = os.path.abspath(os.path.join(HERE, ".."))
+
+    def _prompt(self, scope, stage):
+        obj = type("P", (), {"cfg": {"agent_python": "py", "owner": "o"}, "root": self.ROOT})()
+        cs = {"number": 1, "goal": "g", "scope": scope, "acceptance": "x", "round": 1}
+        return M.StagesMixin.prompt(obj, cs, {"title": "t"}, stage)
+
+    def test_lists_referencing_tests_excludes_scope(self):
+        got = M.implied_tests(["tools/agent/poller_stages.py"], self.ROOT)
+        self.assertIn("tests/test_launcher_poller_stages.py", got)
+        got = M.implied_tests(["tools/agent/poller_stages.py", "tests/test_launcher_poller_stages.py"], self.ROOT)
+        self.assertNotIn("tests/test_launcher_poller_stages.py", got)
+
+    def test_empty_scope(self):
+        self.assertEqual(M.implied_tests([], self.ROOT), [])
+
+    def test_prompts_contain_list(self):
+        for stage in ("builder", "reviewer"):
+            self.assertIn("tests/test_launcher_poller_stages.py", self._prompt(["tools/agent/poller_stages.py"], stage))
+        self.assertIn("Also in scope", self._prompt(["tools/agent/poller_stages.py"], "builder"))
+
+    def test_lua_source_only_named_files(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "tests"))
+            for fn, txt in (("run1.lua", "dofile('Foo.lua')"), ("run2.lua", "nothing"), ("run3.lua", "Foobar")):
+                with open(os.path.join(d, "tests", fn), "w") as f:
+                    f.write(txt)
+            self.assertEqual(M.implied_tests(["Foo.lua"], d), ["tests/run1.lua"])
+
+
 import json  # noqa: E402
 import test_launcher_poller as T  # noqa: E402
 
