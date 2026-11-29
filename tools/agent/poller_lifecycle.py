@@ -267,7 +267,7 @@ class LifecycleMixin:
         """Awaiting approval + one comment saying why. Drag to Done stays the manual merge override."""
         cs["merge_pr"] = None
         self.board.set_status(card["item_id"], "Awaiting approval",
-                              why="Blocked: needs Amnon — " + "; ".join(why))
+                              why="Awaiting approval: needs Amnon — " + "; ".join(why))
         self.say(cs["number"], "PR ready for review: %s. Not auto-merging: %s" % (url, "; ".join(why)), mention=True)
         self.ledger("escalated", card=cs["number"], url=url, why=why)
 
