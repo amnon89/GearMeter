@@ -94,6 +94,17 @@ class Lint(unittest.TestCase):
             self.assertEqual(L(card(scope=["README.md", s], tier="hard", model="opus", est_tokens=1000)), [], s)
             self.assertTrue(L(card(scope=[s], tier="hard", model="sonnet", est_tokens=1000)), s)
 
+    def test_lint_hard_scope_alone_fails_on_that_rule(self):
+        errs = L(card(scope=["tools/ci/gates.py"]))
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("tier hard", errs[0])
+
+    def test_lint_hard_scope_not_dodged_by_unnormalised_path(self):
+        for s in ("./tools/ci/gates.py", "tools/ci//gates.py", "tools/./agent/policy.py"):
+            errs = L(card(scope=[s]))
+            self.assertTrue(any("tier hard" in e for e in errs), (s, errs))
+            self.assertEqual(L(card(scope=[s], tier="hard", model="opus", est_tokens=1000)), [], s)
+
     def test_lint_acceptance_regex_accepts(self):
         self.assertEqual(L(card(acceptance=PY + " tests/run_all.py")), [])
         self.assertEqual(L(card(acceptance="python3 tests/test_x.py -k=a.b")), [])

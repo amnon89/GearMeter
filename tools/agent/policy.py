@@ -2,6 +2,7 @@
 I/O is load_policy(). Every rule is deterministic: callers pass `now` in."""
 import json
 import os
+import posixpath
 import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -110,7 +111,9 @@ def lint(card, ctx, policy):
         errs.append("haiku only for tier easy and type chore or docs: use sonnet or change the card")
     if g("effort") == "high" and g("type") not in ("debug", "profile", "bug"):
         errs.append("effort high only for type debug, profile or bug: lower the effort")
-    hard_hit = [e for e in (g("scope") or []) if e in HARD_SCOPE]
+    # Normalise first so "./tools/ci/gates.py" or "tools/ci//gates.py" can't dodge the rule.
+    hard_hit = [e for e in (g("scope") or [])
+                if isinstance(e, str) and e.strip() and posixpath.normpath(e.strip()) in HARD_SCOPE]
     if hard_hit and tier != "hard":
         errs.append("scope touches %s (gate/merge/policy): set tier hard" % ", ".join(hard_hit))
     ceil = policy["ceilings"].get(tier)
