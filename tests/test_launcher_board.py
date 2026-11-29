@@ -159,6 +159,37 @@ class T(unittest.TestCase):
                              "value": {"singleSelectOptionId": "O_prog"}})
         self.assertEqual(len(f.calls), 2)
 
+    def why_board(self, current=None):
+        fields = FIELDS + [{"__typename": "ProjectV2Field", "id": "F_why", "name": "Why", "dataType": "TEXT"}]
+        vals = [tv("Why", current)] if current is not None else []
+        p = page([issue_item(7, vals)])
+        p["user"]["projectV2"]["fields"]["nodes"] = fields
+        f = Fake(p)
+        b = B.Board(f, CFG)
+        cards = b.read()
+        return b, f, cards
+
+    def test_set_status_with_why_writes_both_and_skips_unchanged(self):
+        b, f, cards = self.why_board()
+        self.assertEqual(cards[0]["why"], "")
+        f.responses.extend([{}, {}, {}, {}])
+        b.set_status("PVTI_7", "Ready", why="Waiting: max_parallel 3 reached")
+        self.assertEqual([c[1]["field"] for c in f.calls[1:]], ["F_status", "F_why"])
+        self.assertEqual(f.calls[-1][1]["value"], {"text": "Waiting: max_parallel 3 reached"})
+        b.set_why("PVTI_7", "Waiting: max_parallel 3 reached")  # unchanged: no API call
+        self.assertEqual(len(f.calls), 3)
+        b.set_why("PVTI_7", "Ready: next tick")
+        self.assertEqual(len(f.calls), 4)
+
+    def test_set_why_skips_value_already_on_board_and_truncates(self):
+        b, f, cards = self.why_board(current="Ready: next tick")
+        self.assertEqual(cards[0]["why"], "Ready: next tick")
+        b.set_why("PVTI_7", "Ready: next tick")
+        self.assertEqual(len(f.calls), 1)
+        f.responses.append({})
+        b.set_why("PVTI_7", "x" * 300)
+        self.assertEqual(len(f.calls[-1][1]["value"]["text"]), B.WHY_MAX)
+
     def test_set_status_case_insensitive(self):
         b, f, _ = self.read_one()
         f.responses.append({})
@@ -214,7 +245,7 @@ class T(unittest.TestCase):
         self.assertEqual((cfg["owner"], cfg["owner_type"]), ("amnon89", "user"))
         self.assertEqual(cfg["project_number"], 2)  # "Addon Implementation", checked live 2026-11-28
         self.assertEqual(cfg["fields"]["est_tokens"], "Est. tokens")  # real board spelling
-        self.assertEqual(len(cfg["fields"]), 13)  # + Session (poller-written map)
+        self.assertEqual(len(cfg["fields"]), 14)  # + Session (poller-written map), + Why
 
     def test_card_feeds_policy_lint(self):
         _, _, (c,) = self.read_one()
