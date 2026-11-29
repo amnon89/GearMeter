@@ -81,16 +81,21 @@ class T(unittest.TestCase):
         self.assertFalse(P.is_stalled(None, NOW))
 
     def test_stage_line(self):
-        self.assertEqual(P.stage_line([DONE, RUN], HB, NOW), "builder r2 · 14m · 38k/300k")
+        self.assertEqual(P.stage_line([DONE, RUN], HB, NOW), "builder r2 · 14m · 38k/300k · Bash now")
+
+    def test_stage_line_last_tool_and_age(self):
+        line = P.stage_line([RUN], HB, NOW, active_ts=NOW - 150)
+        self.assertEqual(line, "builder r2 · 14m · 38k/300k · Bash 2m ago")
+        self.assertEqual(P.stage_line([RUN], dict(HB, steps=[]), NOW), "builder r2 · 14m · 38k/300k")
 
     def test_stage_line_stalled(self):
-        line = P.stage_line([RUN], HB, NOW, stalled=True)
-        self.assertEqual(line, "builder r2 · 14m · 38k/300k · stalled")
+        line = P.stage_line([RUN], HB, NOW, stalled=True, active_ts=NOW - 700)
+        self.assertEqual(line, "builder r2 · 14m · 38k/300k · Bash 11m ago · STALLED")
 
     def test_stage_line_long_stage_fits(self):
-        line = P.stage_line([dict(RUN, stage="x<" * 100)], HB, NOW, stalled=True)
+        line = P.stage_line([dict(RUN, stage="x<" * 100)], HB, NOW, stalled=True, active_ts=NOW - 700)
         self.assertLessEqual(len(line), 80)
-        self.assertTrue(line.endswith("· stalled"))
+        self.assertTrue(line.endswith("· STALLED"))
 
     def test_stage_line_idle_and_junk(self):
         self.assertEqual(P.stage_line([DONE], None, NOW), "idle")
