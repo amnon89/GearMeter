@@ -42,7 +42,7 @@ from poller_stages import AGENT, StagesMixin  # noqa: E402,F401
 from poller_sessions import SessionsMixin  # noqa: E402
 
 DEFAULTS = {
-    "owner": "amnon89", "repo": "amnon89/GearMeter", "project": 2,
+    "owner": "amnon89", "bot": "gearmeterbot", "repo": "amnon89/GearMeter", "project": 2,
     "job_dir": r"C:\agent\jobs", "agent_repo": r"C:\agent\GearMeter",
     "source_repo": r"C:\Users\Amnon\GearMeter",
     "state_path": r"C:\agent\state\poller-state.json",
@@ -137,6 +137,8 @@ class Poller(CommentsMixin, LifecycleMixin, StagesMixin, ClaimMixin, ProgressMix
     # ---- tick ----
     def tick(self):
         self.now = self.deps.clock()
+        if not self.identity_ok():
+            return
         before = set(self.active())  # cards that deactivate this tick get one final progress write
         try:
             cards = self.board.read()
@@ -197,6 +199,10 @@ def main(argv=None):
     bcfg.update(owner=cfg["owner"], repo=cfg["repo"], project_number=cfg["project"])
     board = boardmod.Board(boardmod.gh_transport(), bcfg, rest=boardmod.gh_rest())
     poller = Poller(board, cfg, RealDeps(progress))
+    poller.now = time.time()
+    if not poller.identity_ok():
+        print("poller refuses to start: gh identity is neither owner nor bot", file=sys.stderr)
+        return 1
     while True:
         try:
             poller.tick()

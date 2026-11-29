@@ -209,6 +209,9 @@ stops and reports instead of changing them:
   `-Task <id>`, no `.toc` bump there. Exit code 2 = another task holds the
   validation lock: report and stop, never delete the lock. On a deploy
   failure or hash MISMATCH, report verbatim and stop.
+- **Bot identity:** the poller acts as `gearmeterbot`, so agent PRs and comments come from it and
+  Amnon can formally approve them. Owner-authored cards are claimable; a bot-authored card only
+  with label `owner-ok` applied by the owner (checked on the issue timeline).
 - **Merging:** dragging a card to Done is the merge approval. With `merge_on_done: true` in
   `tools/agent/poller.json`, the poller runs `tools/ci/cli.py merge-gate <pr> --done` from its own
   checkout and squash-merges on `merge`; protected paths, weight, schema and CI rules still block

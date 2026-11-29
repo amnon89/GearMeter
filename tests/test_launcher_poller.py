@@ -58,6 +58,7 @@ class FakeDeps:
         self.page_size = None
         self.next_id = 100
         self.gate_calls, self.gate_out = [], {"action": "merge", "reasons": []}
+        self.login, self.timeline = "gearmeterbot", []
 
     def gate(self, pr, cwd):
         self.gate_calls.append((pr, cwd))
@@ -101,6 +102,10 @@ class FakeDeps:
                 if c["id"] == cid:
                     c["body"] = body
             return 0, "{}"
+        if a == ["api", "user"]:
+            return 0, json.dumps({"login": self.login})
+        if a[0] == "api" and a[-1].endswith("/timeline"):
+            return 0, json.dumps(self.timeline)
         if a[0] == "api":
             assert "--paginate" in a, "comment lists must be paginated"
             size = self.page_size or max(1, len(self.comments))
@@ -771,7 +776,7 @@ class TestHardening(Base):
         prompt = self.job(4, "builder")["prompt"]
         for i in range(1, 6):
             self.assertIn("note %d" % i, prompt)
-        self.assertTrue(all("--paginate" in c for c in self.deps.gh_calls if c[0] == "api" and "-X" not in c))
+        self.assertTrue(all("--paginate" in c for c in self.deps.gh_calls if c[0] == "api" and "-X" not in c and c != ["api", "user"]))
 
     def test_progress_comment_found_on_second_page(self):
         self.deps.page_size = 2
@@ -1106,6 +1111,40 @@ class TestState(Base):
         self.assertEqual((cfg["owner"], cfg["project"], cfg["poll_s"]), ("amnon89", 2, 90))
         self.assertTrue(cfg["control_issue"] is None or isinstance(cfg["control_issue"], int))
         self.assertIs(cfg["merge_on_done"], False)  # merge authority ships off
+
+
+class TestBotIdentity(Base):
+    def _ev(self, event, actor, label="owner-ok"):
+        return {"event": event, "label": {"name": label}, "actor": {"login": actor}}
+
+    def test_identity_owner_warns_once_and_runs(self):
+        self.deps.login = "amnon89"
+        self.claim(mkcard(1))
+        self.tick()
+        self.assertEqual([e["event"] for e in self.ledger()].count("identity_warning"), 1)
+        self.assertIn(1, self.p.active())
+
+    def test_identity_stranger_refuses(self):
+        self.deps.login = "stranger"
+        self.claim(mkcard(1))
+        self.assertEqual(self.p.active(), {})
+        self.assertEqual(self.board.calls, [])
+        self.assertIn("identity_refused", [e["event"] for e in self.ledger()])
+
+    def test_bot_card_needs_owner_ok_from_owner(self):
+        self.claim(mkcard(1, author="gearmeterbot"))
+        self.assertEqual(self.p.active(), {})
+        self.assertIn("lint_blocked", [e["event"] for e in self.ledger()])
+
+    def test_bot_card_ok_applied_by_bot_still_errors(self):
+        self.deps.timeline = [self._ev("labeled", "gearmeterbot")]
+        self.claim(mkcard(1, author="gearmeterbot"))
+        self.assertEqual(self.p.active(), {})
+
+    def test_bot_card_ok_applied_by_owner_claims(self):
+        self.deps.timeline = [self._ev("labeled", "amnon89")]
+        self.claim(mkcard(1, author="gearmeterbot"))
+        self.assertIn(1, self.p.active())
 
 
 if __name__ == "__main__":
