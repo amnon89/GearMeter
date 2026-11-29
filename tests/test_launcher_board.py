@@ -78,6 +78,14 @@ class T(unittest.TestCase):
         self.assertIn("user(login: $owner)", f.calls[0][0])
         self.assertEqual(len(cards), 1)
 
+    def test_session_field(self):
+        _, _, (c,) = self.read_one()
+        self.assertEqual(c["session"], "")
+        _, _, (c,) = self.read_one(issue_item(8, [tv("Session", "  sid-1 C:/wt/card-8 ")]))
+        self.assertEqual(c["session"], "sid-1 C:/wt/card-8")
+        _, _, (c,) = self.read_one(issue_item(8, [nv("Session", 5)]))
+        self.assertEqual(c["session"], "")  # a non-text field value is ignored
+
     def test_org_owner_query(self):
         f = Fake({"organization": page([])["user"]})
         B.Board(f, dict(CFG, owner_type="org")).read()
@@ -206,7 +214,7 @@ class T(unittest.TestCase):
         self.assertEqual((cfg["owner"], cfg["owner_type"]), ("amnon89", "user"))
         self.assertEqual(cfg["project_number"], 2)  # "Addon Implementation", checked live 2026-11-28
         self.assertEqual(cfg["fields"]["est_tokens"], "Est. tokens")  # real board spelling
-        self.assertEqual(len(cfg["fields"]), 12)
+        self.assertEqual(len(cfg["fields"]), 13)  # + Session (poller-written map)
 
     def test_card_feeds_policy_lint(self):
         _, _, (c,) = self.read_one()

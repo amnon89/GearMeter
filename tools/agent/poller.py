@@ -64,6 +64,7 @@ def load_cfg(path=None):
     cfg = dict(DEFAULTS)
     with open(path or os.path.join(HERE, "poller.json"), encoding="utf-8") as f:
         cfg.update(json.load(f))
+    cfg.setdefault("card_sessions_path", os.path.join(POLLER_ROOT, ".claude", "card-sessions.txt"))
     return cfg
 
 
@@ -144,6 +145,8 @@ class Poller(CommentsMixin, LifecycleMixin, StagesMixin, ClaimMixin, ProgressMix
             if not self._paused(flags):
                 self._claim(cards)
             self._progress(by_num, before)
+            self._sync_sessions(by_num)
+            self._write_card_sessions(cards)
         finally:
             self.state["spend"] = [s for s in self.state["spend"] if s[0] >= self.now - 7 * 86400]
             self._save_state()

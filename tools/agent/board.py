@@ -22,7 +22,7 @@ DEFAULT_FIELDS = {
     "status": "Status", "goal": "Goal", "scope": "Scope", "acceptance": "Acceptance",
     "tier": "Tier", "level": "Level", "model": "Model", "effort": "Effort",
     "type": "Card type", "est_tokens": "Est. tokens", "priority": "Priority",
-    "depends_on": "Depends on",
+    "depends_on": "Depends on", "session": "Session",
 }
 LOWER_KEYS = ("tier", "level", "model", "effort", "type")
 
@@ -226,6 +226,7 @@ class Board:
             "est_tokens": _pos_int(raw("est_tokens")),
             "priority": _priority(raw("priority")),
             "depends_on": _deps(raw("depends_on")),
+            "session": (raw("session") or "").strip() if isinstance(raw("session"), str) else "",
             "ready_since": stamps.get(self.fields["status"]) or node.get("updatedAt"),
         }
         for k in LOWER_KEYS:

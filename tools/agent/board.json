@@ -15,6 +15,7 @@
     "type": "Card type",
     "est_tokens": "Est. tokens",
     "priority": "Priority",
-    "depends_on": "Depends on"
+    "depends_on": "Depends on",
+    "session": "Session"
   }
 }
