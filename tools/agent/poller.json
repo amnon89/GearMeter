@@ -12,5 +12,6 @@
   "poll_s": 90,
   "quota_pause_min": 60,
   "wont_do_status": "Won't do",
-  "merge_on_done": false
+  "merge_on_done": false,
+  "session_mode": "worker"
 }

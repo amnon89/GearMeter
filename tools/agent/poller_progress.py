@@ -22,6 +22,12 @@ class ProgressMixin:
                 self._progress_one(pr, n, cs, card)
             except Exception as e:  # a progress failure never stops the pipeline
                 self.ledger("progress_error", card=n, error=repr(e)[:300])
+        for n, cs in self.active(True).items():  # desktop sessions report for themselves; the link is ours
+            if cs.get("desktop") and by_num.get(n):
+                try:
+                    self._write_progress(pr, n, cs, pr.MARKER + "\nRunning as a desktop session; it reports on the card itself.")
+                except Exception as e:
+                    self.ledger("progress_error", card=n, error=repr(e)[:300])
         for n in before:  # deactivated this tick (published, blocked, stopped, requeued): final write
             cs = self.state["cards"].get(str(n))
             if not cs or cs.get("active") or not cs.get("history"):
@@ -55,7 +61,14 @@ class ProgressMixin:
             body += "\n\n" + part
         return body
 
+    def _session_header(self, cs):
+        sid = cs.get("desktop_session_id")
+        if not sid:
+            return ""
+        return "[Open the session](claude://code/continue?session=%s)\nWorktree: `%s`\n\n" % (sid, cs.get("worktree") or "")
+
     def _write_progress(self, pr, n, cs, body):
+        body = self._session_header(cs) + body
         if body == cs.get("progress_body"):
             return
         repo = self.cfg["repo"]

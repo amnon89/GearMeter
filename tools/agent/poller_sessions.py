@@ -1,0 +1,117 @@
+"""Poller handler group: card sessions as unattended Claude Desktop sessions (session_mode "desktop").
+
+spawn: git worktree, `claude --bg`, stop, `claude --bg --resume <id> "/desktop"`, registry check, Session field.
+events: one peer send by registry name; resume first when the session isn't live; board comment and a
+claude://code/new deep link when that fails. Never `claude --resume -p`, never the messaging pipe."""
+import getpass
+import os
+import sys
+import time
+import urllib.parse
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import peer_send as PS  # noqa: E402
+
+
+class SessionsMixin:
+    def _desktop(self):
+        return self.cfg.get("session_mode") == "desktop"
+
+    def _check_desktop_user(self):
+        """desktop mode runs as the interactive user (the GearMeterPoller task), never as the agent account."""
+        who = getattr(self.deps, "user", getpass.getuser)()
+        if who.lower() != str(self.cfg.get("desktop_user", "amnon")).lower():
+            raise RuntimeError("session_mode desktop must run as %s in the interactive logon, not as %s"
+                               % (self.cfg.get("desktop_user", "amnon"), who))
+
+    def _claude(self, argv, cwd):
+        run = getattr(self.deps, "claude", None) or PS.real_run
+        return run(argv, cwd, PS.clean_env())
+
+    def _sdir(self):
+        return self.cfg.get("sessions_dir") or PS.default_sessions_dir()
+
+    def _wait_registry(self, sid):
+        return PS.wait_for(sid, self._sdir(), self.cfg.get("desktop_wait_tries", 30),
+                           self.cfg.get("desktop_wait_s", 1.0), getattr(self.deps, "sleep", time.sleep))
+
+    @staticmethod
+    def _slash(p):
+        return p.replace("\\", "/")
+
+    def _desktop_prompt(self, cs, card):
+        return ("You are the session for card #%d: %s\nGoal: %s\nScope: %s\nAcceptance: %s\n"
+                "Run the whole pipeline yourself: qa, builder, reviewer (up to 5 rounds), runner proof, then the PR. "
+                "Ask questions as comments on the card instead of stopping.\n%s"
+                % (cs["number"], card.get("title") or "", cs["goal"], ", ".join(cs["scope"]), cs["acceptance"],
+                   cs.get("body") or ""))
+
+    def _start_desktop(self, cs, card):
+        n, repo = cs["number"], self.cfg["agent_repo"]
+        rel = ".claude/worktrees/%d-%s" % (n, cs["slug"])
+        wt = self._slash(os.path.join(repo, rel))
+        rc, out = self.deps.git(["worktree", "add", "-b", cs["branch"], rel], repo)
+        if rc != 0:
+            raise RuntimeError("git worktree add failed: %s" % str(out)[-200:])
+        rc, out = self._claude(["claude", "--bg", "--model", cs["model"], self._desktop_prompt(cs, card)], wt)
+        m = PS.UUID_RE.search(out or "")
+        if rc != 0 or not m:
+            raise RuntimeError("claude --bg failed: %s" % str(out)[-200:])
+        sid = m.group(0)
+        self._claude(["claude", "stop", sid], wt)
+        rc, out = self._claude(["claude", "--bg", "--resume", sid, "/desktop"], wt)
+        if rc != 0 or not self._wait_registry(sid):
+            raise RuntimeError("session %s did not appear in the registry" % sid)
+        cs.update(desktop=True, desktop_session_id=sid, worktree=wt, last_event_iso=self._iso_now())
+        self._set_session(card, sid, wt)  # only after the registry shows it
+        self.ledger("desktop_spawn", card=n, session=sid, worktree=wt)
+        self._save_state()
+
+    def _iso_now(self):
+        from poller_comments import iso
+        return iso(self.now)
+
+    def _deliver(self, n, text):
+        """Peer-send one board event to card n's session; resume it first if it isn't live. True on success."""
+        cs = self.state["cards"].get(str(n)) or {}
+        sid, wt = cs.get("desktop_session_id"), cs.get("worktree")
+        if not sid:
+            return False
+        sd = self._sdir()
+        ent = PS.entry_for(sid, sd)
+        if not ent:
+            self._claude(["claude", "--bg", "--resume", sid, "/desktop"], wt)
+            ent = self._wait_registry(sid)
+        if not ent:
+            return self._deliver_failed(n, cs, "session is not live and resume failed")
+        st, detail = PS.send_by_name(ent.get("name"), text, getattr(self.deps, "claude", None), sd)
+        if st == PS.OK:
+            self.ledger("peer_send", card=n, session=sid)
+            return True
+        if st == PS.DUPLICATE:
+            self.say(n, "not delivered: " + detail + "; rename one of them.", mention=True)
+            return False
+        return self._deliver_failed(n, cs, "peer send %s: %s" % (st, detail))
+
+    def _deliver_failed(self, n, cs, why):
+        self.say(n, "could not deliver an event to the card session (%s). Open it with "
+                    "[this link](%s) (prefill only; press Enter)." % (why, self._deep_link_for(n, cs)), mention=True)
+        self.ledger("peer_send_failed", card=n, why=why[:200])
+        return False
+
+    def _deep_link_for(self, n, cs):
+        prompt = "Continue card #%d; check the card for new comments." % n
+        return "claude://code/new?folder=%s&q=%s" % (urllib.parse.quote(cs.get("worktree") or "", safe=""),
+                                                     urllib.parse.quote(prompt, safe=""))
+
+    def _desktop_events(self):
+        """New owner comments on a desktop card go to its session."""
+        for n, cs in self.active(True).items():
+            if not cs.get("desktop"):
+                continue
+            since = cs.get("last_event_iso")
+            cs["last_event_iso"] = self._iso_now()
+            for body in self._owner_comments(n, since):
+                self._deliver(n, "New comment on card #%d from the owner:\n%s" % (n, body))

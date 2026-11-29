@@ -39,6 +39,7 @@ from poller_claim import slugify, ClaimMixin  # noqa: E402,F401
 from poller_lifecycle import LifecycleMixin  # noqa: E402
 from poller_progress import PROGRESS_MAX, ProgressMixin  # noqa: E402,F401
 from poller_stages import AGENT, StagesMixin  # noqa: E402,F401
+from poller_sessions import SessionsMixin  # noqa: E402
 
 DEFAULTS = {
     "owner": "amnon89", "repo": "amnon89/GearMeter", "project": 2,
@@ -57,6 +58,8 @@ DEFAULTS = {
     "gate_repo": None,  # checkout whose tools/ci/cli.py runs the gate; None = the checkout this poller runs from
     "merge_on_done": False,  # own kill switch: Done drag merges the card's PR (independent of AUTOMATION_ENABLED)
     "done_status": "Done", "blocked_status": "Blocked",
+    "session_mode": "worker",  # "worker" = claude -p stage jobs; "desktop" = unattended Desktop sessions
+    "desktop_user": "amnon",  # desktop mode refuses to start as anyone else
 }
 
 
@@ -68,11 +71,13 @@ def load_cfg(path=None):
     return cfg
 
 
-class Poller(CommentsMixin, LifecycleMixin, StagesMixin, ClaimMixin, ProgressMixin):
+class Poller(CommentsMixin, LifecycleMixin, StagesMixin, ClaimMixin, ProgressMixin, SessionsMixin):
     def __init__(self, board, cfg, deps, pol=None):
         self.board, self.deps = board, deps
         self.cfg = dict(DEFAULTS)
         self.cfg.update(cfg)
+        if self.cfg["session_mode"] == "desktop":
+            self._check_desktop_user()
         self.pol = pol or P.load_policy()
         self.state = self._load_state()
         self.now = 0.0
@@ -120,8 +125,11 @@ class Poller(CommentsMixin, LifecycleMixin, StagesMixin, ClaimMixin, ProgressMix
             except Exception:
                 pass
 
-    def active(self):
-        return {int(n): cs for n, cs in self.state["cards"].items() if cs.get("active")}
+    def active(self, desktop=False):
+        """Active cards. Desktop-session cards run their own pipeline, so the worker-stage loops skip them
+        unless desktop=True (claim caps, orphan check, progress, event delivery)."""
+        return {int(n): cs for n, cs in self.state["cards"].items()
+                if cs.get("active") and (desktop or not cs.get("desktop"))}
 
     def _stream(self, n, stage):
         return os.path.join(self.cfg["job_dir"], "card-%s-%s.stream.jsonl" % (n, stage))
@@ -145,6 +153,8 @@ class Poller(CommentsMixin, LifecycleMixin, StagesMixin, ClaimMixin, ProgressMix
             if not self._paused(flags):
                 self._claim(cards)
             self._progress(by_num, before)
+            if self._desktop():
+                self._desktop_events()
             self._sync_sessions(by_num)
             self._write_card_sessions(cards)
         finally:
