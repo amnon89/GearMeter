@@ -80,8 +80,8 @@ def lint(card, ctx, policy):
     if g("archived"):
         errs.append("item is archived: unarchive it or pick another card")
     if g("author") != ctx.get("owner"):
-        if ctx.get("bot") and g("author") == ctx["bot"]:
-            if g("number") not in ctx.get("owner_ok", set()):
+        if g("_bot") and g("author") == g("_bot"):  # set by the poller only, never from the board
+            if not g("_owner_ok"):
                 errs.append("bot-authored card needs label owner-ok applied by the owner: ask the owner to label it")
         else:
             errs.append("author is not the owner: only owner-authored issues are claimable")

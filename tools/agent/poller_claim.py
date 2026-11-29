@@ -92,16 +92,11 @@ class ClaimMixin:
         # A card with an open agent PR keeps its Scope (read from the board) locked until the PR is merged/closed.
         pr_scope = {c["number"]: c["scope"] for c in cards if c["number"] in open_prs and c.get("scope")}
 
-        bot_cards = [c["number"] for c in cards if c.get("author") == self.cfg.get("bot")
-                     and c.get("author") != self.cfg["owner"] and c.get("status") in ("Ready", "Blocked")]
-        owner_ok = self.owner_ok_cards(bot_cards) if bot_cards else set()
-
         def ctx(card):
             infl = dict(pr_scope)
             infl.update({n: cs["scope"] for n, cs in self.active(True).items()})
             infl.pop(card["number"], None)  # a card's own open PR is a rework, not a conflict
-            return {"owner": self.cfg["owner"], "bot": self.cfg.get("bot"), "owner_ok": owner_ok,
-                    "closed_issues": closed,
+            return {"owner": self.cfg["owner"], "closed_issues": closed,
                     "open_agent_prs": open_prs - {card["number"]},
                     "inflight": [{"number": n, "scope": s} for n, s in infl.items()]}
 

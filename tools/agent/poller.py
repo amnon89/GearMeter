@@ -153,6 +153,7 @@ class Poller(CommentsMixin, LifecycleMixin, StagesMixin, ClaimMixin, ProgressMix
             if self.cfg["merge_on_done"] and not flags.get("stop_all"):
                 self._merge_done(cards)
             if not self._paused(flags):
+                self.annotate_bot_cards(cards)
                 self._claim(cards)
             self._progress(by_num, before)
             if self._desktop():
@@ -200,7 +201,7 @@ def main(argv=None):
     board = boardmod.Board(boardmod.gh_transport(), bcfg, rest=boardmod.gh_rest())
     poller = Poller(board, cfg, RealDeps(progress))
     poller.now = time.time()
-    if not poller.identity_ok():
+    if not poller.identity_ok(startup=True):
         print("poller refuses to start: gh identity is neither owner nor bot", file=sys.stderr)
         return 1
     while True:
