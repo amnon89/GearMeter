@@ -31,6 +31,11 @@ EMPTY_MCP = os.path.join(HERE, "empty-mcp.json")
 REQUIRED = ["card", "slug", "stage", "agent", "model", "effort", "prompt", "base_bundle", "base_ref",
             "max_budget_usd", "timeout_s", "max_turns", "verify_cmd", "repo"]
 _SAFE_NAME = re.compile(r"[A-Za-z0-9_-]+")
+ALLOWED = [
+    "Bash(C:/Users/gearmeter-agent/AppData/Local/Programs/Python/Python312/python.exe tests/*)",
+    "Bash(python tests/*)", "Bash(python3 tests/*)", "Bash(git add:*)", "Bash(git commit:*)",
+    "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)",
+    "Read", "Grep", "Glob", "Edit", "Write"]
 DISALLOWED = ["Task", "WebFetch", "WebSearch", "mcp__*"]
 GIT_ID = ["-c", "user.name=GearMeter agent", "-c", "user.email=agent@gearmeter.invalid",
           "-c", "commit.gpgsign=false", "-c", "core.hooksPath=" + os.devnull]
@@ -227,9 +232,20 @@ def prepare_worktree(job):
     wt = os.path.join(repo, "wt", "card-%s" % n)
     if not os.path.exists(job["base_bundle"]):
         raise RuntimeError("base bundle missing: %s" % job["base_bundle"])
+    old = _git(repo, "rev-parse", "--verify", "--quiet", base_ref, check=False)
+    old_base = old.stdout.strip() if old.returncode == 0 else None
     _git(repo, "fetch", "--quiet", job["base_bundle"], "+%s:%s" % (job["base_ref"], base_ref))
     base_sha = _git(repo, "rev-parse", "--verify", base_ref).stdout.strip()
     _git(repo, "worktree", "prune")
+    if os.path.isdir(wt) and old_base and old_base != base_sha:
+        # Stale worktree from a previous attempt on an older base. No agent commits (HEAD is
+        # reachable from the old base) and not on the new base -> discard and recreate.
+        head = _git(wt, "rev-parse", "HEAD", check=False).stdout.strip()
+        on_new = _git(repo, "merge-base", "--is-ancestor", base_sha, head, check=False).returncode == 0
+        no_work = _git(repo, "merge-base", "--is-ancestor", head, old_base, check=False).returncode == 0
+        if head and not on_new and no_work:
+            _git(repo, "worktree", "remove", "--force", wt)
+            _git(repo, "branch", "-D", branch, check=False)
     if not os.path.isdir(wt):
         os.makedirs(os.path.dirname(wt), exist_ok=True)
         if _git(repo, "rev-parse", "--verify", "--quiet", "refs/heads/" + branch, check=False).returncode == 0:
@@ -245,7 +261,7 @@ def build_cmd(job, claude, empty_mcp):
         "-p", "--agent", job["agent"], "--model", job["model"], "--effort", job["effort"],
         "--output-format", "stream-json", "--verbose", "--max-budget-usd", str(job["max_budget_usd"]),
         "--max-turns", str(job["max_turns"]), "--strict-mcp-config", "--mcp-config", empty_mcp,
-        "--disallowedTools"] + DISALLOWED
+        "--permission-mode", "acceptEdits", "--allowedTools"] + ALLOWED + ["--disallowedTools"] + DISALLOWED
 
 
 def _kill(proc):
@@ -492,7 +508,12 @@ def _run_job(job, job_dir, claude, empty_mcp, started, hb):
         else:
             res["verify_exit"] = -1
             res["test_tail"] = _tail("verify %s after %ss\n%s" % (vo, vt, res["test_tail"]))
-    res["classify"] = list(policy.classify(cli, res["result_line"], res["verify_exit"] == 0))
+    # A review's verdict (APPROVE / CHANGES) is not a pass/fail signal; only infrastructure errors count,
+    # same rule the poller applies in _advance.
+    if job.get("stage") == "reviewer":
+        res["classify"] = list(policy.classify(cli, "RESULT: DONE", True))
+    else:
+        res["classify"] = list(policy.classify(cli, res["result_line"], res["verify_exit"] == 0))
     return res
 
 
