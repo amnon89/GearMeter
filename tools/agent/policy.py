@@ -2,6 +2,7 @@
 I/O is load_policy(). Every rule is deterministic: callers pass `now` in."""
 import json
 import os
+import posixpath
 import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -16,6 +17,9 @@ def load_policy(path=None):
 LUA = "UpgradeScout.lua"
 _RANGE_RE = re.compile(r"^tests/run(\d+)-(\d+)$")
 _RUN_RE = re.compile(r"^tests/run(\d+)\.lua$")
+# Gate, merge and policy code: a card touching any of these must be tier hard.
+# poller_lifecycle.py holds the poller's merge code (_merge_done/_auto_merge).
+HARD_SCOPE = ("tools/ci/gates.py", "tools/ci/cli.py", "tools/agent/policy.py", "tools/agent/poller_lifecycle.py")
 
 
 def _scope_unit(entry, units):
@@ -102,11 +106,16 @@ def lint(card, ctx, policy):
     tier, level, model = g("tier"), g("level"), g("model")
     if (tier == "hard" or level == "hard") and model != "opus":
         errs.append("tier/level hard requires model opus: set model to opus")
-    # Stricter reading: haiku needs BOTH easy tier and chore type.
-    if model == "haiku" and not (tier == "easy" and g("type") == "chore"):
-        errs.append("haiku only for tier easy and type chore: use sonnet or change the card")
-    if g("effort") == "high" and g("type") not in ("debug", "profile"):
-        errs.append("effort high only for type debug or profile: lower the effort")
+    # Stricter reading: haiku needs BOTH easy tier and a chore/docs type.
+    if model == "haiku" and not (tier == "easy" and g("type") in ("chore", "docs")):
+        errs.append("haiku only for tier easy and type chore or docs: use sonnet or change the card")
+    if g("effort") == "high" and g("type") not in ("debug", "profile", "bug"):
+        errs.append("effort high only for type debug, profile or bug: lower the effort")
+    # Normalise first so "./tools/ci/gates.py" or "tools/ci//gates.py" can't dodge the rule.
+    hard_hit = [e for e in (g("scope") or [])
+                if isinstance(e, str) and e.strip() and posixpath.normpath(e.strip()) in HARD_SCOPE]
+    if hard_hit and tier != "hard":
+        errs.append("scope touches %s (gate/merge/policy): set tier hard" % ", ".join(hard_hit))
     ceil = policy["ceilings"].get(tier)
     if est is not None and ceil is not None and est > ceil:
         errs.append("est_tokens %d exceeds %s ceiling %d: split the card" % (est, tier, ceil))
