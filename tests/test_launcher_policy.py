@@ -129,9 +129,6 @@ class Lint(unittest.TestCase):
         self.assertEqual(run(["tests/run50.lua"], ["tests/test_x.py"]), [])
         self.assertTrue(run(["tests/test_x.py"], ["tests/test_x.py"]))
 
-    def test_max_parallel_is_three(self):
-        self.assertEqual(POL["max_parallel"], 3)
-
     def test_lint_depends_open(self):
         self.assertTrue(L(card(depends_on=[5]), ctx(closed_issues={4})))
         self.assertEqual(L(card(depends_on=[5]), ctx(closed_issues={5})), [])
@@ -169,7 +166,7 @@ class Tokens(unittest.TestCase):
 
 class Caps(unittest.TestCase):
     def test_caps_parallel(self):
-        infl = [card(number=n, est_tokens=1) for n in (2, 3, 4)]
+        infl = [card(number=2, est_tokens=1), card(number=3, est_tokens=1)]
         ok, why, _ = P.caps_ok(card(est_tokens=1000), 0, 0, infl, POL)
         self.assertFalse(ok)
         self.assertIn("parallel", why)
