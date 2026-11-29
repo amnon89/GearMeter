@@ -3,7 +3,7 @@
 Creates the `pause` and `stop-all` labels and one control issue, and records the
 issue number in poller.json ("control_issue"). Safe to re-run: labels use
 `gh label create --force`; the issue is reused if poller.json already points at an
-open issue, else found by exact title, else created. poller.json is rewritten
+open issue with the control title, else found by exact title, else created. poller.json is rewritten
 only when the number changes.
 
 Stdlib only. gh is injected: gh(argv: list[str]) -> stdout str (raises on failure).
@@ -35,14 +35,17 @@ def _is_open(gh, repo, number):
         data = json.loads(gh(["issue", "view", str(number), "--repo", repo, "--json", "state,title"]) or "{}")
     except RuntimeError:
         return False
-    return (data.get("state") or "").upper() == "OPEN"
+    return (data.get("state") or "").upper() == "OPEN" and data.get("title") == TITLE
 
 
-def setup(cfg_path, gh=real_gh):
+def setup(cfg_path, gh=real_gh, dry_run=False, out=print):
     with open(cfg_path, encoding="utf-8") as f:
         cfg = json.load(f)
     repo = cfg["repo"]
     for name, color, desc in LABELS:
+        if dry_run:
+            out("dry-run: would create/update label %s" % name)
+            continue
         gh(["label", "create", name, "--repo", repo, "--color", color, "--description", desc, "--force"])
     number = cfg.get("control_issue")
     if not (isinstance(number, int) and not isinstance(number, bool) and _is_open(gh, repo, number)):
@@ -51,17 +54,25 @@ def setup(cfg_path, gh=real_gh):
         hits = sorted(i["number"] for i in found if i.get("title") == TITLE)
         if hits:
             number = hits[0]
+        elif dry_run:
+            out("dry-run: would create issue %r" % TITLE)
+            return None
         else:
             url = gh(["issue", "create", "--repo", repo, "--title", TITLE, "--body", BODY]).strip()
             number = int(url.rstrip("/").rsplit("/", 1)[-1])
     if cfg.get("control_issue") != number:
+        if dry_run:
+            out("dry-run: would write control_issue=%d to %s" % (number, cfg_path))
+            return number
         cfg["control_issue"] = number
-        with open(cfg_path, "w", encoding="utf-8") as f:
-            json.dump(cfg, f, indent=2)
+        with open(cfg_path, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(cfg, f, indent=2, ensure_ascii=False)
             f.write("\n")
     return number
 
 
 if __name__ == "__main__":
-    path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "poller.json")
-    print("control issue #%d" % setup(path))
+    args = [a for a in sys.argv[1:] if a != "--dry-run"]
+    path = args[0] if args else os.path.join(HERE, "poller.json")
+    n = setup(path, dry_run="--dry-run" in sys.argv[1:])
+    print("control issue #%d" % n if n is not None else "control issue: none yet (dry-run)")
