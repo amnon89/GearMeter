@@ -350,6 +350,42 @@ class TestClaiming(Base):
         self.tick()
         self.assertIn("wont_do", [e["event"] for e in self.ledger()])
 
+    def test_wont_do_card_1_does_not_touch_pr_of_card_10(self):
+        self.deps.open_prs = ["agent/10-x"]
+        self.board.cards.append(mkcard(1, status="Won't do"))
+        self.tick()
+        self.assertFalse([c for c in self.deps.gh_calls if c[:2] == ["pr", "close"]])
+        self.assertTrue([c for c in self.deps.gh_calls if c[:3] == ["issue", "close", "1"]])
+
+    def test_wont_do_skips_active_card(self):
+        self.p.state["cards"]["8"] = {"active": True, "branch": "agent/8-x", "stage": "build"}
+        self.board.cards.append(mkcard(8, status="Won't do"))
+        self.p._wont_do(self.board.read())
+        self.assertFalse([c for c in self.deps.gh_calls if c[:2] in (["issue", "close"], ["pr", "close"])])
+        self.assertIn("8", self.p.state["cards"])
+
+    def test_wont_do_cleans_local_state(self):
+        self.p.cfg["agent_repo"] = os.path.join(self.tmp, "agent")
+        os.makedirs(os.path.join(self.p.cfg["agent_repo"], "wt", "card-8"))
+        os.makedirs(self.cfg["job_dir"])
+        bundle = os.path.join(self.cfg["job_dir"], "card-8-base.bundle")
+        with open(bundle, "w") as f:
+            f.write("x")
+        self.p.state["cards"]["8"] = {"active": False, "branch": "agent/8-card-8-title"}
+        self.board.cards.append(mkcard(8, status="Won't do"))
+        self.tick()
+        gits = [g for g, _ in self.deps.git_calls]
+        self.assertTrue([g for g in gits if "worktree" in g and "remove" in g and g[-1].endswith("card-8")])
+        self.assertTrue([g for g in gits if g[-3:] == ["branch", "-D", "agent/8-card-8-title"]])
+        self.assertFalse(os.path.exists(bundle))
+        self.assertNotIn("8", self.p.state["cards"])
+
+    def test_wont_do_no_status_is_noop(self):
+        self.board.cards.append(mkcard(8, status=None))
+        self.p._wont_do(self.board.read())
+        self.assertEqual(self.deps.gh_calls, [])
+        self.assertEqual(self.deps.git_calls, [])
+
     def test_other_cards_open_pr_does_not_block(self):
         self.deps.open_prs = ["agent/99-other"]
         self.claim(mkcard(1))

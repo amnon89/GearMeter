@@ -268,6 +268,33 @@ class Poller:
         if rc != 0:
             return self.ledger("wont_do_failed", card=n, step="issue close", detail=str(out)[-200:])
         self.ledger("wont_do", card=n, branches=heads or ([branch] if branch else []))
+        self._wont_do_cleanup(n, branch)
+
+    def _wont_do_cleanup(self, n, branch):
+        """Drop the local worktree, branch, base bundle and state so a re-Ready card starts fresh.
+        Each step is logged on failure and never aborts the rest."""
+        repo = self.cfg["agent_repo"]
+        wt = os.path.join(repo, "wt", "card-%d" % n)
+        steps = []
+        if os.path.exists(wt):
+            steps += [["worktree", "remove", "--force", wt], ["worktree", "prune"]]
+        if branch:
+            steps.append(["branch", "-D", branch])
+        for argv in steps:
+            try:
+                rc, out = self.deps.git(GIT_NOHOOKS + argv, repo)
+                if rc != 0:
+                    self.ledger("wont_do_cleanup_failed", card=n, step=" ".join(argv[:2]), detail=str(out)[-200:])
+            except Exception as e:
+                self.ledger("wont_do_cleanup_failed", card=n, step=" ".join(argv[:2]), detail=repr(e)[:200])
+        bundle = os.path.join(self.cfg["job_dir"], "card-%d-base.bundle" % n)
+        try:
+            if os.path.exists(bundle):
+                os.remove(bundle)
+        except OSError as e:
+            self.ledger("wont_do_cleanup_failed", card=n, step="bundle", detail=repr(e)[:200])
+        self.state["cards"].pop(str(n), None)
+        self._save_state()
 
     def _stop(self, n):
         W.request_stop(self.cfg["job_dir"], n)
