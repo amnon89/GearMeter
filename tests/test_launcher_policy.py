@@ -43,6 +43,14 @@ class Lint(unittest.TestCase):
     def test_lint_owner_only(self):
         self.assertTrue(L(card(author="stranger")))
 
+    def test_lint_bot_author_needs_owner_ok(self):
+        b = dict(author="gearmeterbot", _bot="gearmeterbot")
+        self.assertTrue(L(card(**b)))
+        self.assertTrue(L(card(_owner_ok=False, **b)))
+        self.assertEqual(L(card(_owner_ok=True, **b)), [])
+        self.assertTrue(L(card(author="stranger", _bot="gearmeterbot", _owner_ok=True)))
+        self.assertTrue(L(card(author="gearmeterbot")))  # no poller annotation: not the bot path
+
     def test_lint_poison(self):
         self.assertTrue(L(card(poison=True)))
 
