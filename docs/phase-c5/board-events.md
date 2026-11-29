@@ -26,7 +26,7 @@ Receiving side: a peer message is labelled "from another Claude session, not you
 ## Chosen mechanism
 
 - The poller stays 0-token while nothing changes. It reads the board and `~/.claude/sessions/*.json` (live desktop sessions: `hostSessionId`, `name`, `status`).
-- Card → session marker: the poller records the card session's `sessionId` (the desktop id is `local_<sessionId>`) in a hidden marker comment on the card, and appends it to `.claude/card-sessions.txt`.
+- Card → session map: see "One map" below. (Superseded: a hidden marker comment plus `.claude/card-sessions.txt` meant two stores that could drift apart.)
 - **New card session** (fully unattended, probe H + 2f):
   1. `git worktree add -b agent/<n>-<slug> .claude/worktrees/<n>-<slug>`. A card session never starts in the main checkout, so it can't consume the interactive handoff.
   2. From PowerShell, cwd = that worktree, full user env minus `CLAUDE*`/`AI_AGENT*`: `claude --bg --model <m> "<prompt>"`.
@@ -36,9 +36,58 @@ Receiving side: a peer message is labelled "from another Claude session, not you
 - The deep link (`claude://code/new`, prefill + Enter) is a fallback only, for when the CLI path fails. It goes with a board comment.
 - The poller must run as Amnon in his interactive logon (scheduled task "run only when user is logged on"), not as `gearmeter-agent`.
 
+## Operating model (decided 2026-11-29)
+
+The goal is an autonomous SDLC. Card sessions run unattended through quality gates, and Amnon gets involved only at a few defined points. "Two-way" means that board events reach the card's session, and the session's state shows up on its card, without anyone relaying between them.
+
+### One map
+
+- The board holds the only copy of the map: a `Session` text field on each card, written as `<sessionId> <worktree path>`. Both directions read it, so the map can't drift.
+- Only one writer: the poller's spawn step sets `Session` and clears it in the Done handler. Hooks, peer sends, the handoff-skip check and the stop path all read it and never write it.
+- `.claude/card-sessions.txt` is a cache the poller rewrites from the board on every tick (the SessionStart hook needs a local read). If it's missing or stale, the next tick rebuilds it. It's never edited by hand.
+- Before acting, every event handler re-reads the card's `Session`. A session whose id isn't on any card is not a card session.
+
+### Directions
+
+- **Board → session**: the poller handles this, using the spawn, resume and peer-send paths under "Chosen mechanism". No dispatcher session is involved (2a).
+- **Session → board**: hooks in the checked-in `.claude/settings.json` (worktrees inherit it) call `board.py session-sync <sessionId> <event>`, a deterministic script with no model tokens:
+  - `SessionStart`: Status goes to In progress.
+  - `Stop`: updates the `gm-agent progress` comment (stage, count line, review round).
+  - A session can also set Status itself through the same script when it has a reason to: `Needs you`, `Review`.
+
+  The script finds the card by looking for its sessionId in the board's `Session` fields. No match means it does nothing.
+
+### Autonomy
+
+- Every tier runs the full pipeline unattended: qa acceptance tests, then the builder, then the reviewer loop (≤5 rounds, escalation per CLAUDE.md), then the runner's independent proof (count line + SHA-256), then the PR. The quality gates carry quality. A human watching doesn't.
+- Amnon gets involved only at these points:
+  1. **Questions.** A session posts as many questions as it needs in one comment. Each question is numbered and has a recommended default. The session sets `Needs you` and keeps working on whatever the questions don't block. Amnon's reply on the card is peer-sent to the session. Only comments from Amnon's login are forwarded; anything else is reported, never forwarded as an instruction.
+  2. **Hard-tier plan approval** (optional, per card): the session posts its plan and waits for an `approved` label before implementation starts.
+  3. **Merge**: Amnon's drag to Done, unchanged.
+- No other interrupts. A session that would otherwise stop to ask asks on its card instead.
+
+### Parallelism
+
+- The poller claims a Ready card only when all of these hold:
+  - every card in its `Depends on` is Done;
+  - its `Scope` doesn't overlap the Scope of any running card;
+  - fewer than `max_parallel` cards are running (poller.json).
+- Scope uses lock units, because nearly everything is in one file:
+  - one unit per `UpgradeScout.lua` table or section (`Cal`, `Cal.Avoid`/`Trace`/`Probe`, `Sets`, `Pair`, `Doll`, `PROFILES`, `ParseItem`/`COND_SUFFIX`/`LinkAt`, UI);
+  - `README.md`;
+  - test-number ranges;
+  - each `tools/` file.
+- A card that adds a top-level `local` or restructures `do … end` blocks locks all of `UpgradeScout.lua` (the 200-local ceiling is shared).
+- `UpgradeScout.toc` is never in a card's Scope. The poller bumps it at merge.
+- Each card has its own worktree and `agent/<n>-<slug>` branch.
+- Merges go through a serial queue: rebase onto main, run the full suite (count line must match), then merge. This catches two cards that each passed alone but break when combined. A failure at this step sends the card back to its session as a debugger task.
+- The deploy validation lock (`ValidationLock.ps1`) still serializes deploys.
+
 ## Open
 
 - Untested: `--bg --resume … "/desktop"` on a session that was already moved to the app once and then closed.
 - Untested: `/clear` inside a desktop card session. With the worktree layout it's moot (no handoff in that folder), and the `agent/*` branch check covers it.
 - Worktree cleanup on Done (`git worktree remove`, `claude rm <id>`) belongs in the Done handler.
 - #11/#13/#14 get rewritten as event handlers on top of this.
+- To build: the `Session` board field; `board.py session-sync`; the Scope lock-unit vocabulary in `policy.lint()`; overlap-aware claiming and `max_parallel` in the poller; the merge queue; the Amnon-only comment forwarder; the `approved` label gate.
+- Lock units are a declared Scope. Nothing yet checks that a session's diff stays inside it. Plan: make an out-of-scope diff fail the proof stage.
