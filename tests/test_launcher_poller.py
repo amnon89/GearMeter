@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "tools", "agent"))
 import poller as PO  # noqa: E402
 import progress as RP  # noqa: E402
 import policy as P  # noqa: E402
-TEST_POL = dict(P.load_policy(), max_parallel=2)  # tests pin the cap; the live value may differ
+TEST_POL = dict(P.load_policy(), max_parallel=2, day_cap=1_800_000, week_cap=6_000_000, week_warn_frac=0.8, reserve_mult=1.2)  # tests pin the caps; live values may differ
 import worker as W  # noqa: E402
 
 
