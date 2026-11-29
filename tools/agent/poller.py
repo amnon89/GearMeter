@@ -145,6 +145,7 @@ class Poller(CommentsMixin, LifecycleMixin, StagesMixin, ClaimMixin, ProgressMix
             if not self._paused(flags):
                 self._claim(cards)
             self._progress(by_num, before)
+            self._sync_sessions(by_num)
             self._write_card_sessions(cards)
         finally:
             self.state["spend"] = [s for s in self.state["spend"] if s[0] >= self.now - 7 * 86400]

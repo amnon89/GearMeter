@@ -33,23 +33,44 @@ class LifecycleMixin:
         self.board.set_field(card["item_id"], "session", value)
         card["session"] = value
 
+    def _sync_sessions(self, by_num):
+        """After progress has learned each running attempt's session id, record it on the card.
+        A failed write is logged and retried next tick; it never aborts the tick."""
+        for n, cs in self.active().items():
+            card, run = by_num.get(n), self._running(cs)
+            sid = run.get("session_id") if run else None
+            if not card or not sid:
+                continue
+            try:
+                self._set_session(card, sid)
+            except Exception as e:
+                self.ledger("error", card=n, error="session set: " + repr(e)[:260])
+
     def _clear_session(self, card):
-        """Retire: empty the field (only if it holds something)."""
-        if card.get("session"):
+        """Retire: empty the field (only if it holds something). Never raises: retirement must finish."""
+        if not card.get("session"):
+            return
+        try:
             self.board.set_field(card["item_id"], "session", "")
             card["session"] = ""
+        except Exception as e:
+            self.ledger("error", card=card["number"], error="session clear: " + repr(e)[:260])
 
     def _write_card_sessions(self, cards):
-        """Rebuild the local cache (for the SessionStart hook) from the board; never edited by hand."""
+        """Rebuild the local cache (for the SessionStart hook) from the board; never edited by hand.
+        A cache failure (e.g. locked file on Windows) is logged, not raised."""
         path = self.cfg.get("card_sessions_path")
         if not path:
             return
-        lines = ["%s\n" % c["session"] for c in sorted(cards, key=lambda x: x["number"]) if c.get("session")]
-        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-        tmp = path + ".tmp"
-        with open(tmp, "w", encoding="utf-8", newline="\n") as f:
-            f.writelines(lines)
-        os.replace(tmp, path)
+        try:
+            lines = ["%s\n" % c["session"] for c in sorted(cards, key=lambda x: x["number"]) if c.get("session")]
+            os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+            tmp = path + ".tmp"
+            with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+                f.writelines(lines)
+            os.replace(tmp, path)
+        except Exception as e:
+            self.ledger("error", error="card sessions cache: " + repr(e)[:260])
 
     def _paused(self, flags):
         return bool(flags.get("pause") or flags.get("stop_all") or self.now < self.state["quota_until"])

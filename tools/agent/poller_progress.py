@@ -88,8 +88,6 @@ class ProgressMixin:
             sid = pr.session_id_from_stream(self._stream(n, stage))
             if sid and not run.get("session_id"):
                 run["session_id"] = sid
-            if sid:
-                self._set_session(card, sid)
         sig = pr.hb_signature(hb)
         sig = list(sig) if sig is not None else None
         if cs.get("last_change_ts") is None or sig != cs.get("last_sig"):
