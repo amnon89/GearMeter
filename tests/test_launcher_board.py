@@ -83,6 +83,8 @@ class T(unittest.TestCase):
         self.assertEqual(c["session"], "")
         _, _, (c,) = self.read_one(issue_item(8, [tv("Session", "  sid-1 C:/wt/card-8 ")]))
         self.assertEqual(c["session"], "sid-1 C:/wt/card-8")
+        _, _, (c,) = self.read_one(issue_item(8, [nv("Session", 5)]))
+        self.assertEqual(c["session"], "")  # a non-text field value is ignored
 
     def test_org_owner_query(self):
         f = Fake({"organization": page([])["user"]})

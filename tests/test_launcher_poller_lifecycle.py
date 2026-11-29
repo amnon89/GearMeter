@@ -35,6 +35,64 @@ class TestSessionField(TP.Base):
     def fields(self):
         return [c[3] for c in self.board.calls if c[0] == "field" and c[2] == "session"]
 
+    def fail_session_writes(self):
+        orig = self.board.set_field
+
+        def f(item_id, field, value):
+            if field == "session":
+                raise ValueError("no Session field")
+            return orig(item_id, field, value)
+        self.board.set_field = f
+
+    def start_with_stream(self, sid):
+        self.board.cards = [TP.mkcard(16)]
+        self.tick()
+        with open(self.p._stream(16, "builder"), "w", encoding="utf-8") as f:
+            f.write('{"type":"system","subtype":"init","session_id":"%s"}\n' % sid)
+
+    def test_session_write_failure_does_not_stop_progress(self):
+        self.start_with_stream("sess-abc")
+        self.fail_session_writes()
+        self.tick()
+        self.tick()
+        stage = [c for c in self.board.calls if c[0] == "field" and c[2] == self.p.cfg["stage_field"]]
+        self.assertTrue(stage)
+        self.assertTrue(any("session set" in str(r.get("error")) for r in self.ledger()))
+
+    def test_rewritten_when_stored_value_differs(self):
+        self.start_with_stream("sess-new")
+        self.board.card(16)["session"] = "sess-old " + os.path.join("AGENT_REPO", "wt", "card-16")
+        self.tick()
+        self.assertEqual(self.fields(), ["sess-new " + os.path.join("AGENT_REPO", "wt", "card-16")])
+
+    def test_cleared_field_survives_retick(self):
+        self.p.cfg["merge_on_done"] = True
+        self.deps.open_prs = ["agent/16-x"]
+        self.board.cards = [TP.mkcard(16, status="Done", session="s1 /w/16")]
+        self.tick()
+        self.board.card(16)["session"] = ""  # the board now returns the cleared value
+        self.tick()
+        self.assertEqual(self.fields(), [""])
+        with open(self.sessions, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "")
+
+    def test_clear_failure_does_not_abort_retirement(self):
+        self.fail_session_writes()
+        self.board.cards = [TP.mkcard(16, status="Won't do", session="s1 /w/16")]
+        self.p.state["cards"]["16"] = {"branch": None}
+        self.tick()
+        self.assertNotIn("16", self.p.state["cards"])
+        self.assertTrue(any("session clear" in str(r.get("error")) for r in self.ledger()))
+
+    def test_cache_failure_does_not_abort_tick(self):
+        blocker = os.path.join(self.tmp, "blocker")
+        with open(blocker, "w") as f:
+            f.write("x")
+        self.p.cfg["card_sessions_path"] = os.path.join(blocker, "sub", "card-sessions.txt")
+        self.board.cards = [TP.mkcard(1, status="Backlog", session="s1 /w/1")]
+        self.tick()
+        self.assertTrue(any("card sessions cache" in str(r.get("error")) for r in self.ledger()))
+
     def test_set_once_session_known_and_cache_rebuilt(self):
         self.board.cards = [TP.mkcard(16)]
         self.tick()  # claim: no session id yet, so nothing written
