@@ -22,6 +22,7 @@ Every side effect goes through `deps`:
                           summarize_stream, stage_line, is_stalled, session_id_from_stream
 Persistent state is JSON at cfg["state_path"]; the ledger is append-only JSONL.
 """
+import hashlib
 import json
 import os
 import subprocess
@@ -136,6 +137,29 @@ class Poller(CommentsMixin, MergeMixin, LifecycleMixin, StagesMixin, ClaimMixin,
     def _stream(self, n, stage):
         return os.path.join(self.cfg["job_dir"], "card-%s-%s.stream.jsonl" % (n, stage))
 
+    # ---- self-restart on code change ----
+    def code_hash(self, code_dir=None):
+        """SHA-256 over tools/agent/*.py, sorted by name (names and contents)."""
+        d = code_dir or HERE
+        h = hashlib.sha256()
+        for name in sorted(n for n in os.listdir(d) if n.endswith(".py")):
+            h.update(name.encode("utf-8") + b"\0")
+            with open(os.path.join(d, name), "rb") as f:
+                h.update(f.read() + b"\0")
+        return h.hexdigest()
+
+    def restart_due(self, code_dir=None):
+        """True when our own code changed on disk and no card is mid-run (never exit mid-card).
+        Logs the event to the ledger when it returns True."""
+        start = getattr(self, "code_hash_start", None)
+        if start is None:
+            return False
+        now = self.code_hash(code_dir)
+        if now == start or self.active(desktop=True):
+            return False
+        self.ledger("code_changed_restart", old=start[:12], new=now[:12])
+        return True
+
     # ---- tick ----
     def tick(self):
         self.now = self.deps.clock()
@@ -225,6 +249,7 @@ def main(argv=None):
     board = boardmod.Board(boardmod.gh_transport(), bcfg, rest=boardmod.gh_rest(), api=boardmod.gh_api())
     poller = Poller(board, cfg, RealDeps(progress))
     poller.now = time.time()
+    poller.code_hash_start = poller.code_hash()
     if not poller.identity_ok(startup=True):
         print("poller refuses to start: gh identity is neither owner nor bot", file=sys.stderr)
         return 1
@@ -235,6 +260,12 @@ def main(argv=None):
             print("poller error: %r" % e, file=sys.stderr)
         if a.once:
             return 0
+        try:
+            if poller.restart_due():
+                print("poller code changed; exiting so run-poller.ps1 restarts it", file=sys.stderr)
+                return 0  # the wrapper restarts after any exit
+        except Exception as e:
+            print("poller restart check error: %r" % e, file=sys.stderr)
         time.sleep(cfg["poll_s"])
 
 
