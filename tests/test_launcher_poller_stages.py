@@ -42,5 +42,159 @@ class TestPromptBody(unittest.TestCase):
         self.assertNotIn("Card details", self._prompt({"title": "t", "body": ""}, "builder"))
 
 
+import json  # noqa: E402
+import test_launcher_poller as T  # noqa: E402
+
+
+class AutoDeps(T.FakeDeps):
+    """FakeDeps + the gh calls auto-merge makes: PR files and merge state."""
+    def __init__(self):
+        super().__init__()
+        self.files = ["tools/agent/f7.py"]
+        self.merge_state = "CLEAN"
+        self.merge_rc = 0
+
+    def gh(self, argv):
+        a = list(argv)
+        if a[:2] == ["pr", "view"]:
+            if "files" in a:
+                return 0, json.dumps({"files": [{"path": p} for p in self.files]})
+            return 0, json.dumps({"mergeStateStatus": self.merge_state})
+        if a[:2] == ["pr", "merge"]:
+            self.gh_calls.append(a)
+            return self.merge_rc, "" if self.merge_rc == 0 else "conflict"
+        return super().gh(argv)
+
+
+class TestAutoMerge(T.Base):
+    def setUp(self):
+        super().setUp()
+        self.deps = AutoDeps()
+        self.p = PO.Poller(self.board, self.cfg, self.deps, pol=T.TEST_POL)
+
+    def to_publish(self, n=7, reviewer_text="looks good", tier=None):
+        self.claim(T.mkcard(n))
+        if tier:  # hard cards aren't claimable; set it on the claim state like the poller would carry it
+            self.cs(n)["tier"] = tier
+        self.finish(n, "builder")
+        self.tick()
+        self.finish(n, "reviewer", line="RESULT: APPROVE", text=reviewer_text)
+        self.tick()
+        self.finish(n, "proof")
+        self.deps.gate_out = {"action": "wait", "reasons": ["CI not green"], "ci": "pending"}  # CI still running
+        self.tick()
+
+    def merges(self):
+        return [c for c in self.deps.gh_calls if c[:2] == ["pr", "merge"]]
+
+    def assert_escalated(self, n, fragment):
+        self.assertEqual(self.board.card(n)["status"], "Awaiting approval")
+        self.assertFalse(self.merges())
+        last = self.board.comments(n)[-1]
+        self.assertIn("@amnon89", last)
+        self.assertIn(fragment, last)
+        self.assertIn("escalated", [e["event"] for e in self.ledger()])
+
+    def test_gates_pass_merges_closes_done_and_ledger(self):
+        self.to_publish()
+        self.assertEqual(self.board.card(7)["status"], "In progress")  # waiting on CI
+        self.deps.gate_out = {"action": "wait", "reasons": ["CI not green"], "ci": "pending"}
+        self.tick()
+        self.assertFalse(self.merges())
+        self.deps.gate_out = {"action": "merge", "reasons": [], "ci": "green"}
+        self.tick()
+        m = self.merges()
+        self.assertEqual(len(m), 1)
+        self.assertIn("--merge", m[0])
+        self.assertIn("--delete-branch", m[0])
+        self.assertNotIn("--squash", m[0])
+        self.assertEqual(self.board.card(7)["status"], "Done")
+        self.assertTrue([c for c in self.deps.gh_calls if c[:3] == ["issue", "close", "7"]])
+        self.assertIn("auto_merged", [e["event"] for e in self.ledger()])
+        self.assertNotIn("7", self.p.state["cards"])
+
+    def test_ci_red_goes_back_to_builder_then_escalates_on_second_failure(self):
+        self.to_publish()
+        self.deps.gate_out = {"action": "wait", "reasons": ["CI not green"], "ci": "red"}
+        self.tick()
+        self.assertEqual(self.cs(7)["stage"], "builder")
+        self.assertEqual(self.cs(7)["round"], 2)
+        self.assertIn("CI checks failed", self.job(7, "builder")["prompt"])
+        self.finish(7, "builder")
+        self.tick()
+        self.finish(7, "reviewer", line="RESULT: APPROVE")
+        self.tick()
+        self.finish(7, "proof")
+        self.tick()
+        self.tick()
+        self.assert_escalated(7, "CI failed twice")
+
+    def test_escalation_triggers(self):
+        cases = [("tier hard", dict(tier="hard"), [], None),
+                 ("risk:high", {}, ["risk:high"], None),
+                 ("plan-approval", {}, ["plan-approval"], None),
+                 ("UpgradeScout.lua", {}, [], ["tools/agent/f7.py", "UpgradeScout.lua"]),
+                 ("UpgradeScout.toc", {}, [], ["UpgradeScout.toc"]),
+                 ("tools/deploy.ps1", {}, [], ["tools/deploy.ps1"]),
+                 ("outside Scope: other.py", {}, [], ["tools/agent/f7.py", "other.py"])]
+        for frag, kw, labels, files in cases:
+            with self.subTest(frag):
+                self.setUp()
+                self.deps.labels = labels
+                if files:
+                    self.deps.files = files
+                self.to_publish(**kw)
+                self.assert_escalated(7, frag)
+                self.assertNotIn("merge_pr", {k for k, v in self.cs(7).items() if v})
+
+    def test_reviewer_escalate_line_is_honored(self):
+        self.to_publish(reviewer_text="fine\nESCALATE: touches the retry logic\nmore")
+        self.assert_escalated(7, "touches the retry logic")
+
+    def test_no_escalate_line_means_no_escalation(self):
+        self.to_publish(reviewer_text="ESCALATE is a word here, not a line start")
+        self.assertTrue(self.cs(7)["merge_pr"])
+
+    def test_merge_failing_twice_escalates(self):
+        self.to_publish()
+        self.deps.merge_rc = 1
+        self.deps.gate_out = {"action": "merge", "reasons": [], "ci": "green"}
+        self.tick()
+        self.assertEqual(self.board.card(7)["status"], "In progress")
+        self.tick()
+        self.assert_escalated_after_failed_merge()
+
+    def assert_escalated_after_failed_merge(self):
+        self.assertEqual(self.board.card(7)["status"], "Awaiting approval")
+        self.assertIn("merge failed twice", self.board.comments(7)[-1])
+
+    def test_main_moved_escalates(self):
+        self.to_publish()
+        self.deps.merge_state = "BEHIND"
+        self.deps.gate_out = {"action": "merge", "reasons": [], "ci": "green"}
+        self.tick()
+        self.assert_escalated(7, "main moved")
+
+    def test_auto_merge_off_keeps_old_behavior(self):
+        self.p.cfg["auto_merge"] = False
+        self.to_publish()
+        self.assert_escalated(7, "auto_merge is off")
+
+    def test_pending_card_is_not_orphaned_and_drag_cancels(self):
+        self.to_publish()
+        self.deps.gate_out = {"action": "wait", "reasons": [], "ci": "pending"}
+        self.tick()
+        self.assertEqual(self.board.card(7)["status"], "In progress")
+        self.board.set_status("I7", "Blocked")
+        self.tick()
+        self.assertFalse(self.merges())
+        self.assertFalse(self.cs(7)["merge_pr"])
+
+    def test_shipped_config_and_reviewer_prompt(self):
+        self.assertIs(PO.load_cfg()["auto_merge"], True)
+        self.assertIn("ESCALATE:", self.p.prompt(
+            {"number": 1, "goal": "g", "scope": [], "acceptance": "a", "round": 1}, {"title": "t"}, "reviewer"))
+
+
 if __name__ == "__main__":
     unittest.main(argv=sys.argv[:1])

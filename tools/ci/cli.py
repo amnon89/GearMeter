@@ -107,8 +107,16 @@ def merge_gate(pr, done=False):
         "weights_changed": bool(mv) or bool(re.search(r"^[+-]\s*\w+\s*=\s*-?\d", diff, re.M)),
         "cites_source": gates.cites_source(info["body"]), "schema_changed": schema,
         "has_migration": gates.schema_ok(paths, info["body"])})
-    print(json.dumps({"action": d[0], "reasons": d[1]}))
+    print(json.dumps({"action": d[0], "reasons": d[1], "ci": ci_state(checks)}))
     return 0
+
+
+def ci_state(checks):
+    """green | red (a completed check that is not passing) | pending (anything else, incl. no checks yet)."""
+    if gates.ci_green(checks):
+        return "green"
+    bad = any(c.get("status") == "COMPLETED" and c.get("conclusion") not in gates.PASSING for c in checks or [])
+    return "red" if bad else "pending"
 
 
 def revert_plan(prs):
