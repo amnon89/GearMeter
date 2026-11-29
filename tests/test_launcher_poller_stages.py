@@ -240,5 +240,166 @@ class TestAutoMerge(T.Base):
             {"number": 1, "goal": "g", "scope": [], "acceptance": "a", "round": 1}, {"title": "t"}, "reviewer"))
 
 
+class TestArchitect(T.Base):
+    def start(self, n=7, **kw):
+        self.claim(T.mkcard(n, **kw))
+
+    def blocked(self, q="which flag should I use?", n=7):
+        self.finish(n, "builder", line="RESULT: BLOCKED " + q, text="summary so far")
+        self.tick()
+
+    def reply(self, text="use the foo flag", n=7, extra="", line="RESULT: ANSWER", **kw):
+        self.finish(n, "architect", line=line, text=text + "\n" + extra + line, **kw)
+        self.tick()
+
+    def mentions(self, n=7):
+        return [c for c in self.board.comments(n) if "@amnon89" in c]
+
+    def escalations(self):
+        return [e for e in self.ledger() if e["event"] == "architect_escalate"]
+
+    def two_answers(self):
+        self.start()
+        self.blocked("which flag should I use?")
+        self.reply("use the foo flag")
+        self.blocked("where does the test go?")
+        self.reply("put it in tests/test_x.py")
+
+    def test_blocked_builder_starts_architect_not_blocked(self):
+        self.start()
+        self.blocked()
+        self.assertEqual(self.cs(7)["stage"], "architect")
+        self.assertEqual(self.board.card(7)["status"], "In progress")
+        self.assertNotIn("Blocked", self.board.statuses(7))
+        self.assertFalse(self.mentions())
+        j = self.job(7, "architect")
+        self.assertEqual((j["agent"], j["model"], j["effort"]), ("architect", "opus", "medium"))
+        self.assertIn("which flag should I use?", j["prompt"])
+        self.assertIn("summary so far", j["prompt"])
+        self.assertIn("RESULT: NEEDS_AMNON", j["prompt"])
+
+    def test_answer_posts_comment_and_restarts_builder_same_round(self):
+        self.start()
+        self.blocked()
+        self.reply("use the foo flag")
+        self.assertEqual((self.cs(7)["stage"], self.cs(7)["round"]), ("builder", 1))
+        self.assertTrue([c for c in self.board.comments(7) if "Architect (answer 1/2):" in c and "use the foo flag" in c])
+        self.assertFalse(self.mentions())
+        prompt = self.job(7, "builder")["prompt"]
+        self.assertIn("Architect answers (binding):", prompt)
+        self.assertIn("which flag should I use?", prompt)
+        self.assertIn("use the foo flag", prompt)
+        ev = [e for e in self.ledger() if e["event"] == "architect_answer"]
+        self.assertEqual([e["n"] for e in ev], [1])
+
+    def test_second_answer_prompt_holds_both(self):
+        self.two_answers()
+        prompt = self.job(7, "builder")["prompt"]
+        for frag in ("which flag should I use?", "use the foo flag", "where does the test go?",
+                     "put it in tests/test_x.py"):
+            self.assertIn(frag, prompt)
+        self.assertTrue([c for c in self.board.comments(7) if "Architect (answer 2/2):" in c])
+
+    def test_third_blocked_after_two_answers_escalates_cap(self):
+        self.two_answers()
+        before = self.job(7, "builder")["attempt_id"]
+        self.blocked("a third, different question")
+        self.assertEqual(self.board.card(7)["status"], "Blocked")
+        m = self.mentions()
+        self.assertEqual(len(m), 1)
+        for frag in ("a third, different question", "which flag should I use?", "use the foo flag",
+                     "where does the test go?", "put it in tests/test_x.py"):
+            self.assertIn(frag, m[0])
+        self.assertEqual(self.cs(7)["attempt_id"], before)  # no third architect job
+        self.assertEqual([e["reason"] for e in self.escalations()], ["cap"])
+
+    def test_repeated_question_escalates_repeat(self):
+        self.start()
+        self.blocked("Which flag should I use?")
+        self.reply("use the foo flag")
+        self.blocked("  which FLAG should I use?  please answer ")
+        self.assertEqual(self.board.card(7)["status"], "Blocked")
+        self.assertEqual([e["reason"] for e in self.escalations()], ["repeat"])
+        self.assertEqual(len(self.mentions()), 1)
+
+    def test_malformed_architect_result_escalates_failed_and_counts(self):
+        self.start()
+        self.blocked()
+        self.reply("no idea", line="RESULT: MAYBE")
+        self.assertEqual(self.board.card(7)["status"], "Blocked")
+        self.assertEqual([e["reason"] for e in self.escalations()], ["failed"])
+        self.assertEqual(self.cs(7)["architect_answers"], 1)
+
+    def test_architect_edit_attempt_is_a_failure(self):
+        self.start()
+        self.blocked()
+        self.reply("done", head_sha="def456")
+        self.assertEqual([e["reason"] for e in self.escalations()], ["failed"])
+
+    def test_counter_survives_restart_and_reclaim(self):
+        self.start()
+        self.blocked()
+        self.reply("use the foo flag")
+        p2 = PO.Poller(self.board, self.cfg, self.deps, pol=T.TEST_POL)
+        self.assertEqual(p2.state["cards"]["7"]["architect_answers"], 1)
+        self.assertEqual(p2.state["cards"]["7"]["architect_qa"][0]["a"], "use the foo flag")
+        # a re-claim (Amnon's reply) builds a fresh card state: the history comes back from the mirror
+        fresh = {"number": 7}
+        p2._arch_sync(fresh)
+        self.assertEqual(fresh["architect_answers"], 1)
+
+    def test_scope_plus_applied_when_free(self):
+        self.start()
+        self.blocked()
+        self.reply("add the helper", extra="SCOPE+: tools/agent/new.py\n")
+        self.assertIn("tools/agent/new.py", self.cs(7)["scope"])
+        self.assertTrue([c for c in self.board.calls if c[:3] == ("field", "I7", "scope")
+                         and "tools/agent/new.py" in c[3]])
+        self.assertEqual(self.cs(7)["stage"], "builder")
+        self.assertNotIn("SCOPE+", self.board.comments(7)[-1])
+
+    def test_scope_plus_waits_when_overlapping_then_applies(self):
+        self.claim(T.mkcard(7), T.mkcard(8, scope=["tools/agent/new.py"]))
+        self.blocked()
+        self.reply("add the helper", extra="SCOPE+: tools/agent/new.py\n")
+        self.assertTrue(self.cs(7)["waiting_scope"])
+        self.assertEqual(self.cs(7)["architect_answers"], 0)
+        self.assertEqual(self.cs(7)["stage"], "architect")
+        n_comments = len(self.board.comments(7))
+        self.tick()
+        self.assertEqual(len(self.board.comments(7)), n_comments)
+        self.assertFalse(self.mentions())
+        self.cs(8)["active"] = False  # the other card finished
+        self.tick()
+        self.assertEqual(self.cs(7)["stage"], "builder")
+        self.assertEqual(self.cs(7)["architect_answers"], 1)
+        self.assertIn("tools/agent/new.py", self.cs(7)["scope"])
+        self.assertFalse(self.cs(7).get("waiting_scope"))
+
+    def test_scope_plus_protected_path_escalates(self):
+        self.start()
+        self.blocked()
+        self.reply("edit the workflow", extra="SCOPE+: .github/workflows/ci.yml\n")
+        self.assertEqual(self.board.card(7)["status"], "Blocked")
+        self.assertEqual([e["reason"] for e in self.escalations()], ["architect"])
+        self.assertEqual(len(self.mentions()), 1)
+        self.assertNotIn(".github/workflows/ci.yml", self.cs(7)["scope"])
+
+    def test_needs_amnon_blocks_with_single_mention(self):
+        self.start()
+        self.blocked()
+        self.reply("", line="RESULT: NEEDS_AMNON pick flag A or B? default A")
+        self.assertEqual(self.board.card(7)["status"], "Blocked")
+        m = self.mentions()
+        self.assertEqual(len(m), 1)
+        self.assertIn("needs you: pick flag A or B? default A", m[0])
+        self.assertEqual([e["reason"] for e in self.escalations()], ["architect"])
+
+    def test_shipped_config(self):
+        cfg = PO.load_cfg()
+        self.assertEqual((cfg["architect_model"], cfg["architect_effort"], cfg["architect_max_answers"]),
+                         ("opus", "medium", 2))
+
+
 if __name__ == "__main__":
     unittest.main(argv=sys.argv[:1])
