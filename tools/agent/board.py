@@ -15,6 +15,7 @@ import json
 import os
 import re
 import subprocess
+from urllib.parse import quote
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -72,6 +73,36 @@ def gh_rest():
     return rest
 
 
+def _json_seq(text):
+    """gh --paginate prints one JSON array per page back to back; flatten them."""
+    dec, i, items, text = json.JSONDecoder(), 0, [], text or ""
+    while True:
+        while i < len(text) and text[i].isspace():
+            i += 1
+        if i >= len(text):
+            return items
+        val, i = dec.raw_decode(text, i)
+        items.extend(val if isinstance(val, list) else [val])
+
+
+def gh_api():
+    """Real REST transport for GET (paginated) and DELETE: api(method, path) -> parsed JSON."""
+    def api(method, path):
+        argv = ["gh", "api", "-X", method, path] + (["--paginate"] if method == "GET" else [])
+        try:
+            r = subprocess.run(argv, capture_output=True, encoding="utf-8", timeout=60)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError("gh api %s timed out after 60s" % path)
+        if r.returncode != 0:
+            raise RuntimeError("gh api %s failed (exit %s): %s"
+                               % (path, r.returncode, (r.stderr or r.stdout or "").strip()[-500:]))
+        try:
+            return _json_seq(r.stdout)
+        except ValueError:
+            raise RuntimeError("gh api %s returned invalid JSON: %s" % (path, (r.stdout or "")[-200:]))
+    return api
+
+
 _PROJECT_BODY = """
 id
 fields(first: 50) { nodes {
@@ -83,7 +114,7 @@ items(first: 100, after: $cursor) {
   pageInfo { hasNextPage endCursor }
   nodes {
     id isArchived updatedAt
-    content { __typename ... on Issue { number title body state author { login } } }
+    content { __typename ... on Issue { number title body state author { login } labels(first: 50) { nodes { name } } } }
     fieldValues(first: 40) { nodes {
       __typename
       ... on ProjectV2ItemFieldTextValue { text updatedAt field { ... on ProjectV2FieldCommon { name } } }
@@ -163,12 +194,13 @@ def _pos_int(v):
 
 
 class Board:
-    def __init__(self, transport, cfg, rest=None):
+    def __init__(self, transport, cfg, rest=None, api=None):
         if cfg.get("project_number") is None:
             raise ValueError("board.json: project_number is not set (null); set it to the Projects v2 number")
         self.transport = transport
         self.cfg = cfg
         self.rest = rest
+        self.api = api  # api(method, path) for GET/DELETE; label_events() and remove_label() need it
         self.fields = dict(DEFAULT_FIELDS)
         self.fields.update(cfg.get("fields") or {})
         self.project_id = None
@@ -232,6 +264,7 @@ class Board:
             "state": (content.get("state") or "").lower(),
             "archived": bool(node.get("isArchived")),
             "author": (content.get("author") or {}).get("login"),
+            "labels": [l["name"] for l in ((content.get("labels") or {}).get("nodes") or []) if l and l.get("name")],
             "status": raw("status"), "item_id": node["id"],
             "goal": raw("goal") or "", "acceptance": raw("acceptance") or "",
             "scope": _split_list(raw("scope")),
@@ -306,3 +339,17 @@ class Board:
         if self.rest is None:
             raise ValueError("Board has no rest callable; pass rest=gh_rest()")
         self.rest("repos/%s/issues/%d/comments" % (self.cfg["repo"], issue_number), {"body": body})
+
+    def _api(self):
+        if self.api is None:
+            raise ValueError("Board has no api callable; pass api=gh_api()")
+        return self.api
+
+    def label_events(self, issue_number):
+        """labeled/unlabeled events from the issue events API, oldest first: each has event, label{name},
+        actor{login}, created_at (who added a label is only known here, not on the card query)."""
+        evs = self._api()("GET", "repos/%s/issues/%d/events" % (self.cfg["repo"], issue_number)) or []
+        return [e for e in evs if isinstance(e, dict) and e.get("event") in ("labeled", "unlabeled")]
+
+    def remove_label(self, issue_number, name):
+        self._api()("DELETE", "repos/%s/issues/%d/labels/%s" % (self.cfg["repo"], issue_number, quote(name, safe="")))

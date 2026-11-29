@@ -12,7 +12,10 @@ import policy as P  # noqa: E402
 import worker as W  # noqa: E402
 from poller_comments import GIT_NOHOOKS, iso  # noqa: E402
 
-AGENT = {"builder": "builder", "reviewer": "reviewer", "proof": "runner"}
+AGENT = {"plan": "builder", "builder": "builder", "reviewer": "reviewer", "proof": "runner"}
+PLAN_MARKER = "<!-- gm-agent plan -->"
+PLAN_LABEL, APPROVED_LABEL = "plan-approval", "approved"
+AWAITING = "Awaiting approval"
 
 
 class StagesMixin:
@@ -74,11 +77,16 @@ class StagesMixin:
         if stage == "reviewer":
             # The worker's classify wants RESULT: DONE; for reviews only infrastructure errors matter.
             cls, detail = P.classify(r.get("cli"), "RESULT: DONE", True)
+        elif stage == "plan":
+            # Planning edits nothing, so the suite says nothing about it: a red or flaky suite must not fail it.
+            cls, detail = P.classify(r.get("cli"), r.get("result_line"), True)
         else:
             cls, detail = (r.get("classify") or P.classify(r.get("cli"), r.get("result_line"),
                                                              r.get("verify_exit") == 0))
         if cls != "ok":
             return self._failed(cs, card, cls, detail or r.get("error") or "")
+        if stage == "plan":
+            return self._plan_posted(cs, card, r)
         if stage == "reviewer":
             verdict = (r.get("result_line") or "").strip()
             if verdict.startswith("RESULT: APPROVE"):
@@ -179,6 +187,72 @@ class StagesMixin:
                   ci_fails=cs.get("ci_fails", 0))  # CI failures count across fix rounds
         self.say(n, "PR opened, auto-merging once CI passes: %s" % url)
 
+    # ---- plan approval (#21): opt-in label plan-approval holds the card until the owner labels it approved ----
+    @staticmethod
+    def _wants_plan(cs, card):
+        # a run already past its builder start (e.g. claimed before this gate existed) is never sent back to plan
+        return (PLAN_LABEL in ((card or {}).get("labels") or []) and not cs.get("plan_ok")
+                and not any(e.get("stage") == "builder" for e in cs.get("history") or []))
+
+    def _plan_posted(self, cs, card, r):
+        """Plan stage done: post it as one comment, park the card at Awaiting approval (inactive)."""
+        n = cs["number"]
+        text = str((r.get("cli") or {}).get("result") or "").strip()
+        self.board.comment(n, "%s\n@%s Plan for #%d. Add the `%s` label to start implementation.\n\n%s"
+                           % (PLAN_MARKER, self.cfg["owner"], n, APPROVED_LABEL, text))
+        cs.update(active=False, plan_hold=True, plan_held_ts=self.now, attempt_id=None)
+        self.board.set_status(card["item_id"], AWAITING, why="Awaiting approval: plan posted, needs `%s` label"
+                              % APPROVED_LABEL)
+        self.ledger("plan_posted", card=n, round=cs["round"])
+
+    def _plan_gate(self, by_num, flags):
+        """Per tick: held cards resume at builder once the owner's `approved` label postdates the latest plan."""
+        for k, cs in list(self.state["cards"].items()):
+            if not cs.get("plan_hold") or cs.get("plan_held_ts") == self.now:
+                continue  # held this tick: this tick's board read still shows the pre-hold status
+            card = by_num.get(int(k))
+            if card is None or card.get("status") != AWAITING:
+                cs["plan_hold"] = False  # dragged elsewhere: the human took over
+                self.ledger("plan_hold_dropped", card=int(k), status=(card or {}).get("status"))
+                continue
+            self.guard(cs, card, self._plan_check, cs, card, flags)
+
+    def _plan_check(self, cs, card, flags):
+        n, owner = cs["number"], self.cfg["owner"]
+        if APPROVED_LABEL not in (card.get("labels") or []):
+            return
+        added = [e for e in self.board.label_events(n) or []
+                 if e.get("event") == "labeled" and (e.get("label") or {}).get("name") == APPROVED_LABEL]
+        if not added:
+            return  # label present but who added it is unreadable: stay held
+        ev = max(added, key=lambda e: e.get("created_at") or "")
+        actor, label_ts = (ev.get("actor") or {}).get("login"), ev.get("created_at") or ""
+        if actor != owner:
+            key = ev.get("id") or label_ts
+            if cs.get("approval_ignored") != key:
+                cs["approval_ignored"] = key
+                self.say(n, "the `%s` label was added by %s, not the board owner: ignored. The plan still needs "
+                         "approval." % (APPROVED_LABEL, actor), mention=True)
+                self.ledger("approval_ignored", card=n, actor=actor)
+            return
+        plans = [c.get("created_at") or "" for c in self.comments_of(n) if PLAN_MARKER in (c.get("body") or "")]
+        if not plans:
+            return  # plan comment not readable: fail closed
+        # Deliberate: approval is of a posted plan, so an `approved` label older than the latest plan is void,
+        # including one put on the card before its first plan existed (a pre-labelled card).
+        if max(plans) > label_ts:
+            self.board.remove_label(n, APPROVED_LABEL)
+            self.say(n, "a newer plan was posted after approval: removed `%s`, re-approval needed."
+                     % APPROVED_LABEL, mention=True)
+            self.ledger("approval_voided", card=n, label_ts=label_ts, plan_ts=max(plans))
+            return
+        if self._paused(flags):
+            return
+        cs.update(active=True, plan_hold=False, plan_ok=True)
+        self.ledger("plan_approved", card=n, actor=actor)
+        self.board.set_status(card["item_id"], "In progress", why="In progress: builder round %s" % cs["round"])
+        self._start(cs, card, "builder")
+
     # ---- stage start ----
     def prompt(self, cs, card, stage):
         head = "Card #%d: %s\n\nGoal: %s\nScope: %s\nAcceptance: %s\n" % (
@@ -198,6 +272,14 @@ class StagesMixin:
                 p += "\nComments from %s since the last run:\n%s\n" % (
                     self.cfg["owner"], "\n---\n".join(cs["new_comments"]))
             return p + "\nEnd your answer with one line: RESULT: DONE, or RESULT: BLOCKED <question>.\n"
+        if stage == "plan":
+            p = head + "\nYou are the builder, planning only. Follow CLAUDE.md. Read the relevant code and write a " \
+                       "short implementation plan: files, changes, regression tests. Do not edit files. Your answer " \
+                       "is posted as the plan comment; implementation starts after the owner approves it.\n"
+            if cs.get("new_comments"):
+                p += "\nComments from %s since the last run:\n%s\n" % (
+                    self.cfg["owner"], "\n---\n".join(cs["new_comments"]))
+            return p + "\nEnd your answer with one line: RESULT: DONE, or RESULT: BLOCKED <question>.\n"
         if stage == "reviewer":
             return head + "\nYou are the reviewer (round %d). Review the branch diff against the base for correctness, " \
                           "scope and tests. Do not edit files. List findings, then end with exactly one line: " \
@@ -212,15 +294,22 @@ class StagesMixin:
         return argv
 
     def _start(self, cs, card, stage):
+        if stage == "builder" and self._wants_plan(cs, card):
+            stage = "plan"  # opt-in cards plan first; builder waits for the owner's approval
         cs["stage"] = stage
-        if stage == "builder":
+        if stage in ("plan", "builder"):
             model, effort = cs["model"], cs["effort"]
         elif stage == "reviewer":
             model, effort = self.cfg["reviewer_model"], self.cfg["reviewer_effort"]
         else:
             model, effort = self.cfg["runner_model"], self.cfg["runner_effort"]
         suite = [self.cfg["agent_python"], "tests/run_all.py"]
-        verify = self._accept_cmd(cs["acceptance"]) if stage == "proof" else suite
+        if stage == "proof":
+            verify = self._accept_cmd(cs["acceptance"])
+        elif stage == "plan":
+            verify = [self.cfg["agent_python"], "-c", "pass"]  # no-op: the worker verifies every non-reviewer stage
+        else:
+            verify = suite
         job = {"card": cs["number"], "slug": cs["slug"], "stage": stage, "agent": AGENT[stage],
                "model": model, "effort": effort, "prompt": self.prompt(cs, card, stage),
                "base_bundle": cs["bundle"], "base_ref": "refs/remotes/origin/" + self.cfg["base_branch"],

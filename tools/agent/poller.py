@@ -152,6 +152,7 @@ class Poller(CommentsMixin, MergeMixin, LifecycleMixin, StagesMixin, ClaimMixin,
             self._note_verified()  # before _collect: advancing the stage replaces the attempt id it matches
             self._collect(by_num, flags)
             self._resume(by_num)
+            self._plan_gate(by_num, flags)  # held plan-approval cards resume once the owner approves
             self._wont_do(cards)
             if self.cfg["merge_on_done"] and not flags.get("stop_all"):
                 if self.cfg["merge_queue"]:
@@ -221,7 +222,7 @@ def main(argv=None):
     import progress  # noqa: E402  (written by a parallel card)
     bcfg = boardmod.load_config()
     bcfg.update(owner=cfg["owner"], repo=cfg["repo"], project_number=cfg["project"])
-    board = boardmod.Board(boardmod.gh_transport(), bcfg, rest=boardmod.gh_rest())
+    board = boardmod.Board(boardmod.gh_transport(), bcfg, rest=boardmod.gh_rest(), api=boardmod.gh_api())
     poller = Poller(board, cfg, RealDeps(progress))
     poller.now = time.time()
     if not poller.identity_ok(startup=True):

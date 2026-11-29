@@ -265,5 +265,141 @@ class TestAutoMerge(T.Base):
             {"number": 1, "goal": "g", "scope": [], "acceptance": "a", "round": 1}, {"title": "t"}, "reviewer"))
 
 
+class PlanBoard(T.FakeBoard):
+    """FakeBoard + issue events and label removal; comments also land in deps.comments with a timestamp."""
+    def __init__(self, deps):
+        super().__init__()
+        self.deps, self.events, self.removed = deps, [], []
+
+    def comment(self, n, body):
+        super().comment(n, body)
+        self.deps.next_id += 1
+        self.deps.comments.append({"id": self.deps.next_id, "body": body, "user": {"login": "gearmeterbot"},
+                                   "created_at": PO.iso(self.deps.t)})
+
+    def label_events(self, n):
+        return list(self.events)
+
+    def remove_label(self, n, name):
+        self.removed.append((n, name))
+        self.card(n)["labels"] = [l for l in self.card(n)["labels"] if l != name]
+
+
+class TestPlanApproval(T.Base):
+    def setUp(self):
+        super().setUp()
+        self.board = PlanBoard(self.deps)
+        self.p = PO.Poller(self.board, self.cfg, self.deps, pol=T.TEST_POL)
+
+    def has_job(self, n, stage):
+        return os.path.exists(os.path.join(self.cfg["job_dir"], "card-%d-%s.job.json" % (n, stage)))
+
+    def label(self, actor, n=7):
+        self.deps.t += 1
+        self.board.card(n)["labels"].append("approved")
+        self.board.events.append({"id": len(self.board.events) + 1, "event": "labeled", "label": {"name": "approved"},
+                                  "actor": {"login": actor}, "created_at": PO.iso(self.deps.t)})
+
+    def held(self, n=7):
+        self.claim(T.mkcard(n, labels=["plan-approval"]))
+        self.assertTrue(self.has_job(n, "plan"))
+        self.assertIn("planning only", self.job(n, "plan")["prompt"])
+        self.assertFalse(self.has_job(n, "builder"))
+        self.finish(n, "plan", text="1. change poller_stages.py")
+        self.tick()
+
+    def assert_held(self, n=7):
+        self.assertEqual(self.board.card(n)["status"], "Awaiting approval")
+        self.assertFalse(self.has_job(n, "builder"))
+        self.assertFalse(self.cs(n)["active"])
+        self.assertTrue(self.cs(n)["plan_hold"])
+
+    def test_no_opt_in_is_unchanged(self):
+        self.claim(T.mkcard(7))
+        self.assertTrue(self.has_job(7, "builder"))
+        self.assertFalse(self.has_job(7, "plan"))
+        self.claim(T.mkcard(8, labels=["approved"]))  # approved alone opts nothing in
+        self.assertTrue(self.has_job(8, "builder"))
+
+    def test_opt_in_posts_plan_and_holds(self):
+        self.held()
+        self.assert_held()
+        plans = [c for c in self.board.comments(7) if "<!-- gm-agent plan -->" in c]
+        self.assertEqual(len(plans), 1)
+        self.assertIn("1. change poller_stages.py", plans[0])
+        self.assertIn("plan_posted", [e["event"] for e in self.ledger()])
+        self.tick()
+        self.tick()
+        self.assert_held()
+
+    def test_owner_label_proceeds_to_builder(self):
+        self.held()
+        self.label("amnon89")
+        self.tick()
+        self.assertTrue(self.has_job(7, "builder"))
+        self.assertEqual(self.board.card(7)["status"], "In progress")
+        self.assertTrue(self.cs(7)["active"])
+        self.assertIn("plan_approved", [e["event"] for e in self.ledger()])
+        self.finish(7, "builder")
+        self.tick()
+        self.assertTrue(self.has_job(7, "reviewer"))  # the rest of the pipeline runs as before
+
+    def test_non_owner_label_is_ignored_once(self):
+        self.held()
+        self.label("mallory")
+        self.tick()
+        self.tick()
+        self.assert_held()
+        ignored = [c for c in self.board.comments(7) if "not the board owner" in c]
+        self.assertEqual(len(ignored), 1)
+        self.assertIn("mallory", ignored[0])
+        self.assertEqual([e["actor"] for e in self.ledger() if e["event"] == "approval_ignored"], ["mallory"])
+
+    def test_newer_plan_after_approval_removes_label_and_holds(self):
+        self.held()
+        self.label("amnon89")
+        self.board.set_status("I7", "Ready")  # owner sends it back for a new plan before the poller saw the label
+        self.tick()
+        self.assertTrue(self.has_job(7, "plan"))
+        self.assertFalse(self.has_job(7, "builder"))
+        self.finish(7, "plan", text="2. revised plan")
+        self.tick()
+        self.tick()
+        self.assert_held()
+        self.assertEqual(self.board.removed, [(7, "approved")])
+        self.assertNotIn("approved", self.board.card(7)["labels"])
+        self.assertTrue(any("re-approval needed" in c for c in self.board.comments(7)))
+        self.assertIn("approval_voided", [e["event"] for e in self.ledger()])
+        self.label("amnon89")  # re-approved after the new plan: proceeds
+        self.tick()
+        self.assertTrue(self.has_job(7, "builder"))
+
+    def test_plan_job_does_not_run_the_suite(self):
+        self.claim(T.mkcard(7, labels=["plan-approval"]))
+        verify = self.job(7, "plan")["verify_cmd"]
+        self.assertNotIn("tests/run_all.py", verify)
+        self.assertEqual(verify[1:], ["-c", "pass"])
+
+    def test_plan_ignores_failing_verify(self):
+        self.claim(T.mkcard(7, labels=["plan-approval"]))
+        self.finish(7, "plan", text="1. change poller_stages.py", verify=1)  # red baseline / flaky suite
+        self.tick()
+        self.assert_held()
+        self.assertTrue(any("<!-- gm-agent plan -->" in c for c in self.board.comments(7)))
+        self.assertNotEqual(self.board.card(7)["status"], "Blocked")
+
+    def test_prelabelled_approved_is_voided_by_first_plan(self):
+        self.board.events.append({"id": 99, "event": "labeled", "label": {"name": "approved"},
+                                  "actor": {"login": "amnon89"}, "created_at": PO.iso(self.deps.t - 100)})
+        self.claim(T.mkcard(7, labels=["plan-approval", "approved"]))
+        self.assertTrue(self.has_job(7, "plan"))  # the label does not skip planning
+        self.finish(7, "plan", text="1. change poller_stages.py")
+        self.tick()
+        self.tick()
+        self.assert_held()
+        self.assertEqual(self.board.removed, [(7, "approved")])
+        self.assertIn("approval_voided", [e["event"] for e in self.ledger()])
+
+
 if __name__ == "__main__":
     unittest.main(argv=sys.argv[:1])
