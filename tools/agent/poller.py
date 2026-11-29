@@ -437,7 +437,10 @@ class Poller:
             cs["number"], card.get("title", ""), cs["goal"], ", ".join(cs["scope"]), cs["acceptance"])
         if stage == "builder":
             p = head + "\nYou are the builder. Follow CLAUDE.md. Add a regression test, run the acceptance command, " \
-                       "and commit nothing outside the scope.\n"
+                       "and commit nothing outside the scope.\n" \
+                       "Run Python only as %s (CLAUDE.md's C:/Users/Amnon path is not readable here), one plain " \
+                       "command per call: no pipes, no chaining, no redirects. Baseline: run tests/run_all.py once first.\n" \
+                       % self.cfg["agent_python"]
             if cs.get("findings"):
                 p += "\nReviewer findings from the previous round (fix these):\n%s\n" % cs["findings"]
             if cs.get("new_comments"):

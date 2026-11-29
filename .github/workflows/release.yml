@@ -32,7 +32,7 @@ jobs:
         run: |
           last=$(git describe --tags --abbrev=0 2>/dev/null || true)
           range=${last:+$last..}HEAD
-          git log --first-parent --pretty='- %s' $range > notes.md
+          git log --first-parent --pretty='- %s' "$range" > notes.md
           if [ ! -s notes.md ]; then echo "nothing merged since ${last:-start}"; exit 0; fi
           ver=$(sed -n 's/^## Version: *//p' UpgradeScout.toc | tr -d '\r')
           echo "tag=v${ver}-beta.$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
