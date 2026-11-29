@@ -45,6 +45,15 @@ def toc():
     return meta, files
 
 
+def icon_file(meta):
+    """Repo path of the file `## IconTexture:` names when it is ours (Interface, AddOns, UpgradeScout, ...)."""
+    m = re.match(r"(?i)^Interface[\\/]AddOns[\\/]UpgradeScout[\\/](.+)$", meta.get("IconTexture", ""))
+    if not m:
+        return None
+    rel = m.group(1).replace("\\", "/")
+    return rel if os.path.splitext(rel)[1] else rel + ".tga"  # the client takes the path without extension
+
+
 def toc_check():
     meta, files = toc()
     errs = []
@@ -53,6 +62,9 @@ def toc_check():
     if not re.fullmatch(r"\d+\.\d+\.\d+", meta.get("Version", "")):
         errs.append(f"bad Version {meta.get('Version')!r}")
     errs += [f"listed file missing: {f}" for f in files if not os.path.isfile(os.path.join(ROOT, f))]
+    icon = icon_file(meta)
+    if icon and not os.path.isfile(os.path.join(ROOT, icon)):
+        errs.append(f"IconTexture file missing: {icon}")
     print("\n".join(errs) or f"toc ok ({meta['Version']}, interface {meta['Interface']})")
     return 1 if errs else 0
 
@@ -66,6 +78,9 @@ def package(outdir=None):
     with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as zf:
         for f in ["UpgradeScout.toc"] + [f for f in files if f != "UpgradeScout.toc"]:
             zf.write(os.path.join(ROOT, f), f"UpgradeScout/{f}")  # addon files only: no tests, docs, tools
+        icon = icon_file(meta)
+        if icon:
+            zf.write(os.path.join(ROOT, icon), f"UpgradeScout/{icon}")
     print(z)
     return 0
 
