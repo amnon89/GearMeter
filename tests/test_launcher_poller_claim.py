@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Pins the poller split: claim handlers live in poller_claim.ClaimMixin (behavior is covered by
 test_launcher_poller.py)."""
+import json
 import os
 import sys
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -54,60 +56,144 @@ class _Board:
         self.set.append((item_id, status))
 
 
-def _stub(closed, open_prs, state):
-    claimed, said = [], []
+LEDGER_TS = "2026-01-01T10:00:00Z"
+BLOCK_ERR = "dependency #5 is not closed: wait for it or remove it"
 
-    class Stub:
-        cfg = {"repo": "r", "owner": "o"}
-        pol = PO.P.load_policy() if hasattr(PO.P, "load_policy") else None
-        board = _Board()
+
+def _stub(closed, open_prs, events=(), not_planned=()):
+    """Fake poller: gh lists `closed` (completed) / `not_planned` issues and `open_prs` agent PRs; the ledger is a
+    real temp jsonl seeded with `events`."""
+    claimed, said, ledger = [], [], []
+    fd, path = tempfile.mkstemp(suffix=".jsonl")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        for ev in events:
+            f.write(json.dumps(ev) + "\n")
+
+    class Stub(M.ClaimMixin):
+        cfg = {"repo": "r", "owner": "o", "ledger_path": path}
+        pol = PO.P.load_policy()
         _spent = lambda self, s: 0
         _claim_one = lambda self, c: claimed.append(c["number"])
         _save_state = lambda self: None
         say = lambda self, n, t, mention=False: said.append((n, t))
-        ledger = lambda self, *a, **k: None
         active = lambda self: {}
+
+        def ledger(self, event, **kw):
+            ledger.append(dict(kw, event=event))
 
         def gh_json(self, argv, default):
             if "issue" in argv:
-                return [{"number": n} for n in closed]
+                return ([{"number": n, "stateReason": "COMPLETED"} for n in closed]
+                        + [{"number": n, "stateReason": "NOT_PLANNED"} for n in not_planned])
             return [{"headRefName": "agent/%d-x" % n} for n in open_prs]
 
     s = Stub()
-    s.state = state
-    return s, claimed, said
+    s.board = _Board()
+    s.state = {"cards": {}}
+    s.ledger_path = path
+    return s, claimed, said, ledger
+
+
+def _blocked_ev(card, errors=(BLOCK_ERR,), event="lint_blocked", ts=LEDGER_TS):
+    return {"ts": ts, "event": event, "card": card, "errors": list(errors)}
 
 
 class TestDependencyRelease(unittest.TestCase):
-    def _card(self, n, status, deps, scope):
-        return {"number": n, "item_id": "i%d" % n, "status": status, "state": "open", "author": "o",
-                "goal": "g", "scope": scope, "acceptance": "python tests/x.py", "tier": "light", "level": "light",
-                "model": "sonnet", "effort": "medium", "est_tokens": 1, "depends_on": deps, "type": "feature"}
+    def _card(self, n, status, deps, scope, since=LEDGER_TS, **kw):
+        c = {"number": n, "item_id": "i%d" % n, "status": status, "state": "open", "author": "o",
+             "goal": "g", "scope": scope, "acceptance": "python tests/x.py", "tier": "light", "level": "light",
+             "model": "sonnet", "effort": "medium", "est_tokens": 1, "depends_on": deps, "type": "feature",
+             "ready_since": since}
+        c.update(kw)
+        return c
 
-    def test_blocked_card_returns_to_ready_when_dependency_closes(self):
-        s, _, _ = _stub([5], [], {"cards": {}, "dep_blocked": [7]})
-        if s.pol is None:
-            self.skipTest("no policy loader")
-        M.ClaimMixin._claim(s, [self._card(7, "Blocked", [5], ["tests/a.py"])])
-        self.assertIn(("i7", "Ready"), s.board.set)
-        self.assertEqual(s.state["dep_blocked"], [])
+    def tearDown(self):
+        for p in getattr(self, "_paths", []):
+            os.remove(p)
 
-    def test_blocked_card_stays_while_dependency_open(self):
-        s, _, _ = _stub([], [], {"cards": {}, "dep_blocked": [7]})
-        if s.pol is None:
-            self.skipTest("no policy loader")
-        M.ClaimMixin._claim(s, [self._card(7, "Blocked", [5], ["tests/a.py"])])
+    def _run(self, cards, closed=(), open_prs=(), events=(), not_planned=()):
+        s, claimed, said, ledger = _stub(closed, open_prs, events, not_planned)
+        self._paths = getattr(self, "_paths", []) + [s.ledger_path]
+        M.ClaimMixin._claim(s, cards)
+        return s, claimed, said, ledger
+
+    def test_policy_really_loads(self):
+        self.assertIn("lock_units", PO.P.load_policy())
+
+    def test_dep_only_block_released_when_dep_done(self):
+        s, _, said, ledger = self._run([self._card(7, "Blocked", [5, 6], ["tests/a.py"])], closed=[5, 6],
+                                       events=[_blocked_ev(7, [BLOCK_ERR, BLOCK_ERR.replace("#5", "#6")])])
+        self.assertEqual(s.board.set, [("i7", "Ready")])
+        self.assertEqual(said, [(7, "released: dependencies #5, #6 done")])
+        self.assertEqual([e["event"] for e in ledger], ["dep_released"])
+
+    def test_released_when_dependency_card_status_is_done(self):
+        dep = self._card(5, "Done", [], ["tests/b.py"])
+        s, _, _, _ = self._run([self._card(7, "Blocked", [5], ["tests/a.py"]), dep], events=[_blocked_ev(7)])
+        self.assertEqual(s.board.set, [("i7", "Ready")])
+
+    def test_legacy_lint_blocked_event_released(self):
+        # event as the old poller wrote it: no "reason" field, full lint wording
+        ev = {"ts": LEDGER_TS, "event": "lint_blocked", "card": 7, "errors": [BLOCK_ERR]}
+        s, _, _, _ = self._run([self._card(7, "Blocked", [5], ["tests/a.py"])], closed=[5], events=[ev])
+        self.assertEqual(s.board.set, [("i7", "Ready")])
+
+    def test_stays_blocked_while_dependency_open(self):
+        s, _, said, ledger = self._run([self._card(7, "Blocked", [5], ["tests/a.py"])], events=[_blocked_ev(7)])
+        self.assertEqual((s.board.set, said, ledger), ([], [], []))
+
+    def test_human_reblock_after_event_not_released(self):
+        s, _, _, _ = self._run([self._card(7, "Blocked", [5], ["tests/a.py"], since="2026-01-01T11:00:00Z")],
+                               closed=[5], events=[_blocked_ev(7)])
         self.assertEqual(s.board.set, [])
 
+    def test_status_within_60s_of_event_still_released(self):
+        s, _, _, _ = self._run([self._card(7, "Blocked", [5], ["tests/a.py"], since="2026-01-01T10:00:50Z")],
+                               closed=[5], events=[_blocked_ev(7)])
+        self.assertEqual(s.board.set, [("i7", "Ready")])
+
+    def test_later_block_for_other_reason_not_released(self):
+        evs = [_blocked_ev(7), _blocked_ev(7, event="failure", ts="2026-01-01T10:05:00Z")]
+        s, _, _, _ = self._run([self._card(7, "Blocked", [5], ["tests/a.py"], since="2026-01-01T10:05:00Z")],
+                               closed=[5], events=evs)
+        self.assertEqual(s.board.set, [])
+
+    def test_non_dependency_error_block_not_released(self):
+        ev = _blocked_ev(7, [BLOCK_ERR, "missing field 'goal': fill it in on the card"])
+        s, _, _, _ = self._run([self._card(7, "Blocked", [5], ["tests/a.py"])], closed=[5], events=[ev])
+        self.assertEqual(s.board.set, [])
+
+    def test_wont_do_dependency_stays_blocked_with_one_comment(self):
+        s, _, said, _ = self._run([self._card(7, "Blocked", [5], ["tests/a.py"])], not_planned=[5],
+                                  events=[_blocked_ev(7)])
+        self.assertEqual(s.board.set, [])
+        self.assertEqual(len(said), 1)
+        self.assertIn("#5", said[0][1])
+        M.ClaimMixin._claim(s, [self._card(7, "Blocked", [5], ["tests/a.py"])])  # next tick: no second comment
+        self.assertEqual(len(said), 1)
+
+    def test_new_dependency_block_records_reason_deps(self):
+        s, _, _, ledger = self._run([self._card(7, "Ready", [5], ["tests/a.py"])])
+        self.assertEqual(s.board.set, [("i7", "Blocked")])
+        self.assertEqual(ledger[0]["event"], "lint_blocked")
+        self.assertEqual(ledger[0]["reason"], "deps")
+        self.assertEqual(ledger[0]["errors"], [BLOCK_ERR])
+
+    def test_non_dependency_block_has_no_reason(self):
+        _, _, _, ledger = self._run([self._card(7, "Ready", [5], ["tests/a.py"], goal="")])
+        self.assertNotIn("reason", ledger[0])
+
     def test_scope_locked_while_pr_open(self):
-        s, claimed, _ = _stub([], [3], {"cards": {"3": {"number": 3, "active": False, "scope": ["tests/a.py"]}}})
-        if s.pol is None:
-            self.skipTest("no policy loader")
-        M.ClaimMixin._claim(s, [self._card(8, "Ready", [], ["tests/a.py"])])
+        owner = self._card(3, "In review", [], ["tests/a.py"])
+        _, claimed, _, _ = self._run([owner, self._card(8, "Ready", [], ["tests/a.py"])], open_prs=[3])
         self.assertEqual(claimed, [])
-        s2, claimed2, _ = _stub([], [], {"cards": {"3": {"number": 3, "active": False, "scope": ["tests/a.py"]}}})
-        M.ClaimMixin._claim(s2, [self._card(8, "Ready", [], ["tests/a.py"])])
+        _, claimed2, _, _ = self._run([owner, self._card(8, "Ready", [], ["tests/a.py"])], open_prs=[])
         self.assertEqual(claimed2, [8])
+
+    def test_own_open_pr_scope_does_not_block_rework(self):
+        # a card with its own open PR is excluded by lint (open agent PR), but never by its own scope
+        _, _, said, _ = self._run([self._card(8, "Ready", [], ["tests/a.py"])], open_prs=[8])
+        self.assertNotIn("overlaps", " ".join(t for _, t in said))
 
 
 if __name__ == "__main__":
