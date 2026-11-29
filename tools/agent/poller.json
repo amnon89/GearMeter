@@ -8,7 +8,7 @@
   "state_path": "C:\\agent\\state\\poller-state.json",
   "ledger_path": "C:\\agent\\state\\ledger.jsonl",
   "pause_path": "C:\\agent\\state\\pause",
-  "control_issue": null,
+  "control_issue": 12,
   "poll_s": 90,
   "quota_pause_min": 60,
   "wont_do_status": "Won't do"
