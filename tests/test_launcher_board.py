@@ -459,7 +459,7 @@ class S(unittest.TestCase):
         os.makedirs(os.path.join(self.root, ".claude"))
         self.addCleanup(__import__("shutil").rmtree, self.root, True)
 
-    def sync(self, cards, event, arg=None, transcript=None, comments=None):
+    def sync(self, cards, event, arg=None, transcript=None, comments=None, cache_path=None):
         import io
         f = Fake(page(cards), {})
         api_calls = []
@@ -468,7 +468,8 @@ class S(unittest.TestCase):
             api_calls.append((method, path, body))
             return comments if method == "GET" and comments is not None else []
         err = io.StringIO()
-        B.session_sync("sid-1", event, arg, transcript, transport=f, api=api, cfg=CFG, root=self.root, err=err, now=0)
+        B.session_sync("sid-1", event, arg, transcript, transport=f, api=api, cfg=CFG, root=self.root, err=err, now=0,
+                       cache_path=cache_path or os.path.join(self.root, "none.txt"))
         return f, api_calls, err.getvalue()
 
     def card(self, n=7, sid="sid-1 C:/wt/card-7"):
@@ -479,10 +480,18 @@ class S(unittest.TestCase):
         self.assertEqual((len(f.calls), api, err), (1, [], ""))  # one read, nothing written
 
     def test_cache_miss_makes_no_call(self):
-        with open(os.path.join(self.root, ".claude", "card-sessions.txt"), "w") as fh:
+        cp = os.path.join(self.root, ".claude", "card-sessions.txt")
+        with open(cp, "w") as fh:
             fh.write("other C:/x\n")
-        f, api, err = self.sync([self.card()], "start")
+        f, api, err = self.sync([self.card()], "start", cache_path=cp)
         self.assertEqual((f.calls, api, err), ([], [], ""))
+
+    def test_cache_path_follows_poller_config(self):
+        self.assertEqual(B._cache_path(self.root, {"card_sessions_path": "X:/c/s.txt"}), "X:/c/s.txt")
+        # without config it resolves under a .claude dir, named exactly as the poller writes it
+        p = B._cache_path(self.root, {})
+        self.assertEqual(os.path.basename(p), "card-sessions.txt")
+        self.assertEqual(os.path.basename(os.path.dirname(p)), ".claude")
 
     def test_start_sets_in_progress(self):
         f, api, _ = self.sync([self.card()], "start")

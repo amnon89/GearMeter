@@ -475,10 +475,27 @@ def _read_state(root):
     return str(st.get("stage") or "unknown"), str(st.get("round") or "unknown")
 
 
-def _cache_says_not_card(session_id, root):
+def _cache_path(root, cfg=None):
+    """Where the poller writes card-sessions.txt: its configured path, else the main checkout's
+    .claude (a worktree shares the main checkout's git common dir), else this root's."""
+    if cfg and cfg.get("card_sessions_path"):
+        return cfg["card_sessions_path"]
+    base = root
+    try:
+        r = subprocess.run(["git", "-C", root, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                           capture_output=True, encoding="utf-8", timeout=5)
+        common = (r.stdout or "").strip()
+        if r.returncode == 0 and common:
+            base = os.path.dirname(common)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return os.path.join(base, ".claude", "card-sessions.txt")
+
+
+def _cache_says_not_card(session_id, path):
     """True only when the local cache exists and lacks the id (no network call needed)."""
     try:
-        with open(os.path.join(root, ".claude", "card-sessions.txt"), encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             ids = [ln.split(None, 1)[0] for ln in f if ln.strip()]
     except OSError:
         return False
@@ -486,7 +503,7 @@ def _cache_says_not_card(session_id, root):
 
 
 def session_sync(session_id, event, arg=None, transcript_path=None, transport=None, api=None,
-                 cfg=None, root=None, err=None, now=None):
+                 cfg=None, root=None, err=None, now=None, cache_path=None):
     """Returns nothing; raises ValueError only for a bad event/status (before any I/O)."""
     import time
     if event == "status":
@@ -496,9 +513,16 @@ def session_sync(session_id, event, arg=None, transcript_path=None, transport=No
         raise ValueError("event must be start, stop or status")
     session_id = (session_id or "").strip()
     root = root or REPO_ROOT
-    if not session_id or _cache_says_not_card(session_id, root):
+    if not session_id:
         return
-    cfg = cfg or load_config()
+    try:
+        cfg = cfg or load_config()
+    except (OSError, ValueError):
+        cfg = {}
+    if _cache_says_not_card(session_id, cache_path or _cache_path(root, cfg)):
+        return
+    if not cfg:
+        cfg = load_config()
     api = api or gh_api()
     board = Board(transport or gh_transport(), cfg, rest=gh_rest())
     cards = [c for c in board.read() if c["session"].split(None, 1)[:1] == [session_id]]
