@@ -69,20 +69,21 @@ class SessionsMixin:
             if rc != 0 or not self._wait_registry(sid):
                 raise RuntimeError("session %s did not appear in the registry" % sid)
         except Exception as e:
-            self._spawn_failed(cs, card, repo, rel, wt, sid, e)
+            self._spawn_failed(cs, card, repo, rel, wt, sid, e, drop_branch=not exists)
             return
         cs.update(desktop=True, desktop_session_id=sid, worktree=wt, last_event_iso=self._iso_now())
         self._set_session(card, sid, wt)  # only after the registry shows it
         self.ledger("desktop_spawn", card=n, session=sid, worktree=wt)
         self._save_state()
 
-    def _spawn_failed(self, cs, card, repo, rel, wt, sid, err):
-        """Undo a half-made spawn: stop the session, drop the worktree and branch, Blocked + comment."""
+    def _spawn_failed(self, cs, card, repo, rel, wt, sid, err, drop_branch=True):
+        """Undo a half-made spawn: stop the session, drop the worktree, Blocked + comment. The branch is
+        deleted only if this spawn created it: a rework's existing branch holds earlier rounds' work."""
         n = cs["number"]
         cs["active"] = False
         for step in ((["claude", "stop", sid], True) if sid else None,
                      (["worktree", "remove", "--force", rel], False),
-                     (["branch", "-D", cs["branch"]], False)):
+                     (["branch", "-D", cs["branch"]], False) if drop_branch else None):
             if not step:
                 continue
             try:
