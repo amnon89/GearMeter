@@ -78,6 +78,33 @@ class Lint(unittest.TestCase):
         self.assertEqual(L(card(effort="high", type="debug")), [])
         self.assertEqual(L(card(effort="high", type="profile")), [])
 
+    def test_lint_haiku_easy_docs(self):
+        self.assertEqual(L(card(model="haiku", tier="easy", type="docs", est_tokens=1000)), [])
+        self.assertTrue(L(card(model="haiku", tier="medium", type="docs", est_tokens=1000)))
+
+    def test_lint_effort_high_bug(self):
+        self.assertEqual(L(card(effort="high", type="bug")), [])
+        self.assertTrue(L(card(effort="high", type="chore")))
+
+    def test_lint_gate_merge_policy_scope_needs_hard(self):
+        for s in ("tools/ci/gates.py", "tools/ci/cli.py", "tools/agent/policy.py", "tools/agent/poller_lifecycle.py"):
+            errs = L(card(scope=["README.md", s]))
+            self.assertTrue(errs, s)
+            self.assertIn("tier hard", " ".join(errs), s)
+            self.assertEqual(L(card(scope=["README.md", s], tier="hard", model="opus", est_tokens=1000)), [], s)
+            self.assertTrue(L(card(scope=[s], tier="hard", model="sonnet", est_tokens=1000)), s)
+
+    def test_lint_hard_scope_alone_fails_on_that_rule(self):
+        errs = L(card(scope=["tools/ci/gates.py"]))
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("tier hard", errs[0])
+
+    def test_lint_hard_scope_not_dodged_by_unnormalised_path(self):
+        for s in ("./tools/ci/gates.py", "tools/ci//gates.py", "tools/./agent/policy.py"):
+            errs = L(card(scope=[s]))
+            self.assertTrue(any("tier hard" in e for e in errs), (s, errs))
+            self.assertEqual(L(card(scope=[s], tier="hard", model="opus", est_tokens=1000)), [], s)
+
     def test_lint_acceptance_regex_accepts(self):
         self.assertEqual(L(card(acceptance=PY + " tests/run_all.py")), [])
         self.assertEqual(L(card(acceptance="python3 tests/test_x.py -k=a.b")), [])
