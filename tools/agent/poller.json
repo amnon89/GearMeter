@@ -11,5 +11,6 @@
   "control_issue": 12,
   "poll_s": 90,
   "quota_pause_min": 60,
-  "wont_do_status": "Won't do"
+  "wont_do_status": "Won't do",
+  "merge_on_done": false
 }

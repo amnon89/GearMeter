@@ -2,7 +2,8 @@
   cli.py toc-check          validate .toc (interface, version, listed files)
   cli.py package [OUTDIR]   build UpgradeScout-<ver>.zip (addon files only)
   cli.py weight-check BASE  list >15% numeric moves in UpgradeScout.lua vs BASE
-  cli.py merge-gate PR      decide merge|blocked|wait for a PR (needs gh auth)
+  cli.py merge-gate PR [--done]  decide merge|blocked|wait for a PR (needs gh auth);
+                            --done = the Done drag is the approval (poller; run from a trusted checkout)
   cli.py board-move PR|ID STATUS   move the card (needs PROJECT_PAT as GH_TOKEN)
   cli.py board-stuck        move stale In-progress cards to Blocked
   cli.py revert-plan 12,15   PRs to revert, newest-first, incl. 'Depends on #N' dependents
@@ -82,18 +83,25 @@ def gh_json(*a):
     return json.loads(sh("gh", *a))
 
 
-def merge_gate(pr):
+def merge_gate(pr, done=False):
+    """done=True: the Done drag is the approval (poller path). Run from a trusted checkout, so the
+    PR's head is fetched and diffed explicitly instead of trusting HEAD."""
     info = gh_json("pr", "view", str(pr), "--json", "labels,files,body,reviews,statusCheckRollup,baseRefName")
     paths = [f["path"] for f in info["files"]]
     base = info["baseRefName"]
-    diff = sh("git", "diff", "-U0", f"origin/{base}...HEAD", "--", "UpgradeScout.lua", check=False)
+    head = "HEAD"
+    if done:
+        head = f"refs/gate/pr-{pr}"  # named ref: FETCH_HEAD is ambiguous after a multi-ref fetch
+        sh("git", "fetch", "origin", base, f"+pull/{pr}/head:{head}")
+    diff = sh("git", "diff", "-U0", f"origin/{base}...{head}", "--", "UpgradeScout.lua", check=done)  # done: a missing ref must fail loudly, not pass as an empty diff
     mv = gates.weight_moves(diff)
     schema = bool(re.search(r"^[+-].*(DEFAULTS|InitDB|UpgradeScoutDB)", diff, re.M))
     verdict, cycles = gates.latest_verdict(info["reviews"])
     approved = verdict == "APPROVE"
     checks = info["statusCheckRollup"] or []
-    ci = bool(checks) and all(c.get("status") == "COMPLETED" and c.get("conclusion") == "SUCCESS" for c in checks)
+    ci = gates.ci_green(checks)
     d = gates.merge_decision({
+        "human_approved": done,
         "labels": [l["name"] for l in info["labels"]], "paths": paths, "ci_green": ci, "approved": approved,
         "cycles": cycles, "weight_moves": mv,
         "weights_changed": bool(mv) or bool(re.search(r"^[+-]\s*\w+\s*=\s*-?\d", diff, re.M)),
@@ -200,7 +208,7 @@ def main():
     c = ARGS[0] if ARGS else ""
     a = ARGS[1:]
     fn = {"toc-check": lambda: toc_check(), "package": lambda: package(*a[:1]), "weight-check": lambda: weight_check(a[0]),
-          "merge-gate": lambda: merge_gate(a[0]), "board-move": lambda: board_move(a[0], a[1]),
+          "merge-gate": lambda: merge_gate(a[0], "--done" in a[1:]), "board-move": lambda: board_move(a[0], a[1]),
           "board-stuck": lambda: board_stuck(), "revert-plan": lambda: revert_plan(" ".join(a)), "notify": lambda: notify(a[0], " ".join(a[1:]))}.get(c)
     if not fn:
         print(__doc__)

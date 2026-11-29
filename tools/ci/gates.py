@@ -71,11 +71,24 @@ def cites_source(pr_body):
 
 
 # --- merge gate -------------------------------------------------------------
+PASSING = ("SUCCESS", "SKIPPED", "NEUTRAL")
+
+
+def ci_green(checks):
+    """statusCheckRollup entries: every check COMPLETED and SUCCESS/SKIPPED/NEUTRAL. Skipped jobs
+    (review/fix on a PR that doesn't need them) must not keep a PR red; anything else must."""
+    checks = checks or []
+    return bool(checks) and all(c.get("status") == "COMPLETED" and c.get("conclusion") in PASSING for c in checks)
+
+
 def merge_decision(pr):
     """pr: dict with ci_green, approved, cycles, labels, paths, weight_moves, schema_changed,
-    has_migration, cites_source. Returns (action, reasons) action in merge|blocked|wait."""
+    has_migration, cites_source. Returns (action, reasons) action in merge|blocked|wait.
+    pr["human_approved"] (the Done drag) replaces the shift:auto label and the review APPROVE;
+    protected paths, weight, schema and CI rules still apply."""
     reasons = []
-    if "shift:auto" not in pr.get("labels", []):
+    human = bool(pr.get("human_approved"))
+    if not human and "shift:auto" not in pr.get("labels", []):
         return "wait", ["no shift:auto label"]
     hits = protected_hits(pr.get("paths", []))
     if hits:
@@ -86,13 +99,13 @@ def merge_decision(pr):
         reasons.append("weight change without cited source")
     if pr.get("schema_changed") and not pr.get("has_migration"):
         reasons.append("SavedVariables schema change without migration test")
-    if pr.get("cycles", 0) >= 5 and not pr.get("approved"):
+    if pr.get("cycles", 0) >= 5 and not pr.get("approved") and not human:
         reasons.append("5 review cycles without approval")
     if reasons:
         return "blocked", reasons
     if not pr.get("ci_green"):
         return "wait", ["CI not green"]
-    if not pr.get("approved"):
+    if not pr.get("approved") and not human:
         return "wait", ["not approved yet"]
     return "merge", []
 

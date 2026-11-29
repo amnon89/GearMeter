@@ -88,6 +88,7 @@ The goal is an autonomous SDLC. Card sessions run unattended through quality gat
 - Untested: `--bg --resume … "/desktop"` on a session that was already moved to the app once and then closed.
 - Untested: `/clear` inside a desktop card session. With the worktree layout it's moot (no handoff in that folder), and the `agent/*` branch check covers it.
 - Worktree cleanup on Done (`git worktree remove`, `claude rm <id>`) belongs in the Done handler.
-- #11/#13/#14 get rewritten as event handlers on top of this.
-- To build: the `Session` board field; `board.py session-sync`; the Scope lock-unit vocabulary in `policy.lint()`; overlap-aware claiming and `max_parallel` in the poller; the merge queue; the Amnon-only comment forwarder; the `approved` label gate.
+- #11 done: poller `_merge_done` (Done drag merges the card's PR), `merge_on_done` off by default. #13/#14 get rewritten as event handlers on top of this.
+- To build (cards #16-#24 on board #2; #24 splits `poller.py` first): the `Session` board field; `board.py session-sync`; the Scope lock-unit vocabulary in `policy.lint()`; dependency release and Scope-held-until-merge in the poller; the merge queue; the Amnon-only comment forwarder; the `approved` label gate; card sessions as unattended desktop sessions (#23).
 - Lock units are a declared Scope. Nothing yet checks that a session's diff stays inside it. Plan: make an out-of-scope diff fail the proof stage.
+- Session -> card: nothing creates a card for an interactive session (rule "one board card per session" is manual). Add a session-start hook that creates or links a card and then keeps its Status in step with the session automatically (e.g. In progress while working, In review at PR); adopting an existing interactive session in the watcher is the harder case and comes after.
