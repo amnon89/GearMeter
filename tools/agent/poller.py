@@ -188,6 +188,11 @@ class RealDeps:
 
     def suite(self, cwd):
         """Full suite in the card's worktree; exit code 2 means the validation lock is held."""
+        lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ValidationLock.ps1")
+        rc, out = self._run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                             ". '%s'; if (Get-ValidationLock) { exit 2 } else { exit 0 }" % lib.replace("'", "''")], cwd)
+        if rc == 2:  # read-only check: held by a deploy; never take or delete the lock here
+            return 2, "validation lock held"
         return self._run([sys.executable, os.path.join("tests", "run_all.py")], cwd)
 
     def clock(self):

@@ -12,6 +12,7 @@ from poller_lifecycle import POLLER_ROOT
 
 COUNT_RE = re.compile(r"(\d+)/(\d+) regression tests passed\.")
 LOCK_HELD = 2
+MAX_TRIES = 3
 
 
 class MergeMixin:
@@ -76,34 +77,51 @@ class MergeMixin:
         cs = self.state["cards"].get(str(n)) or {}
         wt = cs.get("worktree") or os.path.join(self.cfg["agent_repo"], "wt", "card-%d" % n)
         git = self.deps.git
-        rc, out = git(GIT_NOHOOKS + ["fetch", "origin"], wt)
-        if rc != 0:
-            self.ledger("merge_failed", card=n, pr=pr, detail="fetch: " + str(out)[-200:])
-            return
-        rc, out = git(GIT_NOHOOKS + ["rebase", "origin/" + base], wt)
-        if rc != 0:
-            git(GIT_NOHOOKS + ["rebase", "--abort"], wt)
-            return self._mq_send_back(e, c, cs, "Rebase onto origin/%s conflicted:\n%s" % (base, self._excerpt(out)))
-        rc, out = self.deps.suite(wt)
-        if rc == LOCK_HELD:
-            self.ledger("merge_queue_held", card=n, pr=pr)
-            return
-        why = self._suite_problem(rc, out, cs.get("verified_y") or 0)
-        if why:
-            return self._mq_send_back(e, c, cs, "%s\n%s" % (why, self._excerpt(out)))
-        rc, out = git(GIT_NOHOOKS + ["push", "--force-with-lease", "origin", "HEAD:refs/heads/" + branch], wt)
-        if rc != 0:
-            self.ledger("merge_failed", card=n, pr=pr, detail="push: " + str(out)[-200:])
-            return
+        if not e.get("pushed"):  # already rebased, proven and pushed: only the merge itself is left
+            rc, out = git(GIT_NOHOOKS + ["fetch", "origin"], wt)
+            if rc != 0:
+                return self._mq_fail(e, c, pr, "fetch: " + str(out)[-200:])
+            rc, out = git(GIT_NOHOOKS + ["rebase", "origin/" + base], wt)
+            if rc != 0:
+                git(GIT_NOHOOKS + ["rebase", "--abort"], wt)
+                return self._mq_send_back(e, c, cs, "Rebase onto origin/%s conflicted:\n%s" % (base, self._excerpt(out)))
+            rc, out = self.deps.suite(wt)
+            if rc == LOCK_HELD:
+                self.ledger("merge_queue_held", card=n, pr=pr)
+                return
+            why = self._suite_problem(rc, out, cs.get("verified_y") or 0)
+            if why:
+                return self._mq_send_back(e, c, cs, "%s\n%s" % (why, self._excerpt(out)))
+            rc, out = git(GIT_NOHOOKS + ["push", "--force-with-lease", "origin", "HEAD:refs/heads/" + branch], wt)
+            if rc != 0:
+                return self._mq_fail(e, c, pr, "push: " + str(out)[-200:])
+            e["pushed"] = True  # the gate result above predates the push: re-check it before merging
+            rc, out = self.deps.gate(pr, self.cfg["gate_repo"] or POLLER_ROOT)
+            try:
+                act = json.loads(out.strip().splitlines()[-1]).get("action") if rc == 0 else None
+            except (ValueError, IndexError, AttributeError):
+                act = None
+            if act != "merge":
+                return  # CI on the new head is pending/red: retry only the gate next tick, no suite re-run
         rc, out = self.deps.gh(["pr", "merge", str(pr), "--repo", repo, "--squash", "--delete-branch"])
         if rc != 0:
-            self.ledger("merge_failed", card=n, pr=pr, detail=str(out)[-200:])
-            return
+            return self._mq_fail(e, c, pr, str(out)[-200:])
         self.ledger("merged_on_done", card=n, pr=pr, queue=True)
         self._mq_drop(e)
         self._clear_session(c)
         self.state["cards"].pop(str(n), None)
         self._save_state()
+
+    def _mq_fail(self, e, c, pr, detail):
+        """Transient fetch/push/merge failure: retry next tick, but give up (Blocked) after MAX_TRIES."""
+        n = e["n"]
+        e["tries"] = e.get("tries", 0) + 1
+        e.pop("pushed", None)  # a failed merge may mean the head moved: redo the rebase and suite
+        self.ledger("merge_failed", card=n, pr=pr, detail=detail)
+        if e["tries"] >= MAX_TRIES:
+            self._mq_drop(e)
+            self.board.set_status(c["item_id"], self.cfg["blocked_status"])
+            self.say(n, "merge failed %d times, giving up: %s" % (e["tries"], detail), mention=True)
 
     @staticmethod
     def _suite_problem(rc, out, verified_y):

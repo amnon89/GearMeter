@@ -132,6 +132,40 @@ class TestQueue(Base):
         self.assertEqual(self.merges(), [])
         self.assertIn("lost tests", self.cs(6)["findings"])
 
+    def test_post_push_gate_wait_defers_merge_without_rerunning_suite(self):
+        import json
+        self.done(8)
+        seq = [{"action": "merge", "reasons": []}, {"action": "wait", "reasons": ["CI"]},
+               {"action": "merge", "reasons": []}]
+        self.deps.gate = lambda pr, cwd: (0, json.dumps(seq.pop(0)))
+        self.tick()
+        self.assertEqual(self.merges(), [])
+        self.assertEqual(len(self.deps.suite_calls), 1)
+        self.tick()
+        self.assertEqual(len(self.merges()), 1)
+        self.assertEqual(len(self.deps.suite_calls), 1)
+
+    def test_merge_failures_are_capped_then_blocked(self):
+        self.done(9)
+        self.deps.gh = lambda argv: (1, "boom") if list(argv)[:2] == ["pr", "merge"] else TP.FakeDeps.gh(self.deps, argv)
+        for _ in range(M.MAX_TRIES + 2):
+            self.tick()
+        self.assertEqual(self.board.card(9)["status"], "Blocked")
+        self.assertEqual(len(self.deps.suite_calls), M.MAX_TRIES)
+        self.assertEqual(self.p.state["merge_queue"], [])
+
+    def test_realdeps_suite_returns_2_when_lock_held(self):
+        import poller as PO
+        seen = []
+        d = PO.RealDeps(None)
+
+        def run(argv, cwd=None):
+            seen.append(argv[0])
+            return (2, "") if argv[0] == "powershell" else (0, OK)
+        d._run = run
+        self.assertEqual(d.suite("wt")[0], 2)
+        self.assertEqual(seen, ["powershell"])
+
     def test_queue_off_keeps_direct_merge(self):
         self.p.cfg["merge_queue"] = False
         self.done(7)
