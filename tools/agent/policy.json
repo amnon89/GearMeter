@@ -6,7 +6,7 @@
   "week_cap": 6000000,
   "week_warn_frac": 0.8,
   "reserve_mult": 1.2,
-  "max_parallel": 3,
+  "max_parallel": 2,
   "lock_units": ["Cal", "Cal.Combat", "Sets", "Pair", "Doll", "PROFILES", "Parse", "UI"],
   "quota_pause_min": 60,
   "transient_pause_min": 15,
