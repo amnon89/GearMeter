@@ -524,6 +524,21 @@ class S(unittest.TestCase):
         self.assertEqual(api[-1][:2], ("PATCH", "repos/amnon89/GearMeter/issues/comments/99"))
         self.assertIn("unknown", api[-1][2]["body"])
 
+    def test_main_dash_reads_hook_stdin(self):
+        import io
+        seen = []
+        real, real_in = B.session_sync, sys.stdin
+        B.session_sync = lambda *a, **k: seen.append(a)
+        try:
+            for ev in ("start", "stop"):
+                sys.stdin = io.StringIO('{"session_id": "sid-9", "transcript_path": "/t.jsonl"}')
+                self.assertEqual(B.main(["board.py", "session-sync", "-", ev]), 0)
+            sys.stdin = io.StringIO("not json")  # garbage stdin must still exit 0
+            self.assertEqual(B.main(["board.py", "session-sync", "-", "start"]), 0)
+        finally:
+            B.session_sync, sys.stdin = real, real_in
+        self.assertEqual(seen, [("sid-9", "start", None, "/t.jsonl"), ("sid-9", "stop", None, "/t.jsonl")])
+
 
 if __name__ == "__main__":
     unittest.main(argv=sys.argv[:1])  # run_all.py passes the addon path as argv[1]
