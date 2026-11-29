@@ -677,5 +677,57 @@ class WorkerTests(Env):
         self.assertEqual(git(wt2, "rev-parse", "HEAD"), mine)
 
 
+class ParallelTests(Env):
+    def test_slots_run_jobs_concurrently(self):
+        live, peak, lock = [0], [0], threading.Lock()
+
+        def fake_run_job(job, job_dir, claude, empty_mcp=None, started=None):
+            with lock:
+                live[0] += 1
+                peak[0] = max(peak[0], live[0])
+            time.sleep(0.6)
+            with lock:
+                live[0] -= 1
+            return {"card": job["card"], "stage": job["stage"], "outcome": "ok",
+                    "attempt_id": job.get("attempt_id", "")}
+        orig = W.run_job
+        W.run_job = fake_run_job
+        self.addCleanup(setattr, W, "run_job", orig)
+        for n in (1, 2, 3):
+            W.write_job(self.jobs, self.job(card=n, slug="d%d" % n))
+        out = W.run_slots(self.jobs, FAKE, slots=2)
+        self.assertEqual(len(out), 2)  # one pass: only 2 slots, third job waits
+        self.assertEqual(peak[0], 2)
+        self.assertEqual(len([n for n in os.listdir(self.jobs) if n.endswith(".job.json")]), 1)
+
+    def test_slots_one_is_serial(self):
+        os.environ["GM_FAKE_MODE"] = "write"
+        for n in (1, 2):
+            W.write_job(self.jobs, self.job(card=n, slug="d%d" % n))
+        self.assertEqual(len(W.run_slots(self.jobs, FAKE, slots=1)), 1)
+
+    def test_two_real_cards_build_in_parallel(self):
+        os.environ["GM_FAKE_MODE"] = "write"
+        for n in (1, 2):
+            W.write_job(self.jobs, self.job(card=n, slug="d%d" % n))
+        out = W.run_slots(self.jobs, FAKE, slots=2)
+        self.assertEqual(len(out), 2)
+        for n in (1, 2):
+            r = W.read_result(self.jobs, n, "builder")
+            self.assertEqual(r["outcome"], "ok", r)
+            self.assertEqual(r["verify_exit"], 0)
+
+    def test_loop_stops_on_event(self):
+        stop = threading.Event()
+        res = []
+        t = threading.Thread(target=lambda: res.append(W.run_slots(self.jobs, FAKE, 2, True, 0.05, stop=stop)))
+        t.start()
+        time.sleep(0.3)
+        stop.set()
+        t.join(10)
+        self.assertFalse(t.is_alive())
+        self.assertEqual(res, [[]])
+
+
 if __name__ == "__main__":
     unittest.main(argv=sys.argv[:1])  # run_all.py passes the addon path as argv[1]
