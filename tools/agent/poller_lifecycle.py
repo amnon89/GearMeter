@@ -84,7 +84,7 @@ class LifecycleMixin:
         for c in cards:
             pending = (self.state["cards"].get(str(c["number"])) or {}).get("merge_pr")
             if c.get("status") == "In progress" and c["number"] not in act and not pending:
-                self.board.set_status(c["item_id"], "Blocked")
+                self.board.set_status(c["item_id"], "Blocked", why="Blocked: stalled — poller lost track of this run")
                 self.say(c["number"], "poller lost track of this run; drag to Ready to rerun", mention=True)
                 self.ledger("orphan", card=c["number"])
 
@@ -214,8 +214,9 @@ class LifecycleMixin:
             if d["action"] == "wait":
                 continue
             if d["action"] == "blocked":
-                self.board.set_status(c["item_id"], self.cfg["blocked_status"])
                 reasons = "; ".join(d.get("reasons") or [])
+                self.board.set_status(c["item_id"], self.cfg["blocked_status"],
+                                      why="Blocked: needs Amnon — merge gate: " + reasons)
                 self.deps.gh(["pr", "comment", str(pr), "--repo", repo, "--body",
                               MARKER + "\nMerge blocked on Done: " + reasons])
                 self.say(n, "merge blocked: %s" % reasons, mention=True)
@@ -265,7 +266,8 @@ class LifecycleMixin:
     def _escalate(self, cs, card, url, why):
         """Awaiting approval + one comment saying why. Drag to Done stays the manual merge override."""
         cs["merge_pr"] = None
-        self.board.set_status(card["item_id"], "Awaiting approval")
+        self.board.set_status(card["item_id"], "Awaiting approval",
+                              why="Blocked: needs Amnon — " + "; ".join(why))
         self.say(cs["number"], "PR ready for review: %s. Not auto-merging: %s" % (url, "; ".join(why)), mention=True)
         self.ledger("escalated", card=cs["number"], url=url, why=why)
 
@@ -342,7 +344,7 @@ class LifecycleMixin:
         if rc != 0:
             return self._merge_fail(cs, card, str(out)[-200:])
         self.deps.gh(["issue", "close", str(n), "--repo", repo])
-        self.board.set_status(card["item_id"], self.cfg["done_status"])
+        self.board.set_status(card["item_id"], self.cfg["done_status"], why="Done: PR #%s merged" % pr)
         self.ledger("auto_merged", card=n, pr=pr)
         self._clear_session(card)
         self.state["cards"].pop(str(n), None)
@@ -380,9 +382,9 @@ class LifecycleMixin:
         self.ledger("stopped", card=cs["number"], why=why, reason=cs.get("stopped"))
         if cs.get("stopped") == "stop-all" and card and card.get("status") == "In progress":
             # Blocked, not Ready: removing the label must not silently rerun everything. Branch kept.
-            self.board.set_status(card["item_id"], "Blocked")
+            self.board.set_status(card["item_id"], "Blocked", why="Blocked: needs Amnon — stopped by stop-all")
             self.say(cs["number"], "stopped by stop-all; drag to Ready to rerun", mention=True)
         elif not cs.get("stopped") and card and card.get("status") == "In progress":
             # The worker reported a stop nobody here asked for: don't leave the card looking alive.
-            self.board.set_status(card["item_id"], "Blocked")
+            self.board.set_status(card["item_id"], "Blocked", why="Blocked: stalled — run stopped outside the poller")
             self.say(cs["number"], "the run was stopped outside the poller; drag to Ready to rerun", mention=True)

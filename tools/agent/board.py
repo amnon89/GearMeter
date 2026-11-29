@@ -23,7 +23,9 @@ DEFAULT_FIELDS = {
     "tier": "Tier", "level": "Level", "model": "Model", "effort": "Effort",
     "type": "Card type", "est_tokens": "Est. tokens", "priority": "Priority",
     "depends_on": "Depends on", "session": "Session",
+    "why": "Why",
 }
+WHY_MAX = 120
 LOWER_KEYS = ("tier", "level", "model", "effort", "type")
 
 
@@ -243,6 +245,9 @@ class Board:
         for k in LOWER_KEYS:
             v = raw(k)
             card[k] = v.lower() if isinstance(v, str) else v
+        why = raw("why")
+        card["why"] = why if isinstance(why, str) else ""
+        self.__dict__.setdefault("_why_seen", {})[node["id"]] = card["why"]
         return card
 
     # ---- writes ----
@@ -259,8 +264,21 @@ class Board:
         self.transport(MUTATION, {"project": self.project_id, "item": item_id,
                                   "field": f["id"], "value": value})
 
-    def set_status(self, item_id, column_name):
+    def set_status(self, item_id, column_name, why=None):
         self.set_field(item_id, "status", column_name)
+        if why is not None:
+            self.set_why(item_id, why)
+
+    def set_why(self, item_id, text):
+        """One-line reason for the card's column. Skipped (no API call) when unchanged."""
+        text = " ".join(str(text).split())
+        if len(text) > WHY_MAX:
+            text = text[:WHY_MAX - 1] + "…"
+        seen = self.__dict__.setdefault("_why_seen", {})
+        if seen.get(item_id) == text:
+            return
+        self.set_field(item_id, "why", text)
+        seen[item_id] = text
 
     def set_field(self, item_id, field, value):
         f = self._field(field)
