@@ -233,9 +233,12 @@ class StagesMixin:
         cs.update(attempt_id=job["attempt_id"], stall_notified=False, last_sig=None, last_change_ts=None)
         self._new_entry(cs, stage, model, effort)
         self._save_state()
-        item_id = (card or {}).get("item_id") or cs.get("item_id")
-        if item_id:
-            self.board.set_why(item_id, "In progress: %s round %s" % (stage, cs["round"]))
         W.write_job(self.cfg["job_dir"], job)
         self.ledger("stage_start", card=cs["number"], stage=stage, round=cs["round"], model=model,
                     attempt_id=job["attempt_id"])
+        item_id = (card or {}).get("item_id") or cs.get("item_id")
+        if item_id:
+            try:  # Why is cosmetic: a board error must not break stage start
+                self.board.set_why(item_id, "In progress: %s round %s" % (stage, cs["round"]))
+            except Exception as e:
+                self.ledger("error", card=cs["number"], error="set_why: " + repr(e)[:200])

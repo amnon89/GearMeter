@@ -70,6 +70,9 @@ class ClaimMixin:
         ready = [c for c in cards if c.get("status") == "Ready"]
         waiting = self._dep_blocked(cards)
         if not ready and not waiting:
+            if self.state.get("deferred"):  # nothing is deferred any more
+                self.state["deferred"] = {}
+                self._save_state()
             return
         closed, not_planned = set(), set()
         for i in self.gh_json(
@@ -121,6 +124,7 @@ class ClaimMixin:
                 self.ledger("dep_released", card=c["number"], deps=list(deps))
 
         good = []
+        self._deferred_now = set()
         for c in ready:
             errs = P.lint(c, ctx(c), self.pol)
             hard = [e for e in errs if not e.startswith("scope overlaps in-flight")]
@@ -153,10 +157,19 @@ class ClaimMixin:
             text = ("Waiting: max_parallel %s reached" % self.pol["max_parallel"]
                     if capped.startswith("max_parallel") else "Waiting: day/week token cap")
             self._defer(c, text, {"why": capped})
+        # A card no longer deferred (claimed, blocked, moved off Ready) forgets its entry: a later
+        # deferral logs again.
+        seen = self.state.get("deferred", {})
+        stale = [k for k in seen if k not in self._deferred_now]
+        for k in stale:
+            del seen[k]
+        if stale:
+            self._save_state()
 
     def _defer(self, c, text, extra):
         """Ready card that is not claimed: say why on the board; one claim_deferred per card per state change."""
         self.board.set_why(c["item_id"], text)
+        self._deferred_now.add(str(c["number"]))
         seen = self.state.setdefault("deferred", {})
         sig = json.dumps([text, extra], sort_keys=True)
         if seen.get(str(c["number"])) != sig:
@@ -171,7 +184,8 @@ class ClaimMixin:
             if hit:
                 others.append(o["number"])
                 units += [e for e in hit if e not in units]
-        if not others:
+        if not others:  # overlap came from something that is no longer in flight: no stale "Waiting:"
+            self.board.set_why(c["item_id"], "Ready: next tick")
             return
         text = "Waiting: scope overlaps %s (%s)" % (", ".join("#%s" % n for n in others),
                                                   ", ".join(os.path.basename(u.rstrip("/")) for u in units))
