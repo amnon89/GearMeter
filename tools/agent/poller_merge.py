@@ -81,6 +81,12 @@ class MergeMixin:
             rc, out = git(GIT_NOHOOKS + ["fetch", "origin"], wt)
             if rc != 0:
                 return self._mq_fail(e, c, pr, "fetch: " + str(out)[-200:])
+            # before the rebase: HEAD...origin/main = what main gained since this branch forked
+            rc, out = git(GIT_NOHOOKS + ["diff", "--name-status", "--no-renames", "HEAD...origin/" + base,
+                                         "--", "tests"], wt)
+            if rc != 0:
+                return self._mq_fail(e, c, pr, "diff: " + str(out)[-200:])
+            added = self._tests_added(out)
             rc, out = git(GIT_NOHOOKS + ["rebase", "origin/" + base], wt)
             if rc != 0:
                 git(GIT_NOHOOKS + ["rebase", "--abort"], wt)
@@ -89,7 +95,8 @@ class MergeMixin:
             if rc == LOCK_HELD:
                 self.ledger("merge_queue_held", card=n, pr=pr)
                 return
-            why = self._suite_problem(rc, out, cs.get("verified_y") or 0)
+            vy = cs.get("verified_y") or 0
+            why = self._suite_problem(rc, out, vy + added if vy else 0)
             if why:
                 return self._mq_send_back(e, c, cs, "%s\n%s" % (why, self._excerpt(out)))
             rc, out = git(GIT_NOHOOKS + ["push", "--force-with-lease", "origin", "HEAD:refs/heads/" + branch], wt)
@@ -124,16 +131,29 @@ class MergeMixin:
             self.say(n, "merge failed %d times, giving up: %s" % (e["tries"], detail), mention=True)
 
     @staticmethod
-    def _suite_problem(rc, out, verified_y):
-        """None when the rebased suite is clean: exit 0, X == Y, Y >= the proof's Y, ends All clear."""
+    def _tests_added(diff_out):
+        """Net tests/run*.lua files main added (A minus D) in `git diff --name-status` output."""
+        n = 0
+        for line in (diff_out or "").splitlines():
+            parts = line.split("\t")
+            if len(parts) == 2 and re.fullmatch(r"tests/run[^/]*\.lua", parts[1].strip().replace("\\", "/")):
+                n += {"A": 1, "D": -1}.get(parts[0].strip()[:1], 0)
+        return n
+
+    @staticmethod
+    def _suite_problem(rc, out, expected_y):
+        """None when the rebased suite is clean: exit 0, X == Y, Y == expected (verified Y + tests main
+        added since; 0 = no proof recorded, skip that check), ends All clear."""
         m = COUNT_RE.findall(out or "")
         if not m:
             return "suite printed no 'X/Y regression tests passed.' line (exit %s)" % rc
         x, y = int(m[-1][0]), int(m[-1][1])
         if x != y:
             return "suite count mismatch: %d/%d" % (x, y)
-        if y < verified_y:
-            return "suite lost tests: Y=%d < verified Y=%d" % (y, verified_y)
+        if expected_y and y < expected_y:
+            return "suite lost tests: Y=%d < expected Y=%d" % (y, expected_y)
+        if expected_y and y != expected_y:
+            return "suite count unexpected: Y=%d, expected Y=%d (verified Y + tests added on main)" % (y, expected_y)
         if rc != 0 or "All clear." not in out:
             return "suite not clean (exit %s, no 'All clear.')" % rc
         return None

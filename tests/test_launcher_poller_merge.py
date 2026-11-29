@@ -16,7 +16,7 @@ OK = "60/60 regression tests passed.\n\n-- static checks --\n\nAll clear.\n"
 class QDeps(TP.FakeDeps):
     def __init__(self):
         super().__init__()
-        self.suite_calls, self.suite_out, self.rebase_fail = [], {}, set()
+        self.suite_calls, self.suite_out, self.rebase_fail, self.diff_out = [], {}, set(), {}
 
     def suite(self, cwd):
         self.suite_calls.append(cwd)
@@ -36,6 +36,9 @@ class QDeps(TP.FakeDeps):
         if "rebase" in argv and "--abort" not in argv and cwd in self.rebase_fail:
             self.git_calls.append((list(argv), cwd))
             return 1, "CONFLICT (content): Merge conflict in x"
+        if "diff" in argv and cwd in self.diff_out:
+            self.git_calls.append((list(argv), cwd))
+            return 0, self.diff_out[cwd]
         return super().git(argv, cwd)
 
 
@@ -131,6 +134,38 @@ class TestQueue(Base):
         self.tick()
         self.assertEqual(self.merges(), [])
         self.assertIn("lost tests", self.cs(6)["findings"])
+
+    MAIN_DIFF = "A\ttests/run61.lua\nA\ttests/run62.lua\nA\ttests/harness2.lua\nM\ttests/run3.lua\n"
+
+    def test_y_must_equal_verified_plus_tests_added_on_main(self):
+        self.done(10)
+        self.deps.diff_out[self.wt(10)] = self.MAIN_DIFF
+        self.deps.suite_out[self.wt(10)] = (0, "62/62 regression tests passed.\nAll clear.\n")
+        self.tick()
+        self.assertEqual(len(self.merges()), 1)
+        diffs = [c[0] for c in self.deps.git_calls if "diff" in c[0]]
+        self.assertTrue(diffs and "HEAD...origin/main" in diffs[0])
+
+    def test_y_not_counting_main_tests_sent_back(self):
+        self.done(11)
+        self.deps.diff_out[self.wt(11)] = self.MAIN_DIFF
+        self.deps.suite_out[self.wt(11)] = (0, "61/61 regression tests passed.\nAll clear.\n")
+        self.tick()
+        self.assertEqual(self.merges(), [])
+        self.assertIn("expected Y=62", self.cs(11)["findings"])
+
+    def test_y_above_expected_sent_back(self):
+        self.done(12)
+        self.deps.suite_out[self.wt(12)] = (0, "61/61 regression tests passed.\nAll clear.\n")
+        self.tick()
+        self.assertEqual(self.merges(), [])
+        self.assertIn("unexpected", self.cs(12)["findings"])
+
+    def test_tests_added_counts_net_run_lua(self):
+        f = M.MergeMixin._tests_added
+        self.assertEqual(f(self.MAIN_DIFF), 2)
+        self.assertEqual(f("A\ttests/run70.lua\nD\ttests/run9.lua\n"), 0)
+        self.assertEqual(f(""), 0)
 
     def test_post_push_gate_wait_defers_merge_without_rerunning_suite(self):
         import json
