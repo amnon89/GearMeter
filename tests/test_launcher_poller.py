@@ -78,6 +78,8 @@ class FakeDeps:
                 h = a[a.index("--head") + 1]
                 return 0, json.dumps([{"url": "https://x/pull/1"}] if h in self.open_prs else [])
             return 0, json.dumps([{"headRefName": h} for h in self.open_prs])
+        if a[:2] in (["issue", "close"], ["pr", "close"]):
+            return 0, ""
         if a[:2] == ["pr", "create"]:
             return 0, "https://github.com/amnon89/GearMeter/pull/9\n"
         if a[0] == "api" and "-X" in a:
@@ -310,6 +312,79 @@ class TestClaiming(Base):
         self.assertFalse([c for c in self.deps.gh_calls if c[:2] == ["pr", "create"]])
         self.assertIn("pull/1", self.board.comments(8)[-1])
         self.assertEqual(self.board.card(8)["status"], "Awaiting approval")
+
+    def test_wont_do_closes_issue_pr_and_branch(self):
+        self.deps.open_prs = ["agent/8-card-8-title", "agent/99-other"]
+        self.p.state["cards"]["8"] = {"active": False, "branch": "agent/8-card-8-title"}
+        self.board.cards.append(mkcard(8, status="Won't do"))
+        self.board.cards.append(mkcard(99, status="Awaiting approval"))
+        self.tick()
+        closes = [c for c in self.deps.gh_calls if c[:2] == ["pr", "close"]]
+        self.assertEqual(len(closes), 1)
+        self.assertEqual(closes[0][2], "agent/8-card-8-title")
+        self.assertIn("--delete-branch", closes[0])
+        self.assertIn(["issue", "close", "8", "--repo", "amnon89/GearMeter", "--reason", "not planned"],
+                      self.deps.gh_calls)
+        self.assertFalse([c for c in self.deps.gh_calls if c[:3] == ["issue", "close", "99"]])
+        self.assertEqual(self.board.card(8)["status"], "Won't do")
+        self.assertIn("wont_do", [e["event"] for e in self.ledger()])
+
+    def test_wont_do_without_pr_deletes_branch_and_closed_card_is_left_alone(self):
+        self.p.state["cards"]["8"] = {"active": False, "branch": "agent/8-card-8-title"}
+        self.board.cards.append(mkcard(8, status="Won't do"))
+        self.tick()
+        self.assertTrue([g for g, _ in self.deps.git_calls if "--delete" in g and g[-1] == "agent/8-card-8-title"])
+        self.assertTrue([c for c in self.deps.gh_calls if c[:2] == ["issue", "close"]])
+        n = len(self.deps.gh_calls)
+        self.board.card(8)["state"] = "closed"
+        self.tick()
+        self.assertFalse([c for c in self.deps.gh_calls[n:] if c[:2] in (["issue", "close"], ["pr", "close"])])
+
+    def test_wont_do_issue_close_failure_is_retried(self):
+        self.board.cards.append(mkcard(8, status="Won't do"))
+        orig = self.deps.gh
+        self.deps.gh = lambda a: (1, "nope") if list(a)[:2] == ["issue", "close"] else orig(a)
+        self.tick()
+        self.assertIn("wont_do_failed", [e["event"] for e in self.ledger()])
+        self.deps.gh = orig
+        self.tick()
+        self.assertIn("wont_do", [e["event"] for e in self.ledger()])
+
+    def test_wont_do_card_1_does_not_touch_pr_of_card_10(self):
+        self.deps.open_prs = ["agent/10-x"]
+        self.board.cards.append(mkcard(1, status="Won't do"))
+        self.tick()
+        self.assertFalse([c for c in self.deps.gh_calls if c[:2] == ["pr", "close"]])
+        self.assertTrue([c for c in self.deps.gh_calls if c[:3] == ["issue", "close", "1"]])
+
+    def test_wont_do_skips_active_card(self):
+        self.p.state["cards"]["8"] = {"active": True, "branch": "agent/8-x", "stage": "build"}
+        self.board.cards.append(mkcard(8, status="Won't do"))
+        self.p._wont_do(self.board.read())
+        self.assertFalse([c for c in self.deps.gh_calls if c[:2] in (["issue", "close"], ["pr", "close"])])
+        self.assertIn("8", self.p.state["cards"])
+
+    def test_wont_do_cleans_local_state(self):
+        self.p.cfg["agent_repo"] = os.path.join(self.tmp, "agent")
+        os.makedirs(os.path.join(self.p.cfg["agent_repo"], "wt", "card-8"))
+        os.makedirs(self.cfg["job_dir"])
+        bundle = os.path.join(self.cfg["job_dir"], "card-8-base.bundle")
+        with open(bundle, "w") as f:
+            f.write("x")
+        self.p.state["cards"]["8"] = {"active": False, "branch": "agent/8-card-8-title"}
+        self.board.cards.append(mkcard(8, status="Won't do"))
+        self.tick()
+        gits = [g for g, _ in self.deps.git_calls]
+        self.assertTrue([g for g in gits if "worktree" in g and "remove" in g and g[-1].endswith("card-8")])
+        self.assertTrue([g for g in gits if g[-3:] == ["branch", "-D", "agent/8-card-8-title"]])
+        self.assertFalse(os.path.exists(bundle))
+        self.assertNotIn("8", self.p.state["cards"])
+
+    def test_wont_do_no_status_is_noop(self):
+        self.board.cards.append(mkcard(8, status=None))
+        self.p._wont_do(self.board.read())
+        self.assertEqual(self.deps.gh_calls, [])
+        self.assertEqual(self.deps.git_calls, [])
 
     def test_other_cards_open_pr_does_not_block(self):
         self.deps.open_prs = ["agent/99-other"]
