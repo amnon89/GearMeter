@@ -83,12 +83,54 @@ class Lint(unittest.TestCase):
         self.assertTrue(L(card(tier="medium", est_tokens=300001)))
         self.assertEqual(L(card(tier="medium", est_tokens=300000)), [])
 
-    def test_lint_scope_lock_glob(self):
-        other = card(number=2, scope=["tests/*.lua"])
+    def test_lint_scope_file_exact_overlap(self):
+        other = card(number=2, scope=["tests/run1.lua"])
         self.assertTrue(L(card(scope=["tests/run1.lua"]), ctx(inflight=[other])))
-        self.assertTrue(L(card(scope=["tests/*"]), ctx(inflight=[card(number=2, scope=["tests/run1.lua"])])))
         self.assertTrue(L(card(scope=["a.py"]), ctx(inflight=[card(number=2, scope=["a.py"])])))
         self.assertEqual(L(card(scope=["docs/x.md"]), ctx(inflight=[other])), [])
+        self.assertEqual(L(card(scope=["tools/agent/poller.py", ".claude/settings.json", "README.md"])), [])
+
+    def test_lint_scope_rejects_bad_entries(self):
+        for s in ("UpgradeScout.toc", "UpgradeScout.lua:Nope", "UpgradeScout.lua:", "UpgradeScout.lua:cal",
+                  "tests/*.lua", "tests/*", "tools/a?.py", "/etc/passwd", "C:/x/y.py", "tools\\a.py",
+                  "../x.py", "tools/../x.py", "tests/run55-45", ""):
+            self.assertTrue(L(card(scope=["tools/a.py", s])), s)
+
+    def test_lint_scope_toc_message_names_poller(self):
+        self.assertIn("poller", " ".join(L(card(scope=["UpgradeScout.toc"]))))
+
+    def test_lint_scope_distinct_lua_units_parallel(self):
+        def run(a, b):
+            return L(card(scope=a), ctx(inflight=[card(number=2, scope=b)]))
+        self.assertEqual(run(["UpgradeScout.lua:Cal"], ["UpgradeScout.lua:Sets"]), [])
+        self.assertEqual(run(["UpgradeScout.lua:Cal"], ["UpgradeScout.lua:Cal.Combat"]), [])
+        self.assertEqual(run(["UpgradeScout.lua:Parse", "README.md"], ["UpgradeScout.lua:UI", "tools/a.py"]), [])
+        self.assertTrue(run(["UpgradeScout.lua:Cal"], ["UpgradeScout.lua:Cal"]))
+        for u in POL["lock_units"]:
+            self.assertEqual(L(card(scope=["UpgradeScout.lua:" + u])), [], u)
+
+    def test_lint_scope_whole_lua_overlaps_every_unit(self):
+        def run(a, b):
+            return L(card(scope=a), ctx(inflight=[card(number=2, scope=b)]))
+        for u in POL["lock_units"]:
+            self.assertTrue(run(["UpgradeScout.lua"], ["UpgradeScout.lua:" + u]), u)
+            self.assertTrue(run(["UpgradeScout.lua:" + u], ["UpgradeScout.lua"]), u)
+        self.assertTrue(run(["UpgradeScout.lua"], ["UpgradeScout.lua"]))
+        self.assertEqual(run(["UpgradeScout.lua"], ["README.md"]), [])
+
+    def test_lint_scope_test_ranges(self):
+        def run(a, b):
+            return L(card(scope=a), ctx(inflight=[card(number=2, scope=b)]))
+        self.assertTrue(run(["tests/run50.lua"], ["tests/run45-55"]))
+        self.assertTrue(run(["tests/run45-55"], ["tests/run50.lua"]))
+        self.assertTrue(run(["tests/run1-10"], ["tests/run10-20"]))
+        self.assertEqual(run(["tests/run1-9"], ["tests/run10-20"]), [])
+        self.assertEqual(run(["tests/run56.lua"], ["tests/run45-55"]), [])
+        self.assertEqual(run(["tests/run50.lua"], ["tests/test_x.py"]), [])
+        self.assertTrue(run(["tests/test_x.py"], ["tests/test_x.py"]))
+
+    def test_max_parallel_is_three(self):
+        self.assertEqual(POL["max_parallel"], 3)
 
     def test_lint_depends_open(self):
         self.assertTrue(L(card(depends_on=[5]), ctx(closed_issues={4})))
@@ -127,7 +169,7 @@ class Tokens(unittest.TestCase):
 
 class Caps(unittest.TestCase):
     def test_caps_parallel(self):
-        infl = [card(number=2, est_tokens=1), card(number=3, est_tokens=1)]
+        infl = [card(number=n, est_tokens=1) for n in (2, 3, 4)]
         ok, why, _ = P.caps_ok(card(est_tokens=1000), 0, 0, infl, POL)
         self.assertFalse(ok)
         self.assertIn("parallel", why)
