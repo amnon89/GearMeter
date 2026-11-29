@@ -52,7 +52,9 @@ class SessionsMixin:
         n, repo = cs["number"], self.cfg["agent_repo"]
         rel = ".claude/worktrees/%d-%s" % (n, cs["slug"])
         wt = self._slash(os.path.join(repo, rel))
-        rc, out = self.deps.git(["worktree", "add", "-b", cs["branch"], rel], repo)
+        exists = self.deps.git(["show-ref", "--verify", "--quiet", "refs/heads/" + cs["branch"]], repo)[0] == 0
+        add = ["worktree", "add", rel, cs["branch"]] if exists else ["worktree", "add", "-b", cs["branch"], rel]
+        rc, out = self.deps.git(add, repo)
         if rc != 0:
             raise RuntimeError("git worktree add failed: %s" % str(out)[-200:])
         sid = None
@@ -109,22 +111,32 @@ class SessionsMixin:
         sd = self._sdir()
         ent = PS.entry_for(sid, sd)
         if not ent:
-            self._claude(["claude", "--bg", "--resume", sid, "/desktop"], wt)
+            try:
+                self._claude(["claude", "--bg", "--resume", sid, "/desktop"], wt)
+            except Exception:
+                pass
             ent = self._wait_registry(sid)
         if not ent:
-            return self._deliver_failed(n, cs, "session is not live and resume failed")
+            return self._deliver_failed(n, cs, "session is not live and resume failed", text)
         st, detail = PS.send_by_name(ent.get("name"), text, getattr(self.deps, "claude", None), sd)
         if st == PS.OK:
+            cs.pop("delivery_failed_for", None)
             self.ledger("peer_send", card=n, session=sid)
             return True
         if st == PS.DUPLICATE:
-            self.say(n, "not delivered: " + detail + "; rename one of them.", mention=True)
-            return False
-        return self._deliver_failed(n, cs, "peer send %s: %s" % (st, detail))
+            return self._deliver_failed(n, cs, detail + "; rename one of them", text, link=False)
+        return self._deliver_failed(n, cs, "peer send %s: %s" % (st, detail), text)
 
-    def _deliver_failed(self, n, cs, why):
-        self.say(n, "could not deliver an event to the card session (%s). Open it with "
-                    "[this link](%s) (prefill only; press Enter)." % (why, self._deep_link_for(n, cs)), mention=True)
+    def _deliver_failed(self, n, cs, why, text="", link=True):
+        """Comment once per failing event (keyed by its text); later ticks retry silently."""
+        if cs.get("delivery_failed_for") == text:
+            return False
+        cs["delivery_failed_for"] = text
+        self._save_state()
+        msg = "could not deliver an event to the card session (%s)." % why
+        if link:
+            msg += " Open it with [this link](%s) (prefill only; press Enter)." % self._deep_link_for(n, cs)
+        self.say(n, msg, mention=True)
         self.ledger("peer_send_failed", card=n, why=why[:200])
         return False
 

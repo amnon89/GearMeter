@@ -23,6 +23,12 @@ class DesktopDeps(TP.FakeDeps):
     def user(self):
         return self.who
 
+    def git(self, argv, cwd):
+        if argv[:2] == ["show-ref", "--verify"]:
+            self.git_calls.append((list(argv), cwd))
+            return (0 if argv[-1] in getattr(self, "branches", ()) else 1), ""
+        return super().git(argv, cwd)
+
     def sleep(self, s):
         pass
 
@@ -147,6 +153,34 @@ class Desktop(TP.Base):
         self.deps.calls.clear()
         self.p._desktop_events()
         self.assertEqual(self.sends(), [])
+
+    def test_failed_delivery_comments_once_across_ticks(self):
+        self.claim()
+        self.cs(23)["last_event_iso"] = "2000-01-01T00:00:00Z"
+        self.owner_comment(901, "2001-01-01T00:00:00Z")
+        os.remove(os.path.join(self.sdir, "x.json"))
+        self.deps.resume_rc = 1
+        before = len(self.board.comments(23))
+        for _ in range(3):
+            self.p._desktop_events()
+        self.assertEqual(len(self.board.comments(23)) - before, 1)
+
+    def test_rework_reuses_existing_branch_without_dash_b(self):
+        self.deps.branches = ["refs/heads/agent/23-card-23-title"]
+        self.claim()
+        adds = [c[0] for c in self.deps.git_calls if c[0][:2] == ["worktree", "add"]]
+        self.assertEqual(adds, [["worktree", "add", ".claude/worktrees/23-card-23-title", "agent/23-card-23-title"]])
+
+    def test_send_timeout_is_a_failed_delivery_not_an_exception(self):
+        self.claim()
+        self.deps.claude_orig = self.deps.claude
+
+        def boom(argv, cwd, env):
+            if argv[:2] == ["claude", "-p"]:
+                return 1, "timeout"
+            return self.deps.claude_orig(argv, cwd, env)
+        self.deps.claude = boom
+        self.assertFalse(self.p._deliver(23, "ping"))
 
     def test_spawn_failure_cleans_worktree_and_branch_and_blocks(self):
         self.deps.register_on_resume = False

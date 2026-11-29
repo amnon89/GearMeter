@@ -13,7 +13,7 @@ import subprocess
 import time
 
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,79}\Z")
-SEND_TOOLS ="SendMessage,ListAgents"
+SEND_TOOLS = "SendMessage,ListAgents"
 UUID_RE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
 OK, NOT_LIVE, DUPLICATE, FAILED = "sent", "not_live", "duplicate", "failed"
@@ -33,7 +33,11 @@ def real_run(argv, cwd=None, env=None):
     import shutil
     exe = shutil.which(argv[0])
     argv = [exe or argv[0]] + list(argv[1:])
-    r = subprocess.run(argv, cwd=cwd, env=env, capture_output=True, encoding="utf-8", errors="replace", timeout=600)
+    try:
+        r = subprocess.run(argv, cwd=cwd, env=env, capture_output=True, encoding="utf-8", errors="replace",
+                           timeout=600)
+    except subprocess.TimeoutExpired:
+        return 1, "timeout"
     return r.returncode, (r.stdout or "") + ("" if r.returncode == 0 else (r.stderr or ""))
 
 
