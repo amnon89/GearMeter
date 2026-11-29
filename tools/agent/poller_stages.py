@@ -16,6 +16,40 @@ AGENT = {"plan": "builder", "builder": "builder", "reviewer": "reviewer", "proof
 PLAN_MARKER = "<!-- gm-agent plan -->"
 PLAN_LABEL, APPROVED_LABEL = "plan-approval", "approved"
 AWAITING = "Awaiting approval"
+REPO_ROOT = os.path.dirname(os.path.dirname(HERE))
+
+
+def implied_tests(scope, root):
+    """Files under tests/ whose text names a non-test Scope file's module basename (plain text search, no
+    imports). Files already in Scope are excluded. Implied tests never join the scope lock."""
+    scoped = {s.replace("\\", "/").strip() for s in scope or [] if s and s.strip()}
+    names = set()
+    for s in scoped:
+        if s.startswith("tests/"):
+            continue
+        base = os.path.splitext(os.path.basename(s))[0]
+        if base:
+            names.add(base)
+    if not names:
+        return []
+    pats = [re.compile(r"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(n)) for n in names]
+    out = []
+    tdir = os.path.join(root, "tests")
+    for dp, dns, fns in os.walk(tdir):
+        dns[:] = [d for d in dns if d != "__pycache__"]
+        for fn in fns:
+            full = os.path.join(dp, fn)
+            rel = os.path.relpath(full, root).replace("\\", "/")
+            if rel in scoped:
+                continue
+            try:
+                with open(full, encoding="utf-8", errors="ignore") as f:
+                    text = f.read()
+            except OSError:
+                continue
+            if any(p.search(text) for p in pats):
+                out.append(rel)
+    return sorted(out)
 
 
 class StagesMixin:
@@ -260,12 +294,17 @@ class StagesMixin:
         body = (card.get("body") or cs.get("body") or "").strip()
         if body:
             head += "\nCard details (issue body):\n%s\n" % body
+        implied = implied_tests(cs["scope"], getattr(self, "root", None) or REPO_ROOT)
         if stage == "builder":
             p = head + "\nYou are the builder. Follow CLAUDE.md. Add a regression test, run the acceptance command, " \
                        "and commit nothing outside the scope.\n" \
                        "Run Python only as %s (CLAUDE.md's C:/Users/Amnon path is not readable here), one plain " \
                        "command per call: no pipes, no chaining, no redirects. Baseline: run tests/run_all.py once first.\n" \
                        % self.cfg["agent_python"]
+            if implied:
+                p += "Also in scope (tests that exercise scoped modules): %s. You may update assertions there that " \
+                     "encode behavior this card changes. Do not delete tests or weaken unrelated assertions.\n" \
+                     % ", ".join(implied)
             if cs.get("findings"):
                 p += "\nReviewer findings from the previous round (fix these):\n%s\n" % cs["findings"]
             if cs.get("new_comments"):
@@ -281,10 +320,13 @@ class StagesMixin:
                     self.cfg["owner"], "\n---\n".join(cs["new_comments"]))
             return p + "\nEnd your answer with one line: RESULT: DONE, or RESULT: BLOCKED <question>.\n"
         if stage == "reviewer":
-            return head + "\nYou are the reviewer (round %d). Review the branch diff against the base for correctness, " \
-                          "scope and tests. Do not edit files. List findings, then end with exactly one line: " \
-                          "RESULT: APPROVE or RESULT: CHANGES. If you approve but a human should look before merge, " \
-                          "add a line 'ESCALATE: <reason>' before the RESULT line.\n" % cs["round"]
+            r = head + "\nYou are the reviewer (round %d). Review the branch diff against the base for correctness, " \
+                       "scope and tests. Do not edit files. List findings, then end with exactly one line: " \
+                       "RESULT: APPROVE or RESULT: CHANGES. If you approve but a human should look before merge, " \
+                       "add a line 'ESCALATE: <reason>' before the RESULT line.\n" % cs["round"]
+            r += "Implied in-scope tests (exercise scoped modules): %s.\n" % (", ".join(implied) or "none")
+            return r + "A changed test file outside Scope that is not in the implied list is a CHANGES finding. " \
+                       "A test removed from an implied file is a CHANGES finding.\n"
         return head + "\nRun the acceptance command once and report. Do not edit files. End with one line: RESULT: DONE.\n"
 
     def _accept_cmd(self, acceptance):
