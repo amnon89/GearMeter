@@ -35,7 +35,8 @@ def issue_item(n, values, item_id=None, state="OPEN", archived=False, author="am
 
 FIELDS = [
     {"__typename": "ProjectV2SingleSelectField", "id": "F_status", "name": "Status", "dataType": "SINGLE_SELECT",
-     "options": [{"id": "O_ready", "name": "Ready"}, {"id": "O_prog", "name": "In progress"}]},
+     "options": [{"id": "O_ready", "name": "Ready"}, {"id": "O_prog", "name": "In progress"},
+                 {"id": "O_needs", "name": "Needs you"}, {"id": "O_review", "name": "Review"}]},
     {"__typename": "ProjectV2SingleSelectField", "id": "F_tier", "name": "Tier", "dataType": "SINGLE_SELECT",
      "options": [{"id": "O_med", "name": "Medium"}, {"id": "O_hard", "name": "Hard"}]},
     {"__typename": "ProjectV2Field", "id": "F_goal", "name": "Goal", "dataType": "TEXT"},
@@ -447,6 +448,81 @@ class TestParseSession(unittest.TestCase):
     def test_empty_or_bare_id(self):
         self.assertIsNone(B.parse_session(""))
         self.assertIsNone(B.parse_session("s1"))
+
+
+class S(unittest.TestCase):
+    """board.py session-sync (card #18)."""
+
+    def setUp(self):
+        import tempfile
+        self.root = tempfile.mkdtemp()
+        os.makedirs(os.path.join(self.root, ".claude"))
+        self.addCleanup(__import__("shutil").rmtree, self.root, True)
+
+    def sync(self, cards, event, arg=None, transcript=None, comments=None):
+        import io
+        f = Fake(page(cards), {})
+        api_calls = []
+
+        def api(method, path, body=None):
+            api_calls.append((method, path, body))
+            return comments if method == "GET" and comments is not None else []
+        err = io.StringIO()
+        B.session_sync("sid-1", event, arg, transcript, transport=f, api=api, cfg=CFG, root=self.root, err=err, now=0)
+        return f, api_calls, err.getvalue()
+
+    def card(self, n=7, sid="sid-1 C:/wt/card-7"):
+        return issue_item(n, [tv("Session", sid)])
+
+    def test_no_match_no_write(self):
+        f, api, err = self.sync([self.card(sid="other C:/x")], "start")
+        self.assertEqual((len(f.calls), api, err), (1, [], ""))  # one read, nothing written
+
+    def test_cache_miss_makes_no_call(self):
+        with open(os.path.join(self.root, ".claude", "card-sessions.txt"), "w") as fh:
+            fh.write("other C:/x\n")
+        f, api, err = self.sync([self.card()], "start")
+        self.assertEqual((f.calls, api, err), ([], [], ""))
+
+    def test_start_sets_in_progress(self):
+        f, api, _ = self.sync([self.card()], "start")
+        self.assertEqual(f.calls[-1][1]["value"], {"singleSelectOptionId": "O_prog"})
+        self.assertEqual(f.calls[-1][1]["item"], "PVTI_7")
+        self.assertEqual(api, [])
+
+    def test_status_needs_you(self):
+        f, _, _ = self.sync([self.card()], "status", "Needs you")
+        self.assertEqual(f.calls[-1][1]["value"], {"singleSelectOptionId": "O_needs"})
+
+    def test_bad_status_rejected(self):
+        for bad in ("Done", "Ready", None):
+            with self.assertRaises(ValueError):
+                self.sync([self.card()], "status", bad)
+        self.assertEqual(B.main(["board.py", "session-sync", "sid-1", "status", "Done"]), 2)
+
+    def test_dup_match_writes_nothing(self):
+        f, api, err = self.sync([self.card(7), self.card(8)], "start")
+        self.assertEqual((len(f.calls), api), (1, []))
+        self.assertEqual(len(err.strip().splitlines()), 1)
+
+    def test_stop_comment_carries_count_line(self):
+        tp = os.path.join(self.root, "t.jsonl")
+        with open(tp, "w") as fh:
+            fh.write('{"a": "59/60 regression tests passed."}\n{"a": "60/60 regression tests passed.\\nAll clear."}\n')
+        with open(os.path.join(self.root, ".claude", "card-state.json"), "w") as fh:
+            fh.write('{"stage": "builder", "round": 2}')
+        _, api, _ = self.sync([self.card()], "stop", transcript=tp)
+        (method, path, body), = [c for c in api if c[0] != "GET"]
+        self.assertEqual((method, path), ("POST", "repos/amnon89/GearMeter/issues/7/comments"))
+        self.assertIn("60/60 regression tests passed.", body["body"])
+        self.assertNotIn("59/60", body["body"])
+        self.assertIn("builder r2", body["body"])
+        self.assertIn("<!-- gm-agent progress -->", body["body"])
+
+    def test_stop_updates_existing_comment_stage_unknown(self):
+        _, api, _ = self.sync([self.card()], "stop", comments=[{"id": 99, "body": "<!-- gm-agent progress -->x"}])
+        self.assertEqual(api[-1][:2], ("PATCH", "repos/amnon89/GearMeter/issues/comments/99"))
+        self.assertIn("unknown", api[-1][2]["body"])
 
 
 if __name__ == "__main__":
