@@ -209,6 +209,10 @@ stops and reports instead of changing them:
   `-Task <id>`, no `.toc` bump there. Exit code 2 = another task holds the
   validation lock: report and stop, never delete the lock. On a deploy
   failure or hash MISMATCH, report verbatim and stop.
+- **Merging:** dragging a card to Done is the merge approval. With `merge_on_done: true` in
+  `tools/agent/poller.json`, the poller runs `tools/ci/cli.py merge-gate <pr> --done` from its own
+  checkout and squash-merges on `merge`; protected paths, weight, schema and CI rules still block
+  (card -> Blocked + PR comment). `merge.yml` stays the shift:auto + review-APPROVE path.
 - Never commit or push without the user's explicit approval. One exception:
   the board poller may push `agent/<n>-<slug>` branches and open PRs without
   asking. Merging still needs Amnon's drag of the card to Done.

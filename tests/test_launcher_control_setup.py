@@ -2,7 +2,7 @@
 """Pins tools/agent/control_setup.py against a fake gh (no network)."""
 import json
 import os
-import shutil
+import re
 import sys
 import tempfile
 import unittest
@@ -106,7 +106,12 @@ class T(unittest.TestCase):
     def real_fixture(self):
         d = tempfile.mkdtemp()
         p = os.path.join(d, "poller.json")
-        shutil.copyfile(REAL_CFG, p)
+        with open(REAL_CFG, "rb") as f:
+            raw = f.read()
+        # the committed file carries this install's control_issue; start from the unset format
+        raw = re.sub(rb'"control_issue": \d+', b'"control_issue": null', raw)
+        with open(p, "wb") as f:
+            f.write(raw)
         return p
 
     def test_output_matches_committed_format_and_rerun_is_byte_identical(self):

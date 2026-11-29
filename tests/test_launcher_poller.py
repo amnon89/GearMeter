@@ -56,6 +56,11 @@ class FakeDeps:
         self.git_fail = None
         self.page_size = None
         self.next_id = 100
+        self.gate_calls, self.gate_out = [], {"action": "merge", "reasons": []}
+
+    def gate(self, pr, cwd):
+        self.gate_calls.append((pr, cwd))
+        return 0, "noise\n" + json.dumps(self.gate_out)
 
     def clock(self):
         return self.t
@@ -77,8 +82,8 @@ class FakeDeps:
             if "--head" in a:
                 h = a[a.index("--head") + 1]
                 return 0, json.dumps([{"url": "https://x/pull/1"}] if h in self.open_prs else [])
-            return 0, json.dumps([{"headRefName": h} for h in self.open_prs])
-        if a[:2] in (["issue", "close"], ["pr", "close"]):
+            return 0, json.dumps([{"headRefName": h, "number": 200 + i} for i, h in enumerate(self.open_prs)])
+        if a[:2] in (["issue", "close"], ["pr", "close"], ["pr", "merge"], ["pr", "comment"]):
             return 0, ""
         if a[:2] == ["pr", "create"]:
             return 0, "https://github.com/amnon89/GearMeter/pull/9\n"
@@ -385,6 +390,108 @@ class TestClaiming(Base):
         self.p._wont_do(self.board.read())
         self.assertEqual(self.deps.gh_calls, [])
         self.assertEqual(self.deps.git_calls, [])
+
+    # ---- #11: Done drag merges the card's PR ----
+    def merges(self):
+        return [c for c in self.deps.gh_calls if c[:2] == ["pr", "merge"]]
+
+    def done_card(self, n=8, **kw):
+        self.p.cfg["merge_on_done"] = True
+        self.board.cards.append(mkcard(n, status="Done", **kw))
+
+    def test_done_green_allowed_merges_the_right_pr_once(self):
+        self.deps.open_prs = ["agent/99-other", "agent/8-card-8-title"]
+        self.done_card()
+        self.tick()
+        self.assertEqual(self.deps.gate_calls, [(201, PO.POLLER_ROOT)])  # never the agents' work clone
+        m = self.merges()
+        self.assertEqual(len(m), 1)
+        self.assertEqual(m[0][:3], ["pr", "merge", "201"])
+        self.assertIn("--squash", m[0])
+        self.assertIn("--delete-branch", m[0])
+        self.assertIn("merged_on_done", [e["event"] for e in self.ledger()])
+
+    def test_done_gate_blocked_moves_card_blocked_and_comments(self):
+        self.deps.open_prs = ["agent/8-x"]
+        self.deps.gate_out = {"action": "blocked", "reasons": ["protected paths: tools/x"]}
+        self.done_card()
+        self.tick()
+        self.assertFalse(self.merges())
+        self.assertEqual(self.board.card(8)["status"], "Blocked")
+        self.assertIn("protected paths", self.board.comments(8)[-1])
+        self.assertTrue([c for c in self.deps.gh_calls if c[:3] == ["pr", "comment", "200"]])
+
+    def test_done_gate_wait_does_nothing_and_retries_next_tick(self):
+        self.deps.open_prs = ["agent/8-x"]
+        self.deps.gate_out = {"action": "wait", "reasons": ["CI not green"]}
+        self.done_card()
+        self.tick()
+        self.assertFalse(self.merges())
+        self.assertEqual(self.board.card(8)["status"], "Done")
+        self.assertEqual(self.board.comments(8), [])
+        self.deps.gate_out = {"action": "merge", "reasons": []}
+        self.tick()
+        self.assertEqual(len(self.merges()), 1)
+        self.assertEqual(len(self.deps.gate_calls), 2)
+
+    def test_merge_on_done_off_makes_no_gh_calls(self):
+        self.deps.open_prs = ["agent/8-x"]
+        self.board.cards.append(mkcard(8, status="Done"))
+        self.tick()
+        self.assertEqual(self.deps.gate_calls, [])
+        self.assertFalse([c for c in self.deps.gh_calls if c[:2] in (["pr", "list"], ["pr", "merge"])])
+
+    def test_done_card_1_never_touches_agent_10(self):
+        self.deps.open_prs = ["agent/10-x"]
+        self.done_card(1)
+        self.tick()
+        self.assertEqual(self.deps.gate_calls, [])
+        self.assertFalse(self.merges())
+
+    def test_done_active_or_closed_card_is_skipped(self):
+        self.deps.open_prs = ["agent/8-x", "agent/9-x"]
+        self.p.state["cards"]["8"] = {"active": True, "branch": "agent/8-x", "stage": "build"}
+        self.done_card(8)
+        self.board.cards.append(mkcard(9, status="Done", state="closed"))
+        self.p._merge_done(self.board.read())
+        self.assertEqual(self.deps.gate_calls, [])
+
+    def test_done_merge_failure_is_retried_and_state_cleared_on_success(self):
+        self.deps.open_prs = ["agent/8-x"]
+        self.p.state["cards"]["8"] = {"active": False, "branch": "agent/8-x"}
+        self.done_card()
+        orig = self.deps.gh
+        self.deps.gh = lambda a: (1, "nope") if list(a)[:2] == ["pr", "merge"] else orig(a)
+        self.tick()
+        self.assertIn("merge_failed", [e["event"] for e in self.ledger()])
+        self.assertIn("8", self.p.state["cards"])
+        self.deps.gh = orig
+        self.tick()
+        self.assertNotIn("8", self.p.state["cards"])
+
+    def test_done_gate_repo_is_configurable(self):
+        self.deps.open_prs = ["agent/8-x"]
+        self.p.cfg["gate_repo"] = "TRUSTED"
+        self.done_card()
+        self.tick()
+        self.assertEqual(self.deps.gate_calls, [(200, "TRUSTED")])
+
+    def test_realdeps_gate_runs_cli_merge_gate_done_from_given_checkout(self):
+        seen = []
+        d = PO.RealDeps(RP)
+        d._run = lambda argv, cwd=None: seen.append((list(argv), cwd)) or (0, "{}")
+        d.gate(7, "C:/trusted")
+        argv, cwd = seen[0]
+        self.assertEqual(cwd, "C:/trusted")
+        self.assertEqual(argv[1:], [os.path.join("C:/trusted", "tools", "ci", "cli.py"), "merge-gate", "7", "--done"])
+
+    def test_done_gate_garbage_output_never_merges(self):
+        self.deps.open_prs = ["agent/8-x"]
+        self.deps.gate = lambda pr, cwd: (0, "Traceback...")
+        self.done_card()
+        self.tick()
+        self.assertFalse(self.merges())
+        self.assertIn("merge_gate_failed", [e["event"] for e in self.ledger()])
 
     def test_other_cards_open_pr_does_not_block(self):
         self.deps.open_prs = ["agent/99-other"]
@@ -994,7 +1101,10 @@ class TestState(Base):
     def test_main_once_wires_real_deps(self):
         self.assertTrue(callable(PO.main))
         cfg = PO.load_cfg()
-        self.assertEqual((cfg["owner"], cfg["project"], cfg["poll_s"], cfg["control_issue"]), ("amnon89", 2, 90, None))
+        # control_issue is set per install by control_setup.py (None or the issue number), so don't pin it
+        self.assertEqual((cfg["owner"], cfg["project"], cfg["poll_s"]), ("amnon89", 2, 90))
+        self.assertTrue(cfg["control_issue"] is None or isinstance(cfg["control_issue"], int))
+        self.assertIs(cfg["merge_on_done"], False)  # merge authority ships off
 
 
 if __name__ == "__main__":

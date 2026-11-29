@@ -23,6 +23,7 @@ import time
 import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+POLLER_ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, HERE)
 import board as boardmod  # noqa: E402
 import policy as P  # noqa: E402
@@ -42,6 +43,9 @@ DEFAULTS = {
     "max_rounds": 5, "stall_s": 600, "stop_grace_s": 180, "max_budget_usd": 5, "timeout_s": 3000, "max_turns": 80,
     "auth_pause_min": 360, "stage_field": "Stage", "base_branch": "main",
     "wont_do_status": "Won't do",
+    "gate_repo": None,  # checkout whose tools/ci/cli.py runs the gate; None = the checkout this poller runs from
+    "merge_on_done": False,  # own kill switch: Done drag merges the card's PR (independent of AUTOMATION_ENABLED)
+    "done_status": "Done", "blocked_status": "Blocked",
 }
 MARKER = "<!-- gm-agent:poller -->"
 GIT_NOHOOKS = ["-c", "core.hooksPath=NUL"]
@@ -171,6 +175,8 @@ class Poller:
             self._collect(by_num, flags)
             self._resume(by_num)
             self._wont_do(cards)
+            if self.cfg["merge_on_done"] and not flags.get("stop_all"):
+                self._merge_done(cards)
             if not self._paused(flags):
                 self._claim(cards)
             self._progress(by_num, before)
@@ -295,6 +301,52 @@ class Poller:
             self.ledger("wont_do_cleanup_failed", card=n, step="bundle", detail=repr(e)[:200])
         self.state["cards"].pop(str(n), None)
         self._save_state()
+
+    def _merge_done(self, cards):
+        """Done drag = human merge approval. Open issue + open PR headed agent/<n>- (exact prefix, so
+        card 1 never matches agent/10-) -> trusted gate -> squash merge. Wait retries next tick."""
+        act = self.active()
+        for c in cards:
+            n = c["number"]
+            if c.get("status") != self.cfg["done_status"] or c.get("state") != "open" or n in act:
+                continue
+            try:
+                self._merge_done_one(c)
+            except Exception as e:
+                self.ledger("error", card=n, error=repr(e)[:300])
+
+    def _merge_done_one(self, c):
+        n, repo = c["number"], self.cfg["repo"]
+        prs = self.gh_json(["pr", "list", "--repo", repo, "--state", "open", "--json", "number,headRefName"], [])
+        mine = [p for p in prs if (p.get("headRefName") or "").startswith("agent/%d-" % n)]
+        for p in mine:
+            pr = p["number"]
+            # never agent_repo: that's the agents' work clone, where a card branch can be checked out
+            rc, out = self.deps.gate(pr, self.cfg["gate_repo"] or POLLER_ROOT)
+            try:
+                d = json.loads(out.strip().splitlines()[-1]) if rc == 0 else None
+            except (ValueError, IndexError):
+                d = None
+            if not d or d.get("action") not in ("merge", "blocked", "wait"):
+                self.ledger("merge_gate_failed", card=n, pr=pr, detail=str(out)[-200:])
+                continue
+            if d["action"] == "wait":
+                continue
+            if d["action"] == "blocked":
+                self.board.set_status(c["item_id"], self.cfg["blocked_status"])
+                reasons = "; ".join(d.get("reasons") or [])
+                self.deps.gh(["pr", "comment", str(pr), "--repo", repo, "--body",
+                              MARKER + "\nMerge blocked on Done: " + reasons])
+                self.say(n, "merge blocked: %s" % reasons, mention=True)
+                self.ledger("merge_blocked", card=n, pr=pr, reasons=d.get("reasons"))
+                continue
+            rc, out = self.deps.gh(["pr", "merge", str(pr), "--repo", repo, "--squash", "--delete-branch"])
+            if rc != 0:
+                self.ledger("merge_failed", card=n, pr=pr, detail=str(out)[-200:])
+                continue
+            self.ledger("merged_on_done", card=n, pr=pr)
+            self.state["cards"].pop(str(n), None)
+            self._save_state()
 
     def _stop(self, n):
         W.request_stop(self.cfg["job_dir"], n)
@@ -745,6 +797,10 @@ class RealDeps:
 
     def gh(self, argv):
         return self._run(["gh"] + list(argv))
+
+    def gate(self, pr, cwd):
+        """Trusted merge gate: cli.py from the poller's own checkout, never the PR's copy."""
+        return self._run([sys.executable, os.path.join(cwd, "tools", "ci", "cli.py"), "merge-gate", str(pr), "--done"], cwd)
 
     def clock(self):
         return time.time()
