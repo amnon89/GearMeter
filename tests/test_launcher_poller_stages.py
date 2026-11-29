@@ -53,13 +53,18 @@ class AutoDeps(T.FakeDeps):
         self.files = ["tools/agent/f7.py"]
         self.merge_state = "CLEAN"
         self.merge_rc = 0
+        self.base_oid = "aaa"
+        self.base_head = "aaa"
 
     def gh(self, argv):
         a = list(argv)
         if a[:2] == ["pr", "view"]:
             if "files" in a:
                 return 0, json.dumps({"files": [{"path": p} for p in self.files]})
-            return 0, json.dumps({"mergeStateStatus": self.merge_state})
+            return 0, json.dumps({"mergeStateStatus": self.merge_state, "baseRefOid": self.base_oid,
+                                  "baseRefName": "main"})
+        if a[:1] == ["api"]:
+            return 0, self.base_head + "\n"
         if a[:2] == ["pr", "merge"]:
             self.gh_calls.append(a)
             return self.merge_rc, "" if self.merge_rc == 0 else "conflict"
@@ -174,6 +179,45 @@ class TestAutoMerge(T.Base):
         self.deps.gate_out = {"action": "merge", "reasons": [], "ci": "green"}
         self.tick()
         self.assert_escalated(7, "main moved")
+
+    def test_main_moved_unprotected_branch_reports_clean_but_head_differs(self):
+        self.to_publish()
+        self.deps.base_head = "bbb"  # CLEAN, yet the base branch advanced since the PR's base
+        self.deps.gate_out = {"action": "merge", "reasons": [], "ci": "green"}
+        self.tick()
+        self.assert_escalated(7, "main moved")
+
+    def test_unknown_merge_state_escalates(self):
+        self.to_publish()
+        self.deps.merge_state = "UNKNOWN"
+        self.deps.gate_out = {"action": "merge", "reasons": [], "ci": "green"}
+        self.tick()
+        self.assert_escalated(7, "main moved")
+
+    def test_restart_with_pending_merge_pr_still_merges(self):
+        self.to_publish()
+        p2 = PO.Poller(self.board, self.cfg, self.deps, pol=T.TEST_POL)
+        self.assertTrue(p2.state["cards"]["7"]["merge_pr"])
+        self.deps.gate_out = {"action": "merge", "reasons": [], "ci": "green"}
+        p2.tick()
+        self.assertEqual(len(self.merges()), 1)
+        self.assertEqual(self.board.card(7)["status"], "Done")
+        self.assertNotIn("blocked", [e["event"] for e in self.ledger()])
+
+    def test_escalated_card_dragged_to_done_is_merged_by_manual_override(self):
+        self.to_publish(tier="hard")
+        self.assert_escalated(7, "hard")
+        # depends on merge_on_done (ships false; the owner turns it on): Done drag then squash-merges
+        self.p.cfg["merge_on_done"] = True
+        self.deps.open_prs = ["agent/7-card-7-title"]
+        self.deps.gate_out = {"action": "merge", "reasons": [], "ci": "green"}
+        self.board.set_status("I7", "Done")
+        self.tick()
+        m = self.merges()
+        self.assertEqual(len(m), 1)
+        self.assertIn("--squash", m[0])
+        self.assertIn("merged_on_done", [e["event"] for e in self.ledger()])
+        self.assertNotIn("7", self.p.state["cards"])
 
     def test_auto_merge_off_keeps_old_behavior(self):
         self.p.cfg["auto_merge"] = False

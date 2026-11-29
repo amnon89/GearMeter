@@ -294,6 +294,24 @@ class LifecycleMixin:
         if cs["merge_fails"] >= 2:
             self._escalate(cs, card, cs.get("pr_url"), ["merge failed twice: " + why[:200]])
 
+    def _base_current(self, pr, repo):
+        """True only when the PR's base commit is the base branch's current head and GitHub reports a
+        clean state. BEHIND is only reported under branch protection, and UNKNOWN means still computing,
+        so anything but CLEAN/HAS_HOOKS (or an unreadable answer) counts as moved."""
+        try:
+            rc, out = self.deps.gh(["pr", "view", str(pr), "--repo", repo, "--json",
+                                    "mergeStateStatus,baseRefOid,baseRefName"])
+            if rc != 0:
+                return False
+            d = json.loads(out)
+            if d.get("mergeStateStatus") not in ("CLEAN", "HAS_HOOKS") or not d.get("baseRefOid"):
+                return False
+            rc, head = self.deps.gh(["api", "repos/%s/commits/%s" % (repo, d.get("baseRefName") or "main"),
+                                     "--jq", ".sha"])
+            return rc == 0 and head.strip() == d["baseRefOid"]
+        except (ValueError, AttributeError, TypeError):
+            return False
+
     def _auto_merge_one(self, cs, card, pr):
         n, repo = cs["number"], self.cfg["repo"]
         rc, out = self.deps.gate(pr, self.cfg["gate_repo"] or POLLER_ROOT)
@@ -318,12 +336,7 @@ class LifecycleMixin:
                       findings="CI checks failed on the PR (%s). Fix the failing checks." % cs.get("pr_url"))
             self.ledger("ci_red", card=n, pr=pr)
             return self._start(cs, card, "builder")
-        rc, out = self.deps.gh(["pr", "view", str(pr), "--repo", repo, "--json", "mergeStateStatus"])
-        try:
-            behind = json.loads(out).get("mergeStateStatus") in ("BEHIND", "DIRTY") if rc == 0 else True
-        except ValueError:
-            behind = True
-        if behind:  # main moved since the proof: no queue yet, so a human rebases and re-runs the suite
+        if not self._base_current(pr, repo):  # main moved since the proof: no queue yet, so a human rebases and re-runs the suite
             return self._escalate(cs, card, cs.get("pr_url"), ["main moved since the proof (or state unreadable); rebase and re-run the suite"])
         rc, out = self.deps.gh(["pr", "merge", str(pr), "--repo", repo, "--merge", "--delete-branch"])
         if rc != 0:
