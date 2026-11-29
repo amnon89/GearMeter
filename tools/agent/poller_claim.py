@@ -18,7 +18,9 @@ def slugify(title):
 class ClaimMixin:
     def _claim(self, cards):
         ready = [c for c in cards if c.get("status") == "Ready"]
-        if not ready:
+        dep_blocked = self.state.setdefault("dep_blocked", [])
+        waiting = [c for c in cards if c.get("status") == "Blocked" and c["number"] in dep_blocked]
+        if not ready and not waiting:
             return
         closed = {c["number"] for c in self.gh_json(
             ["issue", "list", "--repo", self.cfg["repo"], "--state", "closed", "--json", "number", "--limit", "500"], [])}
@@ -31,15 +33,32 @@ class ClaimMixin:
 
         def ctx(card):
             # A card's own open agent PR is a rework, not a conflict: it reuses that branch and PR.
+            infl = {n: cs["scope"] for n, cs in self.active().items()}
+            # A finished card keeps its scope locked until its PR is merged (no longer open).
+            for key, cs in self.state["cards"].items():
+                if int(key) in open_prs and int(key) not in infl and cs.get("scope"):
+                    infl[int(key)] = cs["scope"]
             return {"owner": self.cfg["owner"], "closed_issues": closed,
                     "open_agent_prs": open_prs - {card["number"]},
-                    "inflight": [{"number": n, "scope": cs["scope"]} for n, cs in self.active().items()]}
+                    "inflight": [{"number": n, "scope": s} for n, s in infl.items()]}
+
+        for c in waiting:  # blocked only on a dependency that is now closed: back to Ready
+            errs = P.lint(c, ctx(c), self.pol)
+            if not [e for e in errs if not e.startswith("scope overlaps in-flight")]:
+                dep_blocked.remove(c["number"])
+                self.board.set_status(c["item_id"], "Ready")
+                self.say(c["number"], "dependencies are closed: back to Ready")
+                self.ledger("dep_released", card=c["number"])
+                self._save_state()
 
         good = []
         for c in ready:
             errs = P.lint(c, ctx(c), self.pol)
             hard = [e for e in errs if not e.startswith("scope overlaps in-flight")]
             if hard:
+                if all(e.startswith("dependency #") for e in hard) and c["number"] not in dep_blocked:
+                    dep_blocked.append(c["number"])
+                    self._save_state()
                 self.board.set_status(c["item_id"], "Blocked")
                 self.say(c["number"], "lint failed, not claimed:\n" + "\n".join("- " + e for e in hard))
                 self.ledger("lint_blocked", card=c["number"], errors=hard)
