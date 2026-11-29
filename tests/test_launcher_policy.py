@@ -9,7 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "tools", "agent"))
 import policy as P  # noqa: E402
 
-POL = P.load_policy()
+POL = dict(P.load_policy(), max_parallel=2)  # tests pin the cap; the live value may differ
 PY = "C:/Users/gearmeter-agent/AppData/Local/Programs/Python/Python312/python.exe"
 
 

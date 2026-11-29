@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "tools", "agent"))
 import poller as PO  # noqa: E402
 import progress as RP  # noqa: E402
 import policy as P  # noqa: E402
+TEST_POL = dict(P.load_policy(), max_parallel=2)  # tests pin the cap; the live value may differ
 import worker as W  # noqa: E402
 
 
@@ -127,7 +128,7 @@ class Base(unittest.TestCase):
                     "pause_path": os.path.join(self.tmp, "s", "pause"),
                     "agent_repo": "AGENT_REPO", "source_repo": "SRC_REPO", "control_issue": None}
         self.board, self.deps = FakeBoard(), FakeDeps()
-        self.p = PO.Poller(self.board, self.cfg, self.deps)
+        self.p = PO.Poller(self.board, self.cfg, self.deps, pol=TEST_POL)
 
     # helpers
     def tick(self, dt=60):
@@ -1020,7 +1021,7 @@ class TestCrash(Base):
         install(raise_)
 
     def restart(self):
-        return PO.Poller(self.board, self.cfg, self.deps)
+        return PO.Poller(self.board, self.cfg, self.deps, pol=TEST_POL)
 
     def test_crash_after_status_write_blocks_orphan_on_restart(self):
         self.board.cards.append(mkcard(1))
@@ -1091,7 +1092,7 @@ class TestCrash(Base):
 class TestState(Base):
     def test_state_survives_restart(self):
         self.claim(mkcard(1))
-        p2 = PO.Poller(self.board, self.cfg, self.deps)
+        p2 = PO.Poller(self.board, self.cfg, self.deps, pol=TEST_POL)
         self.assertEqual(list(p2.active()), [1])
         self.finish(1, "builder")
         self.deps.t += 60
