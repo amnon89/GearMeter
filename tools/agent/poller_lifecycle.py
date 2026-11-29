@@ -1,4 +1,5 @@
 """Poller handler group: control flags, orphans, resume, won't-do, merge-on-done, stop/reap/finish."""
+import fnmatch
 import json
 import os
 import sys
@@ -81,7 +82,8 @@ class LifecycleMixin:
         """In progress on the board but unknown to the state file: the poller died mid-claim."""
         act = self.active(True)
         for c in cards:
-            if c.get("status") == "In progress" and c["number"] not in act:
+            pending = (self.state["cards"].get(str(c["number"])) or {}).get("merge_pr")
+            if c.get("status") == "In progress" and c["number"] not in act and not pending:
                 self.board.set_status(c["item_id"], "Blocked")
                 self.say(c["number"], "poller lost track of this run; drag to Ready to rerun", mention=True)
                 self.ledger("orphan", card=c["number"])
@@ -227,6 +229,124 @@ class LifecycleMixin:
             self._clear_session(c)
             self.state["cards"].pop(str(n), None)
             self._save_state()
+
+    # ---- auto-merge (#29): gates pass -> merge; the listed exceptions wait for the owner ----
+    ESCALATE_LABELS = ("risk:high", "plan-approval")
+    ESCALATE_PATHS = ("UpgradeScout.lua", "UpgradeScout.toc", "tools/deploy*", "tools/*.ps1")
+
+    def _escalations(self, cs, card, url):
+        """Reasons this card must not auto-merge; empty list = no human step. Unreadable input escalates."""
+        why = []
+        if not (url or "").rstrip("/").rsplit("/", 1)[-1].isdigit():
+            why.append("no PR number in %r" % (url,))
+        if cs.get("tier") == "hard":
+            why.append("tier hard")
+        data = self.gh_json(["issue", "view", str(cs["number"]), "--repo", self.cfg["repo"], "--json", "labels"], None)
+        if data is None:
+            why.append("could not read card labels")
+        for l in (data or {}).get("labels") or []:
+            if l.get("name") in self.ESCALATE_LABELS:
+                why.append("label " + l["name"])
+        info = self.gh_json(["pr", "view", url, "--repo", self.cfg["repo"], "--json", "files"], None)
+        if info is None:
+            why.append("could not read the PR diff")
+        paths = [f.get("path") or "" for f in (info or {}).get("files") or []]
+        hot = [p for p in paths if any(fnmatch.fnmatchcase(p, g) for g in self.ESCALATE_PATHS)]
+        if hot:
+            why.append("diff touches player-visible/deploy files: " + ", ".join(hot))
+        scope = [s.rstrip("/") for s in cs.get("scope") or []]
+        out = [p for p in paths if not any(p == s or p.startswith(s + "/") for s in scope)]
+        if out:
+            why.append("diff outside Scope: " + ", ".join(out))
+        if cs.get("escalate"):
+            why.append("reviewer ESCALATE: " + cs["escalate"])
+        return why
+
+    def _escalate(self, cs, card, url, why):
+        """Awaiting approval + one comment saying why. Drag to Done stays the manual merge override."""
+        cs["merge_pr"] = None
+        self.board.set_status(card["item_id"], "Awaiting approval")
+        self.say(cs["number"], "PR ready for review: %s. Not auto-merging: %s" % (url, "; ".join(why)), mention=True)
+        self.ledger("escalated", card=cs["number"], url=url, why=why)
+
+    def _auto_merge(self, by_num, flags):
+        """One pending PR per tick, so merges are serial. Waits for CI; red CI is a builder fix round."""
+        if flags.get("stop_all"):
+            return
+        for n, cs in sorted((int(k), v) for k, v in self.state["cards"].items()):
+            pr = cs.get("merge_pr")
+            if not pr or cs.get("active"):
+                continue
+            card = by_num.get(n)
+            if card is None or card.get("status") != "In progress":
+                cs["merge_pr"] = None  # dragged elsewhere: the human took over
+                continue
+            try:
+                self._auto_merge_one(cs, card, pr)
+            except Exception as e:
+                self.ledger("error", card=n, error=repr(e)[:300])
+                self._merge_fail(cs, card, "error: %r" % (e,))
+            return
+
+    def _merge_fail(self, cs, card, why):
+        cs["merge_fails"] = cs.get("merge_fails", 0) + 1
+        self.ledger("merge_failed", card=cs["number"], pr=cs["merge_pr"], detail=why[:200])
+        if cs["merge_fails"] >= 2:
+            self._escalate(cs, card, cs.get("pr_url"), ["merge failed twice: " + why[:200]])
+
+    def _base_current(self, pr, repo):
+        """True only when the PR's base commit is the base branch's current head and GitHub reports a
+        clean state. BEHIND is only reported under branch protection, and UNKNOWN means still computing,
+        so anything but CLEAN/HAS_HOOKS (or an unreadable answer) counts as moved."""
+        try:
+            rc, out = self.deps.gh(["pr", "view", str(pr), "--repo", repo, "--json",
+                                    "mergeStateStatus,baseRefOid,baseRefName"])
+            if rc != 0:
+                return False
+            d = json.loads(out)
+            if d.get("mergeStateStatus") not in ("CLEAN", "HAS_HOOKS") or not d.get("baseRefOid"):
+                return False
+            rc, head = self.deps.gh(["api", "repos/%s/commits/%s" % (repo, d.get("baseRefName") or "main"),
+                                     "--jq", ".sha"])
+            return rc == 0 and head.strip() == d["baseRefOid"]
+        except (ValueError, AttributeError, TypeError):
+            return False
+
+    def _auto_merge_one(self, cs, card, pr):
+        n, repo = cs["number"], self.cfg["repo"]
+        rc, out = self.deps.gate(pr, self.cfg["gate_repo"] or POLLER_ROOT)
+        try:
+            d = json.loads(out.strip().splitlines()[-1]) if rc == 0 else None
+        except (ValueError, IndexError):
+            d = None
+        if not d or d.get("action") not in ("merge", "blocked", "wait"):
+            self.ledger("merge_gate_failed", card=n, pr=pr, detail=str(out)[-200:])
+            return self._merge_fail(cs, card, "gate output unusable")
+        if d["action"] == "blocked":
+            return self._escalate(cs, card, cs.get("pr_url"), ["merge gate: " + "; ".join(d.get("reasons") or [])])
+        if d["action"] == "wait":
+            if d.get("ci") != "red":
+                return  # pending: retry next tick
+            cs["ci_fails"] = cs.get("ci_fails", 0) + 1
+            if cs["ci_fails"] >= 2:
+                return self._escalate(cs, card, cs.get("pr_url"), ["CI failed twice"])
+            if cs["round"] >= self.cfg["max_rounds"]:
+                return self._block(cs, card, "CI red after %d rounds" % cs["round"])
+            cs.update(merge_pr=None, active=True, round=cs["round"] + 1, attempts=0,
+                      findings="CI checks failed on the PR (%s). Fix the failing checks." % cs.get("pr_url"))
+            self.ledger("ci_red", card=n, pr=pr)
+            return self._start(cs, card, "builder")
+        if not self._base_current(pr, repo):  # main moved since the proof: no queue yet, so a human rebases and re-runs the suite
+            return self._escalate(cs, card, cs.get("pr_url"), ["main moved since the proof (or state unreadable); rebase and re-run the suite"])
+        rc, out = self.deps.gh(["pr", "merge", str(pr), "--repo", repo, "--merge", "--delete-branch"])
+        if rc != 0:
+            return self._merge_fail(cs, card, str(out)[-200:])
+        self.deps.gh(["issue", "close", str(n), "--repo", repo])
+        self.board.set_status(card["item_id"], self.cfg["done_status"])
+        self.ledger("auto_merged", card=n, pr=pr)
+        self._clear_session(card)
+        self.state["cards"].pop(str(n), None)
+        self._save_state()
 
     def _stop(self, n):
         W.request_stop(self.cfg["job_dir"], n)
