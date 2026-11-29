@@ -22,5 +22,17 @@ class TestSplit(unittest.TestCase):
         self.assertEqual(PO.GIT_NOHOOKS, M.GIT_NOHOOKS)
 
 
+class TestBotComments(unittest.TestCase):
+    def test_bot_comment_without_marker_not_forwarded(self):
+        class Stub(M.CommentsMixin):
+            cfg = {"owner": "amnon89", "bot": "gearmeterbot"}
+
+            def comments_of(self, n):
+                return [{"body": "bot says", "user": {"login": "gearmeterbot"}, "created_at": "2099-01-01"},
+                        {"body": "owner says", "user": {"login": "amnon89"}, "created_at": "2099-01-01"}]
+
+        self.assertEqual(Stub()._owner_comments(1, "2000-01-01"), ["owner says"])
+
+
 if __name__ == "__main__":
     unittest.main(argv=sys.argv[:1])
