@@ -161,6 +161,22 @@ class TestQueue(Base):
         self.assertEqual(self.merges(), [])
         self.assertIn("unexpected", self.cs(12)["findings"])
 
+    def test_lock_held_retry_keeps_tests_added_on_main(self):
+        # tick 1: main added 2 tests, rebase succeeds, lock held. tick 2: branch already rebased, so the
+        # diff is empty; expected Y must still be 60 + 2, not 60.
+        self.done(13)
+        self.deps.diff_out[self.wt(13)] = self.MAIN_DIFF
+        self.deps.suite_out[self.wt(13)] = (2, "validation lock held")
+        self.tick()
+        self.assertEqual(self.merges(), [])
+        self.assertEqual([e["n"] for e in self.p.state["merge_queue"]], [13])
+        self.deps.diff_out[self.wt(13)] = ""
+        self.deps.suite_out[self.wt(13)] = (0, "62/62 regression tests passed.\nAll clear.\n")
+        self.tick()
+        self.assertEqual(len(self.merges()), 1)
+        self.assertNotIn("merge_queue_fail", [e["event"] for e in self.ledger()])
+        self.assertEqual(self.board.card(13)["status"], "Done")
+
     def test_tests_added_counts_net_run_lua(self):
         f = M.MergeMixin._tests_added
         self.assertEqual(f(self.MAIN_DIFF), 2)

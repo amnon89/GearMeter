@@ -105,16 +105,19 @@ class MergeMixin:
             rc, out = git(GIT_NOHOOKS + ["fetch", "origin"], wt)
             if rc != 0:
                 return self._mq_fail(e, c, pr, "fetch: " + str(out)[-200:])
-            # before the rebase: HEAD...origin/main = what main gained since this branch forked
+            # before the rebase: HEAD...origin/main = what main gained since this branch forked, or, on
+            # a retry (lock held, failed push/merge), since the previous rebase. Accumulate it in the
+            # entry: a retry's diff is empty unless main moved again, so it must not replace the total.
             rc, out = git(GIT_NOHOOKS + ["diff", "--name-status", "--no-renames", "HEAD...origin/" + base,
                                          "--", "tests"], wt)
             if rc != 0:
                 return self._mq_fail(e, c, pr, "diff: " + str(out)[-200:])
-            added = self._tests_added(out)
+            gained = self._tests_added(out)
             rc, out = git(GIT_NOHOOKS + ["rebase", "origin/" + base], wt)
             if rc != 0:
                 git(GIT_NOHOOKS + ["rebase", "--abort"], wt)
                 return self._mq_send_back(e, c, cs, "Rebase onto origin/%s conflicted:\n%s" % (base, self._excerpt(out)))
+            e["added"] = added = e.get("added", 0) + gained  # the branch now sits on this origin/main
             rc, out = self.deps.suite(wt)
             if rc == LOCK_HELD:
                 e["held"] = e.get("held", 0) + 1
