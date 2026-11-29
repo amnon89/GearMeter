@@ -103,6 +103,8 @@ class FakeDeps:
                     c["body"] = body
             return 0, "{}"
         if a == ["api", "user"]:
+            if self.login is None:
+                return 1, "gh: not logged in"
             return 0, json.dumps({"login": self.login})
         if a[0] == "api" and a[-1].endswith("/timeline"):
             return 0, json.dumps(self.timeline)
@@ -1140,6 +1142,32 @@ class TestBotIdentity(Base):
         self.deps.timeline = [self._ev("labeled", "gearmeterbot")]
         self.claim(mkcard(1, author="gearmeterbot"))
         self.assertEqual(self.p.active(), {})
+
+    def test_bot_card_unlabeled_after_owner_label_errors(self):
+        self.deps.timeline = [self._ev("labeled", "amnon89"), self._ev("unlabeled", "amnon89")]
+        self.claim(mkcard(1, author="gearmeterbot"))
+        self.assertEqual(self.p.active(), {})
+
+    def test_bot_card_owner_label_then_bot_label_claims(self):
+        self.deps.timeline = [self._ev("labeled", "amnon89"), self._ev("labeled", "gearmeterbot")]
+        self.claim(mkcard(1, author="gearmeterbot"))
+        self.assertIn(1, self.p.active())
+
+    def test_bot_card_other_label_by_owner_ignored(self):
+        self.deps.timeline = [self._ev("labeled", "amnon89", label="risk:high")]
+        self.claim(mkcard(1, author="gearmeterbot"))
+        self.assertEqual(self.p.active(), {})
+
+    def test_bot_card_not_ready_skips_timeline(self):
+        self.deps.timeline = [self._ev("labeled", "amnon89")]
+        self.claim(mkcard(1, author="gearmeterbot", status="Done"))
+        self.assertEqual(self.p.active(), {})
+        self.assertFalse([c for c in self.deps.gh_calls if c[-1].endswith("/timeline")])
+
+    def test_unreadable_login_fails_closed_at_startup_only(self):
+        self.deps.login = None
+        self.assertFalse(self.p.identity_ok(startup=True))
+        self.assertTrue(self.p.identity_ok())
 
     def test_bot_card_ok_applied_by_owner_claims(self):
         self.deps.timeline = [self._ev("labeled", "amnon89")]
