@@ -201,6 +201,73 @@ class TestQueue(Base):
         self.assertEqual(d.suite("wt")[0], 2)
         self.assertEqual(seen, ["powershell"])
 
+    def test_verified_y_recorded_from_pipeline_suite_run(self):
+        # no fixture verified_y: the Y comes from the builder's real suite run via the worker result
+        self.claim(TP.mkcard(13))
+        self.finish(13, "builder", test_tail="=== x ===\n60/60 regression tests passed.\n\n-- static checks --\n\nAll clear.\n")
+        self.tick()
+        cs = self.cs(13)
+        self.assertEqual((cs["verified_y"], cs["verified_sha"], cs["stage"]), (60, "abc123", "reviewer"))
+        self.finish(13, "reviewer", line="RESULT: CHANGES", verify=1,
+                    test_tail="59/60 regression tests passed.\nFAILED -- see above.")
+        self.tick()
+        self.assertEqual(cs["verified_y"], 60)  # a failing run never overwrites the proof
+        cs["active"] = False
+        self.board.card(13)["status"] = "Done"
+        self.deps.open_prs.append("agent/13-x")
+        self.tick()
+        self.assertEqual(len(self.merges()), 1)
+        d = {}
+        M.MergeMixin._note_verified_one(d, {"test_tail": OK, "verify_exit": 1})  # nonzero exit: not proof
+        self.assertEqual(d, {})
+
+    def test_no_verified_y_fails_closed(self):
+        self.done(14, verified_y=None)
+        self.tick()
+        self.assertEqual(self.merges(), [])
+        self.assertEqual(self.deps.suite_calls, [])
+        self.assertEqual(self.board.card(14)["status"], "Blocked")
+        self.assertIn("merge_queue_blocked", [e["event"] for e in self.ledger()])
+        self.assertEqual(self.p.state["merge_queue"], [])
+
+    def test_lock_held_forever_is_capped_and_queue_moves_on(self):
+        self.done(15)
+        self.done(16)
+        self.deps.suite_out[self.wt(15)] = (2, "validation lock held")
+        for _ in range(M.MAX_HELD):
+            self.tick()
+        self.assertEqual(self.board.card(15)["status"], "Blocked")
+        self.assertEqual(self.merges(), [])
+        self.tick()
+        self.assertEqual([e["card"] for e in self.ledger() if e["event"] == "merged_on_done"], [16])
+
+    def test_tests_added_ignores_python_tests(self):
+        # run_all.py's Y is len(glob tests/run*.lua); its .py checks gate 'All clear.' only
+        self.assertEqual(M.MergeMixin._tests_added("A\ttests/test_launcher_poller_merge.py\nA\ttests/run61.lua\n"), 1)
+
+    @unittest.skipUnless(sys.platform == "win32", "PowerShell lock probe")
+    def test_lock_probe_ignores_stale_lock(self):
+        import subprocess
+        import tempfile
+        import time
+        import poller as PO
+        with tempfile.TemporaryDirectory() as d:
+            lp = os.path.join(d, "validation.lock")
+
+            def probe():
+                return subprocess.run(PO.RealDeps.lock_check_cmd(lp), capture_output=True, timeout=60).returncode
+            self.assertEqual(probe(), 0)  # no file
+            with open(lp, "w") as f:
+                f.write("{not json")
+            self.assertEqual(probe(), 2)  # fresh corrupt file: a deploy may be mid-write
+            old = time.time() - 3600
+            os.utime(lp, (old, old))
+            self.assertEqual(probe(), 0)  # stale corrupt file: not held
+            with open(lp, "w") as f:
+                f.write('{"task": "t1", "branch": "b", "files": [], "acquiredAt": "2026-01-01T00:00:00Z"}')
+            os.utime(lp, (old, old))
+            self.assertEqual(probe(), 2)  # a readable lock is held however old
+
     def test_queue_off_keeps_direct_merge(self):
         self.p.cfg["merge_queue"] = False
         self.done(7)

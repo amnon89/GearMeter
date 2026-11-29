@@ -9,13 +9,33 @@ import re
 
 from poller_comments import MARKER, GIT_NOHOOKS
 from poller_lifecycle import POLLER_ROOT
+import worker as W
 
 COUNT_RE = re.compile(r"(\d+)/(\d+) regression tests passed\.")
 LOCK_HELD = 2
 MAX_TRIES = 3
+MAX_HELD = 30  # ticks the head entry may wait on a held validation lock before the card is escalated
 
 
 class MergeMixin:
+    def _note_verified(self):
+        """Tick step before _collect (read-only on the result files): keep the Y of the last clean
+        full-suite run on each card's files (builder/reviewer verify with tests/run_all.py; the
+        worker's test_tail keeps its last 40 lines, which hold the count line). The queue checks the
+        rebased Y against this."""
+        for n, cs in self.active().items():
+            r = W.read_result(self.cfg["job_dir"], n, cs.get("stage"))
+            if r and r.get("attempt_id") == cs.get("attempt_id"):
+                self._note_verified_one(cs, r)
+
+    @staticmethod
+    def _note_verified_one(cs, r):
+        tail = r.get("test_tail") or ""
+        m = COUNT_RE.findall(tail)
+        if m and r.get("verify_exit") == 0 and "All clear." in tail and m[-1][0] == m[-1][1]:
+            cs["verified_y"] = int(m[-1][1])
+            cs["verified_sha"] = r.get("head_sha")
+
     def _mq(self):
         return self.state.setdefault("merge_queue", [])
 
@@ -77,6 +97,10 @@ class MergeMixin:
         cs = self.state["cards"].get(str(n)) or {}
         wt = cs.get("worktree") or os.path.join(self.cfg["agent_repo"], "wt", "card-%d" % n)
         git = self.deps.git
+        vy = int(cs.get("verified_y") or 0)
+        if not e.get("pushed") and vy <= 0:  # fail closed: without a verified Y the count rule can't be checked
+            return self._mq_block(e, c, pr, "no verified suite count (Y) recorded for this card; re-run the "
+                                            "pipeline's suite/proof or merge by hand")
         if not e.get("pushed"):  # already rebased, proven and pushed: only the merge itself is left
             rc, out = git(GIT_NOHOOKS + ["fetch", "origin"], wt)
             if rc != 0:
@@ -93,10 +117,13 @@ class MergeMixin:
                 return self._mq_send_back(e, c, cs, "Rebase onto origin/%s conflicted:\n%s" % (base, self._excerpt(out)))
             rc, out = self.deps.suite(wt)
             if rc == LOCK_HELD:
-                self.ledger("merge_queue_held", card=n, pr=pr)
+                e["held"] = e.get("held", 0) + 1
+                self.ledger("merge_queue_held", card=n, pr=pr, held=e["held"])
+                if e["held"] >= MAX_HELD:  # a lock nobody releases must not stall the whole FIFO
+                    return self._mq_block(e, c, pr, "validation lock still held after %d ticks; the lock "
+                                                    "was left in place" % e["held"])
                 return
-            vy = cs.get("verified_y") or 0
-            why = self._suite_problem(rc, out, vy + added if vy else 0)
+            why = self._suite_problem(rc, out, vy + added)
             if why:
                 return self._mq_send_back(e, c, cs, "%s\n%s" % (why, self._excerpt(out)))
             rc, out = git(GIT_NOHOOKS + ["push", "--force-with-lease", "origin", "HEAD:refs/heads/" + branch], wt)
@@ -130,9 +157,18 @@ class MergeMixin:
             self.board.set_status(c["item_id"], self.cfg["blocked_status"])
             self.say(n, "merge failed %d times, giving up: %s" % (e["tries"], detail), mention=True)
 
+    def _mq_block(self, e, c, pr, why):
+        """Not a code fault the card's session can fix: drop it from the queue, Blocked, tell the owner."""
+        self._mq_drop(e)
+        self.board.set_status(c["item_id"], self.cfg["blocked_status"])
+        self.say(e["n"], "merge queue: " + why, mention=True)
+        self.ledger("merge_queue_blocked", card=e["n"], pr=pr, why=why[:300])
+
     @staticmethod
     def _tests_added(diff_out):
-        """Net tests/run*.lua files main added (A minus D) in `git diff --name-status` output."""
+        """Net tests/run*.lua files main added (A minus D) in `git diff --name-status` output. This is
+        the same set tests/run_all.py counts for Y (glob tests/run*.lua, top level only); its Python
+        static checks are pass/fail gates on 'All clear.', not part of X/Y."""
         n = 0
         for line in (diff_out or "").splitlines():
             parts = line.split("\t")
@@ -143,7 +179,7 @@ class MergeMixin:
     @staticmethod
     def _suite_problem(rc, out, expected_y):
         """None when the rebased suite is clean: exit 0, X == Y, Y == expected (verified Y + tests main
-        added since; 0 = no proof recorded, skip that check), ends All clear."""
+        added since; the caller blocks before this when no verified Y exists), ends All clear."""
         m = COUNT_RE.findall(out or "")
         if not m:
             return "suite printed no 'X/Y regression tests passed.' line (exit %s)" % rc

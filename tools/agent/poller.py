@@ -147,6 +147,7 @@ class Poller(CommentsMixin, MergeMixin, LifecycleMixin, StagesMixin, ClaimMixin,
             self._orphans(cards)
             self._handle_dragged(by_num, flags)
             self._reap(by_num)
+            self._note_verified()  # before _collect: advancing the stage replaces the attempt id it matches
             self._collect(by_num, flags)
             self._resume(by_num)
             self._wont_do(cards)
@@ -186,11 +187,19 @@ class RealDeps:
         """Trusted merge gate: cli.py from the poller's own checkout, never the PR's copy."""
         return self._run([sys.executable, os.path.join(cwd, "tools", "ci", "cli.py"), "merge-gate", str(pr), "--done"], cwd)
 
+    @staticmethod
+    def lock_check_cmd(lock_path=None):
+        """Read-only lock probe: exit 2 = held. A Stale lock (unreadable file older than the deploy's
+        stale window, which the next deploy replaces) is not held, so it can't stall the queue."""
+        lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ValidationLock.ps1")
+        arg = (" -LockPath '%s'" % lock_path.replace("'", "''")) if lock_path else ""
+        return ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                ". '%s'; $l = Get-ValidationLock%s; if ($l -and -not $l.Stale) { exit 2 } else { exit 0 }"
+                % (lib.replace("'", "''"), arg)]
+
     def suite(self, cwd):
         """Full suite in the card's worktree; exit code 2 means the validation lock is held."""
-        lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ValidationLock.ps1")
-        rc, out = self._run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
-                             ". '%s'; if (Get-ValidationLock) { exit 2 } else { exit 0 }" % lib.replace("'", "''")], cwd)
+        rc, out = self._run(self.lock_check_cmd(), cwd)
         if rc == 2:  # read-only check: held by a deploy; never take or delete the lock here
             return 2, "validation lock held"
         return self._run([sys.executable, os.path.join("tests", "run_all.py")], cwd)
