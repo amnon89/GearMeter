@@ -14,5 +14,8 @@
   "wont_do_status": "Won't do",
   "merge_on_done": false,
   "auto_merge": true,
-  "session_mode": "worker"
+  "session_mode": "worker",
+  "architect_model": "opus",
+  "architect_effort": "medium",
+  "architect_max_answers": 2
 }
