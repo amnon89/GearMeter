@@ -37,6 +37,7 @@ import worker as W  # noqa: E402
 from poller_comments import MARKER, GIT_NOHOOKS, iso, CommentsMixin  # noqa: E402,F401
 from poller_claim import slugify, ClaimMixin  # noqa: E402,F401
 from poller_lifecycle import LifecycleMixin  # noqa: E402
+from poller_merge import MergeMixin  # noqa: E402
 from poller_progress import PROGRESS_MAX, ProgressMixin  # noqa: E402,F401
 from poller_stages import AGENT, StagesMixin  # noqa: E402,F401
 from poller_sessions import SessionsMixin  # noqa: E402
@@ -57,6 +58,7 @@ DEFAULTS = {
     "wont_do_status": "Won't do",
     "gate_repo": None,  # checkout whose tools/ci/cli.py runs the gate; None = the checkout this poller runs from
     "merge_on_done": False,  # own kill switch: Done drag merges the card's PR (independent of AUTOMATION_ENABLED)
+    "merge_queue": False,  # Done merges go through the serial rebase + full-suite queue (poller_merge.py)
     "done_status": "Done", "blocked_status": "Blocked",
     "session_mode": "worker",  # "worker" = claude -p stage jobs; "desktop" = unattended Desktop sessions
     "desktop_user": "amnon",  # desktop mode refuses to start as anyone else
@@ -71,7 +73,7 @@ def load_cfg(path=None):
     return cfg
 
 
-class Poller(CommentsMixin, LifecycleMixin, StagesMixin, ClaimMixin, ProgressMixin, SessionsMixin):
+class Poller(CommentsMixin, MergeMixin, LifecycleMixin, StagesMixin, ClaimMixin, ProgressMixin, SessionsMixin):
     def __init__(self, board, cfg, deps, pol=None):
         self.board, self.deps = board, deps
         self.cfg = dict(DEFAULTS)
@@ -147,11 +149,15 @@ class Poller(CommentsMixin, LifecycleMixin, StagesMixin, ClaimMixin, ProgressMix
             self._orphans(cards)
             self._handle_dragged(by_num, flags)
             self._reap(by_num)
+            self._note_verified()  # before _collect: advancing the stage replaces the attempt id it matches
             self._collect(by_num, flags)
             self._resume(by_num)
             self._wont_do(cards)
             if self.cfg["merge_on_done"] and not flags.get("stop_all"):
-                self._merge_done(cards)
+                if self.cfg["merge_queue"]:
+                    self._merge_queue(cards)
+                else:
+                    self._merge_done(cards)
             if not self._paused(flags):
                 self.annotate_bot_cards(cards)
                 self._claim(cards)
@@ -183,6 +189,23 @@ class RealDeps:
     def gate(self, pr, cwd):
         """Trusted merge gate: cli.py from the poller's own checkout, never the PR's copy."""
         return self._run([sys.executable, os.path.join(cwd, "tools", "ci", "cli.py"), "merge-gate", str(pr), "--done"], cwd)
+
+    @staticmethod
+    def lock_check_cmd(lock_path=None):
+        """Read-only lock probe: exit 2 = held. A Stale lock (unreadable file older than the deploy's
+        stale window, which the next deploy replaces) is not held, so it can't stall the queue."""
+        lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ValidationLock.ps1")
+        arg = (" -LockPath '%s'" % lock_path.replace("'", "''")) if lock_path else ""
+        return ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                ". '%s'; $l = Get-ValidationLock%s; if ($l -and -not $l.Stale) { exit 2 } else { exit 0 }"
+                % (lib.replace("'", "''"), arg)]
+
+    def suite(self, cwd):
+        """Full suite in the card's worktree; exit code 2 means the validation lock is held."""
+        rc, out = self._run(self.lock_check_cmd(), cwd)
+        if rc == 2:  # read-only check: held by a deploy; never take or delete the lock here
+            return 2, "validation lock held"
+        return self._run([sys.executable, os.path.join("tests", "run_all.py")], cwd)
 
     def clock(self):
         return time.time()
