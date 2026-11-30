@@ -139,6 +139,8 @@ class TestingMixin:
         rec = self._trec().get(str(n)) or {}
         pr, branch = self._mq_pr(n)
         if pr is None:
+            if not self.cfg.get("testing_deploy"):
+                return  # not the install host: stay silent (the deployed-label step also watches Testing cards)
             if rec.get("sha") != "no-pr":
                 self._trec()[str(n)] = dict(rec, sha="no-pr")
                 self._save_state()
