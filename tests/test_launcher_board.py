@@ -459,7 +459,7 @@ class S(unittest.TestCase):
         os.makedirs(os.path.join(self.root, ".claude"))
         self.addCleanup(__import__("shutil").rmtree, self.root, True)
 
-    def sync(self, cards, event, arg=None, transcript=None, comments=None, cache_path=None):
+    def sync(self, cards, event, arg=None, transcript=None, comments=None, cache_path=None, cwd=None):
         import io
         f = Fake(page(cards), {})
         api_calls = []
@@ -469,8 +469,42 @@ class S(unittest.TestCase):
             return comments if method == "GET" and comments is not None else []
         err = io.StringIO()
         B.session_sync("sid-1", event, arg, transcript, transport=f, api=api, cfg=CFG, root=self.root, err=err, now=0,
-                       cache_path=cache_path or os.path.join(self.root, "none.txt"))
+                       cache_path=cache_path or os.path.join(self.root, "none.txt"), cwd=cwd)
         return f, api_calls, err.getvalue()
+
+    def _state_dir(self, stage, rnd):
+        import tempfile
+        d = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, d, True)
+        os.makedirs(os.path.join(d, ".claude"))
+        with open(os.path.join(d, ".claude", "card-state.json"), "w") as fh:
+            fh.write('{"stage": "%s", "round": %d}' % (stage, rnd))
+        return d
+
+    def _stop_body(self, cards, **kw):
+        _, api, _ = self.sync(cards, "stop", **kw)
+        (_, _, body), = [c for c in api if c[0] == "POST"]
+        return body["body"]
+
+    def test_stop_reads_state_from_card_worktree(self):
+        wt, hook = self._state_dir("qa", 3), self._state_dir("hookstage", 9)
+        with open(os.path.join(self.root, ".claude", "card-state.json"), "w") as fh:
+            fh.write('{"stage": "rootstage", "round": 8}')
+        body = self._stop_body([self.card(sid="sid-1 " + wt)], cwd=hook)
+        self.assertIn("qa r3", body)
+        self.assertNotIn("hookstage", body)
+        self.assertNotIn("rootstage", body)
+
+    def test_stop_falls_back_to_hook_cwd(self):
+        hook = self._state_dir("reviewer", 4)
+        body = self._stop_body([self.card(sid="sid-1 C:/no/such/wt")], cwd=hook)
+        self.assertIn("reviewer r4", body)
+
+    def test_stop_falls_back_to_root(self):
+        with open(os.path.join(self.root, ".claude", "card-state.json"), "w") as fh:
+            fh.write('{"stage": "runner", "round": 5}')
+        body = self._stop_body([self.card(sid="sid-1 C:/no/such/wt")], cwd="C:/no/such/cwd")
+        self.assertIn("runner r5", body)
 
     def card(self, n=7, sid="sid-1 C:/wt/card-7"):
         return issue_item(n, [tv("Session", sid)])

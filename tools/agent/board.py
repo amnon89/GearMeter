@@ -503,7 +503,7 @@ def _cache_says_not_card(session_id, path):
 
 
 def session_sync(session_id, event, arg=None, transcript_path=None, transport=None, api=None,
-                 cfg=None, root=None, err=None, now=None, cache_path=None):
+                 cfg=None, root=None, err=None, now=None, cache_path=None, cwd=None):
     """Returns nothing; raises ValueError only for a bad event/status (before any I/O)."""
     import time
     if event == "status":
@@ -536,7 +536,10 @@ def session_sync(session_id, event, arg=None, transcript_path=None, transport=No
         board.set_status(card["item_id"], "In progress" if event == "start" else arg)
         return
     import progress
-    stage, rnd = _read_state(root)
+    ref = card.get("session_ref")
+    wt = ref[1] if ref and len(ref) > 1 and ref[1] and os.path.isdir(ref[1]) else None
+    hook_cwd = cwd if cwd and os.path.isdir(cwd) else None
+    stage, rnd = _read_state(wt or hook_cwd or root)
     body = progress.render_progress(card, [{"stage": stage, "round": rnd, "outcome": "running"}], None,
                                     now if now is not None else time.time())
     count = last_count_line(transcript_path)
@@ -563,14 +566,15 @@ def session_main(argv):
     if event not in ("start", "stop", "status"):
         sys.stderr.write("event must be start, stop or status\n")
         return 2
-    tpath = None
+    tpath = hcwd = None
     try:
         if (sid == "-" or event == "stop") and not sys.stdin.isatty():  # never block on a terminal
             data = json.loads(sys.stdin.read() or "{}")
             if sid == "-":
                 sid = str(data.get("session_id") or "")
             tpath = data.get("transcript_path")
-        session_sync(sid, event, arg, tpath)
+            hcwd = data.get("cwd")
+        session_sync(sid, event, arg, tpath, cwd=hcwd)
     except Exception as e:  # a hook must never fail a session
         sys.stderr.write("session-sync: %s\n" % str(e)[:200])
     return 0
