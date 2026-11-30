@@ -238,6 +238,20 @@ class TestLeave(Base):
         self.step()
         self.assertEqual(len(self.deps.deploys), 1)
 
+    def test_parked_statuses_never_release_validation_lock(self):
+        # main's lock_release_statuses (Blocked/Backlog/Triage) frees the card's *Scope* lock in poller_claim;
+        # the validation deploy lock has one owner (this step, on Ready/Won't do/Done), so no -Release here.
+        for st in self.p.cfg["lock_release_statuses"]:
+            self.move(st)
+            self.step()
+            self.step()
+            self.assertEqual(self.deps.deploys, [], st)
+            self.assertTrue(self.p.state["testing"]["7"]["locked"], st)
+        self.move("Ready")
+        self.step()
+        self.step()
+        self.assertEqual(len(self.deps.deploys), 1)  # released exactly once
+
     def test_wont_do_releases(self):
         self.move("Won't do")
         self.step()
