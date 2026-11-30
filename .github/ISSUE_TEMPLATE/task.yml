@@ -13,7 +13,7 @@ body:
     id: scope
     attributes:
       label: Scope
-      description: Repo-relative files, one per line (or UpgradeScout.lua:<unit>, tests/run<lo>-<hi>).
+      description: Repo-relative files, one per line (or GearMeter.lua:<unit>, tests/run<lo>-<hi>).
   - type: textarea
     id: anchors
     attributes:

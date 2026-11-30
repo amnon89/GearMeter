@@ -9,8 +9,8 @@ import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TEX = "Interface\\AddOns\\UpgradeScout\\Media\\UpgradeScout-icon"
-TGA = "Media/UpgradeScout-icon.tga"
+TEX = "Interface\\AddOns\\GearMeter\\Media\\GearMeter-icon"
+TGA = "Media/GearMeter-icon.tga"
 
 
 def read(rel):
@@ -20,7 +20,7 @@ def read(rel):
 
 class IconTest(unittest.TestCase):
     def test_toc_icon_points_at_shipped_tga(self):
-        m = re.search(r"^## IconTexture:\s*(.+?)\s*$", read("UpgradeScout.toc"), re.M)
+        m = re.search(r"^## IconTexture:\s*(.+?)\s*$", read("GearMeter.toc"), re.M)
         self.assertEqual(m.group(1), TEX)  # no extension: the client appends it
         self.assertTrue(os.path.isfile(os.path.join(ROOT, TGA)))
 
@@ -33,7 +33,7 @@ class IconTest(unittest.TestCase):
         self.assertEqual(len(data), 18 + 128 * 128 * 4)
 
     def test_lua_uses_new_icon_only(self):
-        lua = read("UpgradeScout.lua")
+        lua = read("GearMeter.lua")
         self.assertNotIn("INV_Misc_Spyglass_02", lua)
         self.assertEqual(lua.count(TEX.replace("\\", "\\\\")), 2)  # minimap button + frame portrait
 
@@ -47,17 +47,17 @@ class IconTest(unittest.TestCase):
         ps = r"""
 $ErrorActionPreference = 'Stop'
 . '@ROOT@\tools\DeployHistory.ps1'
-$t = '@TMP@'; $dest = Join-Path $t 'AddOns\UpgradeScout'; $hist = Join-Path $t 'hist'
+$t = '@TMP@'; $dest = Join-Path $t 'AddOns\GearMeter'; $hist = Join-Path $t 'hist'
 New-Item -ItemType Directory -Force $dest | Out-Null
-Set-Content -LiteralPath (Join-Path $dest 'UpgradeScout.lua') 'old'
-Set-Content -LiteralPath (Join-Path $dest 'UpgradeScout.toc') '## Version: 0.1.0'
+Set-Content -LiteralPath (Join-Path $dest 'GearMeter.lua') 'old'
+Set-Content -LiteralPath (Join-Path $dest 'GearMeter.toc') '## Version: 0.1.0'
 $null = Backup-Installed $dest $hist 'test'
 Start-Sleep -Seconds 1
 New-Item -ItemType Directory -Force (Join-Path $dest 'Media') | Out-Null
-Set-Content -LiteralPath (Join-Path $dest 'Media\UpgradeScout-icon.tga') 'tga'
-Set-Content -LiteralPath (Join-Path $dest 'UpgradeScout.lua') 'new'
+Set-Content -LiteralPath (Join-Path $dest 'Media\GearMeter-icon.tga') 'tga'
+Set-Content -LiteralPath (Join-Path $dest 'GearMeter.lua') 'new'
 $b = Backup-Installed $dest $hist 'test'
-if (-not (Test-Path (Join-Path $b 'Media\UpgradeScout-icon.tga'))) { throw 'icon not backed up' }
+if (-not (Test-Path (Join-Path $b 'Media\GearMeter-icon.tga'))) { throw 'icon not backed up' }
 """
         with tempfile.TemporaryDirectory() as tmp:
             script = ps.replace("@ROOT@", ROOT).replace("@TMP@", tmp)
@@ -69,10 +69,10 @@ if (-not (Test-Path (Join-Path $b 'Media\UpgradeScout-icon.tga'))) { throw 'icon
             self.assertEqual(len(backups), 2)
             r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-File",
                                 os.path.join(ROOT, "tools", "rollback.ps1"), "-Destination",
-                                os.path.join(tmp, "AddOns", "UpgradeScout"), "-HistoryDir", hist, "-To", backups[0]],
+                                os.path.join(tmp, "AddOns", "GearMeter"), "-HistoryDir", hist, "-To", backups[0]],
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            with open(os.path.join(tmp, "AddOns", "UpgradeScout", "UpgradeScout.lua")) as f:
+            with open(os.path.join(tmp, "AddOns", "GearMeter", "GearMeter.lua")) as f:
                 self.assertEqual(f.read().strip(), "old")
 
 
