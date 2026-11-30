@@ -16,6 +16,7 @@
     "est_tokens": "Est. tokens",
     "priority": "Priority",
     "depends_on": "Depends on",
-    "session": "Session"
+    "session": "Session",
+    "in_column": "In column"
   }
 }

@@ -42,6 +42,7 @@ from poller_merge import MergeMixin  # noqa: E402
 from poller_progress import PROGRESS_MAX, ProgressMixin  # noqa: E402,F401
 from poller_stages import AGENT, StagesMixin  # noqa: E402,F401
 from poller_sessions import SessionsMixin  # noqa: E402
+from poller_age import AgeMixin  # noqa: E402
 
 DEFAULTS = {
     "owner": "amnon89", "bot": "gearmeterbot", "repo": "amnon89/GearMeter", "project": 2,
@@ -74,7 +75,7 @@ def load_cfg(path=None):
     return cfg
 
 
-class Poller(CommentsMixin, MergeMixin, LifecycleMixin, StagesMixin, ClaimMixin, ProgressMixin, SessionsMixin):
+class Poller(CommentsMixin, MergeMixin, LifecycleMixin, StagesMixin, ClaimMixin, ProgressMixin, SessionsMixin, AgeMixin):
     def __init__(self, board, cfg, deps, pol=None):
         self.board, self.deps = board, deps
         self.cfg = dict(DEFAULTS)
@@ -227,6 +228,7 @@ class Poller(CommentsMixin, MergeMixin, LifecycleMixin, StagesMixin, ClaimMixin,
             if not self._paused(flags):
                 self.annotate_bot_cards(cards)
                 self._claim(cards)
+            self._column_ages(cards)
             self._progress(by_num, before)
             if self._desktop():
                 self._desktop_events()

@@ -81,16 +81,16 @@ class T(unittest.TestCase):
         self.assertFalse(P.is_stalled(None, NOW))
 
     def test_stage_line(self):
-        self.assertEqual(P.stage_line([DONE, RUN], HB, NOW), "builder r2 · 14m · 38k/300k · Bash now")
+        self.assertEqual(P.stage_line([DONE, RUN], HB, NOW), "builder r2 · 14m · 38k/300k · Bash now · hb 5s")
 
     def test_stage_line_last_tool_and_age(self):
         line = P.stage_line([RUN], HB, NOW, active_ts=NOW - 150)
-        self.assertEqual(line, "builder r2 · 14m · 38k/300k · Bash 2m ago")
-        self.assertEqual(P.stage_line([RUN], dict(HB, steps=[]), NOW), "builder r2 · 14m · 38k/300k")
+        self.assertEqual(line, "builder r2 · 14m · 38k/300k · Bash 2m ago · hb 5s")
+        self.assertEqual(P.stage_line([RUN], dict(HB, steps=[]), NOW), "builder r2 · 14m · 38k/300k · hb 5s")
 
     def test_stage_line_stalled(self):
         line = P.stage_line([RUN], HB, NOW, stalled=True, active_ts=NOW - 700)
-        self.assertEqual(line, "builder r2 · 14m · 38k/300k · Bash 11m ago · STALLED")
+        self.assertEqual(line, "builder r2 · 14m · 38k/300k · Bash 11m ago · hb 5s · STALLED")
 
     def test_stage_line_long_stage_fits(self):
         line = P.stage_line([dict(RUN, stage="x<" * 100)], HB, NOW, stalled=True, active_ts=NOW - 700)
@@ -224,6 +224,37 @@ class TestSafeMarkup(unittest.TestCase):
     def test_safe_cut_does_not_split_new_entities(self):
         out = P._safe_cut("[[[[[", 7)
         self.assertEqual(out, "&#91;")
+
+class TestUpAndHb(unittest.TestCase):
+    def line(self, hb=HB, **kw):
+        return P.stage_line([RUN], hb, NOW, **kw)
+
+    def test_up_shown(self):
+        self.assertIn(" · up 25m", self.line(claimed_ts=NOW - 25 * 60))
+
+    def test_no_claimed_ts_no_up(self):
+        self.assertNotIn("up ", self.line())
+
+    def test_hb_seconds_and_minutes(self):
+        self.assertIn(" · hb 40s", self.line(dict(HB, updated=iso(NOW - 40))))
+        self.assertIn(" · hb 5m", self.line(dict(HB, updated=iso(NOW - 300))))
+
+    def test_hb_missing_or_bad(self):
+        for hb in (None, dict(HB, updated="garbage"), dict(HB, updated=None), {k: v for k, v in HB.items() if k != "updated"}):
+            self.assertNotIn("hb ", self.line(hb))
+
+    def test_order_and_length(self):
+        line = self.line(claimed_ts=NOW - 600, stalled=True, active_ts=NOW - 700)
+        self.assertTrue(line.index(" up ") < line.index(" hb ") < line.index("STALLED"))
+        long = P.stage_line([dict(RUN, stage="x" * 200)], HB, NOW, stalled=True, active_ts=NOW - 700, claimed_ts=NOW - 90000)
+        self.assertLessEqual(len(long), P.LINE)
+        self.assertIn("hb 5s", long)
+
+    def test_render_progress_passes_claimed_ts(self):
+        body = P.render_progress(CARD, [RUN], HB, NOW, claimed_ts=NOW - 25 * 60)
+        self.assertIn("up 25m", body)
+        self.assertNotIn("up ", P.render_progress(CARD, [RUN], HB, NOW))
+
 
 if __name__ == "__main__":
     unittest.main(argv=sys.argv[:1])  # run_all.py passes the addon path as argv[1]
