@@ -12,6 +12,8 @@ If the task is Hard tier, stop before changing anything: tell the user it needs 
 
 Workflow: baseline; change; regression test reproducing the exact reported scenario; `.toc` bump on any shipped change; README if player-visible; review-fix loop with reviewer (up to 5 rounds, early escalation per CLAUDE.md); one independent runner run; deploy per CLAUDE.md.
 
+After creating or editing a board card, run `python tools/agent/board.py check-cards` and fix that card until it reports clean before moving it to Ready.
+
 After any subagent returns: `git status --short` and `git diff --stat` first. Unexpected files or an outsized deletion: restore from git and stop.
 
 Final report: what changed; verification level and why; baseline and final count lines; review rounds used; deployed version and hash lines or why nothing deployed; what is uncommitted.
