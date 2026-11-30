@@ -13,7 +13,7 @@ function __EC_ALL() return { Cal=Cal, PROFILES=PROFILES, ItemValue=ItemValue, Pa
   Invalidate=InvalidateUpgrades, SetTab=function(i) currentTab=i end, ToggleWindow=ToggleWindow,
   RefreshWindow=RefreshWindow, PrintStatus=PrintStatus, CheckTalents=CheckTalents,
   MinimapTooltip=MinimapTooltip, CreateMinimapButton=CreateMinimapButton,
-  HookDoll=Doll.Hook, RefreshDoll=Doll.Refresh, TabMath=TabMath,
+  HookDoll=Doll.Hook, Equip=Equip, RefreshDoll=Doll.Refresh, TabMath=TabMath,
   Frames=function() return Doll.frames end, Stats=function() return STAT_NAMES end,
   MinimapTip=function() local t={lines={}} function t:AddLine(x) self.lines[#self.lines+1]=x end
     MinimapTooltip(t) return table.concat(t.lines,"\\n") end,
