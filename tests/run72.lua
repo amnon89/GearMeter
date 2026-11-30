@@ -33,12 +33,12 @@ CreateFrame = function(kind, name, parent, template)
 end
 
 UI.slash("")
-local win = UpgradeScoutFrame
-ok(win and win:IsShown(), "/us did not open the window")
+local win = GearMeterFrame
+ok(win and win:IsShown(), "/gm did not open the window")
 ok(rawget(win, "__template") == "PortraitFrameTemplate", "window is not built on PortraitFrameTemplate: " .. tostring(rawget(win, "__template")))
 local title, portrait, tint = win.__probe()
-ok(title == "UpgradeScout", "window title is not UpgradeScout: " .. tostring(title))
-ok(portrait and portrait:find("UpgradeScout-icon", 1, true), "portrait does not show the addon icon")
+ok(title == "GearMeter", "window title is not GearMeter: " .. tostring(title))
+ok(portrait and portrait:find("GearMeter-icon", 1, true), "portrait does not show the addon icon")
 ok(tint and tint[1] == 1 and math.abs(tint[2] - 0.84) < 1e-6, "border is not tinted gold")
 
 -- the seven tabs are Forever top tabs

@@ -7,7 +7,7 @@
     powershell -NoProfile -ExecutionPolicy Bypass -File tools/deploy_tests/deploy_modes.ps1
 
   Builds a fake git repo (branch main) holding copies of the five tools scripts,
-  a fake game tree (Interface\AddOns\UpgradeScout + WTF\...\SavedVariables) and
+  a fake game tree (Interface\AddOns\GearMeter + WTF\...\SavedVariables) and
   a fake state folder, all under %TEMP%. Every deploy call passes -Destination
   and -HistoryDir inside the sandbox and is refused otherwise; the lock and
   savedvars-history locations are the defaults derived from -HistoryDir. The real
@@ -27,21 +27,21 @@ foreach ($need in 'ValidationLock.ps1', 'SavedVarsBackup.ps1') {
     }
 }
 
-$LiveDest    = 'C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\UpgradeScout'
-$RealHistory = Join-Path $env:LOCALAPPDATA 'UpgradeScout\deploy-history'
-$RealLock    = Join-Path $env:LOCALAPPDATA 'UpgradeScout\validation.lock'
-$RealSvHist  = Join-Path $env:LOCALAPPDATA 'UpgradeScout\savedvars-history'
+$LiveDest    = 'C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\GearMeter'
+$RealHistory = Join-Path $env:LOCALAPPDATA 'GearMeter\deploy-history'
+$RealLock    = Join-Path $env:LOCALAPPDATA 'GearMeter\validation.lock'
+$RealSvHist  = Join-Path $env:LOCALAPPDATA 'GearMeter\savedvars-history'
 
-$Sandbox = Join-Path ([IO.Path]::GetTempPath()) ('upgradescout-modestest-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$Sandbox = Join-Path ([IO.Path]::GetTempPath()) ('gearmeter-modestest-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $Repo    = Join-Path $Sandbox 'repo'
-$Dest    = Join-Path $Sandbox 'game\Interface\AddOns\UpgradeScout'
+$Dest    = Join-Path $Sandbox 'game\Interface\AddOns\GearMeter'
 $Wtf     = Join-Path $Sandbox 'game\WTF'
-$SvFile  = Join-Path $Wtf 'Account\ACC\SavedVariables\UpgradeScout.lua'
+$SvFile  = Join-Path $Wtf 'Account\ACC\SavedVariables\GearMeter.lua'
 $State   = Join-Path $Sandbox 'state'
 $Hist    = Join-Path $State 'deploy-history'
 $Lock    = Join-Path $State 'validation.lock'
 $SvHist  = Join-Path $State 'savedvars-history'
-$Dest2   = Join-Path $Sandbox 'game2\AddOns\UpgradeScout'
+$Dest2   = Join-Path $Sandbox 'game2\AddOns\GearMeter'
 $State2  = Join-Path $Sandbox 'state2'
 $Hist2   = Join-Path $State2 'deploy-history'
 $Ver     = '0.26.9'
@@ -88,10 +88,10 @@ function Commit([string]$Msg) { Invoke-RepoGit @('add', '-A'); Invoke-RepoGit @(
 function Branch { (& git -C $Repo rev-parse --abbrev-ref HEAD 2>$null | Out-String).Trim() }
 
 function Set-Toc([string]$Version) {
-    [IO.File]::WriteAllText((Join-Path $Repo 'UpgradeScout.toc'), "## Interface: 11200`r`n## Title: UpgradeScout`r`n## Version: $Version`r`nUpgradeScout.lua`r`n")
+    [IO.File]::WriteAllText((Join-Path $Repo 'GearMeter.toc'), "## Interface: 11200`r`n## Title: GearMeter`r`n## Version: $Version`r`nGearMeter.lua`r`n")
 }
 function Set-Lua([string]$Tag) {
-    [IO.File]::WriteAllText((Join-Path $Repo 'UpgradeScout.lua'), "-- fake UpgradeScout build $Tag`r`nlocal US = {}`r`n")
+    [IO.File]::WriteAllText((Join-Path $Repo 'GearMeter.lua'), "-- fake GearMeter build $Tag`r`nlocal US = {}`r`n")
 }
 function RepoSha([string]$f) { Sha (Join-Path $Repo $f) }
 function DestSha([string]$f, [string]$D = $Dest) { $p = Join-Path $D $f; if (Test-Path -LiteralPath $p) { Sha $p } else { $null } }
@@ -106,8 +106,10 @@ New-Item -ItemType Directory -Path (Join-Path $Repo 'tools') -Force | Out-Null
 foreach ($t in 'deploy.ps1', 'rollback.ps1', 'DeployHistory.ps1', 'ValidationLock.ps1', 'SavedVarsBackup.ps1') {
     Copy-Item -LiteralPath (Join-Path $ToolsDir $t) -Destination (Join-Path $Repo "tools\$t")
 }
+New-Item -ItemType Directory -Path (Join-Path $Repo 'Media') -Force | Out-Null
+[IO.File]::WriteAllBytes((Join-Path $Repo 'Media\GearMeter-icon.tga'), [byte[]](0..63))   # shipped since the icon card
 New-Item -ItemType Directory -Path (Split-Path -Parent $SvFile) -Force | Out-Null
-[IO.File]::WriteAllText($SvFile, "UpgradeScoutDB = { fake = true }`r`n")
+[IO.File]::WriteAllText($SvFile, "GearMeterDB = { fake = true }`r`n")
 New-Item -ItemType Directory -Path $State -Force | Out-Null
 Invoke-RepoGit @('init', '-q')
 Invoke-RepoGit @('symbolic-ref', 'HEAD', 'refs/heads/main')
@@ -122,10 +124,10 @@ try {
     $r = Deploy
     Check 'plain deploy exits 0' ($r.Code -eq 0) $r.Out
     Check 'plain deploy output has mode and branch lines' ($r.Out -match '(?m)^\s*mode: deploy' -and $r.Out -match '(?m)^\s*branch: main') $r.Out
-    Check 'plain deploy installed the source by hash' ((DestSha 'UpgradeScout.lua') -eq (RepoSha 'UpgradeScout.lua') -and (DestSha 'UpgradeScout.toc') -eq (RepoSha 'UpgradeScout.toc'))
+    Check 'plain deploy installed the source by hash' ((DestSha 'GearMeter.lua') -eq (RepoSha 'GearMeter.lua') -and (DestSha 'GearMeter.toc') -eq (RepoSha 'GearMeter.toc'))
     Check 'plain deploy made a savedvars backup at the default location' ((SvCount) -eq 1) $r.Out
     $bk = @(Get-ChildItem -LiteralPath $SvHist -Directory)[0]
-    $bkFile = if ($bk) { Join-Path $bk.FullName 'Account\ACC\SavedVariables\UpgradeScout.lua' } else { '' }
+    $bkFile = if ($bk) { Join-Path $bk.FullName 'Account\ACC\SavedVariables\GearMeter.lua' } else { '' }
     Check 'savedvars backup mirrors the WTF file with a matching hash' ($bkFile -and (Test-Path $bkFile) -and (Sha $bkFile) -eq (Sha $SvFile)) $bkFile
     Check 'savedvars backup has a manifest' ($bk -and (Test-Path (Join-Path $bk.FullName 'manifest.json')))
     Check 'plain deploy: no lock created' (-not (Test-Path $Lock))
@@ -150,7 +152,7 @@ try {
     $r = Deploy @('-LockPath', (Join-Path $Sandbox 'game\Interface\AddOns\x.lock'))
     Check 'lock inside AddOns exits 1' ($r.Code -eq 1) $r.Out
     $r = Run 'deploy.ps1' @() $Dest2 $Hist2
-    Check 'destination without Interface\AddOns parent deploys' ($r.Code -eq 0 -and (DestSha 'UpgradeScout.lua' $Dest2) -eq (RepoSha 'UpgradeScout.lua')) $r.Out
+    Check 'destination without Interface\AddOns parent deploys' ($r.Code -eq 0 -and (DestSha 'GearMeter.lua' $Dest2) -eq (RepoSha 'GearMeter.lua')) $r.Out
     Check '... and prints the "not derivable" line' ($r.Out -match 'saved variables: WTF folder not derivable from the destination; none backed up') $r.Out
     Check '... and makes no savedvars history' (-not (Test-Path (Join-Path $State2 'savedvars-history')))
 
@@ -159,36 +161,36 @@ try {
     Write-Host 'validation mode (-Task 12 on task/t12)'
     Invoke-RepoGit @('checkout', '-q', '-b', 'task/t12')
     Set-Lua 'task12-a'
-    $srcTocBefore = RepoSha 'UpgradeScout.toc'
-    $srcTocBytesBefore = [IO.File]::ReadAllBytes((Join-Path $Repo 'UpgradeScout.toc'))
+    $srcTocBefore = RepoSha 'GearMeter.toc'
+    $srcTocBytesBefore = [IO.File]::ReadAllBytes((Join-Path $Repo 'GearMeter.toc'))
     $sv0 = SvCount
     $r = Deploy @('-Task', '12')
     Check 'on branch task/t12' ((Branch) -eq 'task/t12')
     Check '-Task 12 exits 0' ($r.Code -eq 0) $r.Out
-    $depToc = [IO.File]::ReadAllBytes((Join-Path $Dest 'UpgradeScout.toc'))
+    $depToc = [IO.File]::ReadAllBytes((Join-Path $Dest 'GearMeter.toc'))
     $utf8 = New-Object System.Text.UTF8Encoding($false)
     $depText = $utf8.GetString($depToc)
     Check 'deployed .toc has ## Version: <ver>-t12' ($depText -match "(?m)^## Version: $([regex]::Escape($Ver))-t12\r?$") $depText
-    Check 'repo .toc is unchanged (hash)' ((RepoSha 'UpgradeScout.toc') -eq $srcTocBefore)
-    Check 'repo .toc is unchanged (bytes)' (([Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $Repo 'UpgradeScout.toc')))) -eq [Convert]::ToBase64String($srcTocBytesBefore))
-    Check 'deployed .lua equals the source' ((DestSha 'UpgradeScout.lua') -eq (RepoSha 'UpgradeScout.lua'))
+    Check 'repo .toc is unchanged (hash)' ((RepoSha 'GearMeter.toc') -eq $srcTocBefore)
+    Check 'repo .toc is unchanged (bytes)' (([Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $Repo 'GearMeter.toc')))) -eq [Convert]::ToBase64String($srcTocBytesBefore))
+    Check 'deployed .lua equals the source' ((DestSha 'GearMeter.lua') -eq (RepoSha 'GearMeter.lua'))
     $undone = $depText.Replace("$Ver-t12", $Ver)
     Check 'every .toc byte except the version value matches the source (CRLF kept)' ($undone -eq $utf8.GetString($srcTocBytesBefore))
-    Check 'output has 2 MATCH lines' ((MatchCount $r.Out) -eq 2) $r.Out
+    Check 'output has 3 MATCH lines' ((MatchCount $r.Out) -eq 3) $r.Out
     Check 'output says the stamp is the deployed copy only' ($r.Out -match 'deployed copy only') $r.Out
     Check 'output has mode and branch lines' ($r.Out -match '(?m)^\s*mode: validation' -and $r.Out -match '(?m)^\s*branch: task/t12') $r.Out
     Check 'lock file exists at the default path' (Test-Path $Lock)
     $lk = ReadJson $Lock
     Check 'lock: task 12, branch task/t12' ($lk.task -eq '12' -and $lk.branch -eq 'task/t12') ($lk | ConvertTo-Json)
-    Check 'lock: files are the SOURCE hashes (unstamped .toc)' ($lk.files.'UpgradeScout.lua' -eq (RepoSha 'UpgradeScout.lua') -and $lk.files.'UpgradeScout.toc' -eq $srcTocBefore) ($lk | ConvertTo-Json)
+    Check 'lock: files are the SOURCE hashes (unstamped .toc)' ($lk.files.'GearMeter.lua' -eq (RepoSha 'GearMeter.lua') -and $lk.files.'GearMeter.toc' -eq $srcTocBefore) ($lk | ConvertTo-Json)
     $inst = Installed
     Check 'installed.json: stamped version, via = validation' ($inst.version -eq "$Ver-t12" -and $inst.via -eq 'validation') ($inst | ConvertTo-Json)
-    Check 'installed.json: hashes are the deployed files' ($inst.files.'UpgradeScout.toc' -eq (DestSha 'UpgradeScout.toc'))
+    Check 'installed.json: hashes are the deployed files' ($inst.files.'GearMeter.toc' -eq (DestSha 'GearMeter.toc'))
     Check 'validation deploy made a savedvars backup' ((SvCount) -eq ($sv0 + 1)) "before=$sv0 after=$(SvCount)"
     $acq1 = $lk.acquiredAt
 
     $r = Run 'deploy.ps1' @('-Task', 'abc') $Dest2 $Hist2
-    $t2 = if (Test-Path "$Dest2\UpgradeScout.toc") { Get-Content "$Dest2\UpgradeScout.toc" -Raw } else { '' }
+    $t2 = if (Test-Path "$Dest2\GearMeter.toc") { Get-Content "$Dest2\GearMeter.toc" -Raw } else { '' }
     Check '-Task abc exits 0 and stamps <ver>-abc' ($r.Code -eq 0 -and $t2 -match "(?m)^## Version: $([regex]::Escape($Ver))-abc\r?$") $r.Out
     Check '-Task abc used the lock next to its own history dir' ((Test-Path (Join-Path $State2 'validation.lock')) -and (ReadJson (Join-Path $State2 'validation.lock')).task -eq 'abc')
 
@@ -200,9 +202,9 @@ try {
     $r = Deploy @('-Task', '12')
     Check 're-deploy -Task 12 exits 0' ($r.Code -eq 0) $r.Out
     $lk = ReadJson $Lock
-    Check 'lock has the new lua hash' ($lk.files.'UpgradeScout.lua' -eq (RepoSha 'UpgradeScout.lua'))
+    Check 'lock has the new lua hash' ($lk.files.'GearMeter.lua' -eq (RepoSha 'GearMeter.lua'))
     Check 'lock kept acquiredAt' ($lk.acquiredAt -eq $acq1) "was=$acq1 now=$($lk.acquiredAt)"
-    Check 're-deploy installed the new lua' ((DestSha 'UpgradeScout.lua') -eq (RepoSha 'UpgradeScout.lua'))
+    Check 're-deploy installed the new lua' ((DestSha 'GearMeter.lua') -eq (RepoSha 'GearMeter.lua'))
 
     # ---------------------------------------------------------------------
     Write-Host ''
@@ -229,7 +231,7 @@ try {
     $r = Deploy @('-DryRun', '-Task', '12')
     Check '-DryRun -Task 12 exits 0' ($r.Code -eq 0) $r.Out
     Check '... shows the stamped version' ($r.Out -match "$([regex]::Escape($Ver))-t12") $r.Out
-    Check '... shows the savedvars file it would back up' ($r.Out -match 'would back up 1 file' -and $r.Out -match 'SavedVariables\\UpgradeScout\.lua') $r.Out
+    Check '... shows the savedvars file it would back up' ($r.Out -match 'would back up 1 file' -and $r.Out -match 'SavedVariables\\GearMeter\.lua') $r.Out
     Check '... writes nothing' ((Snapshot @($Dest, $State, $Wtf)) -eq $snapAll)
     $r = Deploy @('-DryRun')
     Check 'plain -DryRun while locked exits 0, reports the holder, writes nothing' ($r.Code -eq 0 -and $r.Out -match "task '12'" -and (Snapshot @($Dest, $State, $Wtf)) -eq $snapAll) $r.Out
@@ -290,8 +292,8 @@ try {
     Write-Host 'post-merge'
     $r = Deploy @('-Task', '12')
     Check 'validation 12 again exits 0' ($r.Code -eq 0 -and (Test-Path $Lock)) $r.Out
-    $stampedLua = DestSha 'UpgradeScout.lua'; $stampedToc = DestSha 'UpgradeScout.toc'
-    $validatedLuaHash = (ReadJson $Lock).files.'UpgradeScout.lua'
+    $stampedLua = DestSha 'GearMeter.lua'; $stampedToc = DestSha 'GearMeter.toc'
+    $validatedLuaHash = (ReadJson $Lock).files.'GearMeter.lua'
     Commit 'task 12 work'
     Invoke-RepoGit @('checkout', '-q', 'main')
     Invoke-RepoGit @('merge', '-q', '--ff-only', 'task/t12')
@@ -308,21 +310,21 @@ try {
     $r = Deploy @('-PostMerge', '-Task', '12')
     Check '-PostMerge -Task 12 from a task branch exits 1' ($r.Code -eq 1) $r.Out
     Invoke-RepoGit @('checkout', '-q', 'main')
-    Add-Content -LiteralPath (Join-Path $Repo 'UpgradeScout.lua') -Value '-- uncommitted'
+    Add-Content -LiteralPath (Join-Path $Repo 'GearMeter.lua') -Value '-- uncommitted'
     $r = Deploy @('-PostMerge', '-Task', '12')
-    Check '-PostMerge with uncommitted UpgradeScout.lua on main exits 1' ($r.Code -eq 1) $r.Out
+    Check '-PostMerge with uncommitted GearMeter.lua on main exits 1' ($r.Code -eq 1) $r.Out
     Check '... destination and lock unchanged' ((Snapshot @($Dest, $Lock, $SvHist, $Hist)) -eq $snap)
     Invoke-RepoGit @('checkout', '-q', '--', '.')
 
     $sv0 = SvCount
     $r = Deploy @('-PostMerge', '-Task', '12')
     Check '-PostMerge -Task 12 on clean main exits 0' ($r.Code -eq 0) $r.Out
-    Check '... deployed the unstamped committed version (dest == source by hash)' ((DestSha 'UpgradeScout.lua') -eq (RepoSha 'UpgradeScout.lua') -and (DestSha 'UpgradeScout.toc') -eq (RepoSha 'UpgradeScout.toc'))
-    Check '... .toc version is 0.26.10 (no stamp)' ((Get-Content "$Dest\UpgradeScout.toc" -Raw) -match '(?m)^## Version: 0\.26\.10\r?$')
+    Check '... deployed the unstamped committed version (dest == source by hash)' ((DestSha 'GearMeter.lua') -eq (RepoSha 'GearMeter.lua') -and (DestSha 'GearMeter.toc') -eq (RepoSha 'GearMeter.toc'))
+    Check '... .toc version is 0.26.10 (no stamp)' ((Get-Content "$Dest\GearMeter.toc" -Raw) -match '(?m)^## Version: 0\.26\.10\r?$')
     $inst = Installed
     Check '... installed.json via = post-merge' ($inst.via -eq 'post-merge' -and $inst.version -eq '0.26.10') ($inst | ConvertTo-Json)
     Check '... lock removed' (-not (Test-Path $Lock))
-    Check '... output has 2 MATCH lines and the validated-vs-main note' ((MatchCount $r.Out) -eq 2 -and $r.Out -match '(?m)^\s*note:' -and $r.Out -match [regex]::Escape($validatedLuaHash)) $r.Out
+    Check '... output has 3 MATCH lines and the validated-vs-main note' ((MatchCount $r.Out) -eq 3 -and $r.Out -match '(?m)^\s*note:' -and $r.Out -match [regex]::Escape($validatedLuaHash)) $r.Out
     Check '... made a savedvars backup' ((SvCount) -eq ($sv0 + 1))
     $r = Deploy @('-PostMerge')
     Check '-PostMerge with no lock exits 0' ($r.Code -eq 0 -and $r.Out -notmatch '(?m)^\s*note:') $r.Out
@@ -332,8 +334,8 @@ try {
     Write-Host 'rollback restores the stamped validation build'
     $r = Run 'rollback.ps1'
     Check 'rollback.ps1 exits 0' ($r.Code -eq 0) $r.Out
-    Check 'rollback restored the stamped validation build by hash' ((DestSha 'UpgradeScout.lua') -eq $stampedLua -and (DestSha 'UpgradeScout.toc') -eq $stampedToc)
-    Check '... its .toc says <ver>-t12' ((Get-Content "$Dest\UpgradeScout.toc" -Raw) -match "## Version: $([regex]::Escape($Ver))-t12")
+    Check 'rollback restored the stamped validation build by hash' ((DestSha 'GearMeter.lua') -eq $stampedLua -and (DestSha 'GearMeter.toc') -eq $stampedToc)
+    Check '... its .toc says <ver>-t12' ((Get-Content "$Dest\GearMeter.toc" -Raw) -match "## Version: $([regex]::Escape($Ver))-t12")
 }
 finally {
     Write-Host ''

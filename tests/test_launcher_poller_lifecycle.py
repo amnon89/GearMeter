@@ -172,5 +172,94 @@ class TestWhyPaths(unittest.TestCase):
         self.assertEqual(whys, [("i9", "Blocked", "Blocked: stalled — run stopped outside the poller")])
 
 
+import test_launcher_poller_stages as TS  # noqa: E402
+
+
+class TestLightLuaAutoMerge(TP.Base):
+    """#90: a Light, non-hard card whose diff touches GearMeter.lua auto-merges after an Opus review APPROVE;
+    Full/hard/unreadable level and .toc diffs still escalate. Replays #55 (Light dark slice in GearMeter.lua)."""
+    SCOPE = ["tools/agent/f7.py", "GearMeter.lua", "GearMeter.toc"]
+    merges = TS.TestAutoMerge.merges
+    assert_escalated = TS.TestAutoMerge.assert_escalated
+
+    def setUp(self):
+        super().setUp()
+        self.deps = TS.AutoDeps()
+        self.p = PO.Poller(self.board, self.cfg, self.deps, pol=TP.TEST_POL)
+
+    def publish(self, level="light", tier=None, files=("GearMeter.lua",), drop_level=False):
+        self.deps.files = list(files)
+        self.claim(TP.mkcard(7, level=level, scope=list(self.SCOPE)))
+        if tier:
+            self.cs(7)["tier"] = tier
+        if drop_level:
+            self.board.card(7)["level"] = None
+        self.finish(7, "builder")
+        self.tick()
+        self.assertEqual(self.job(7, "reviewer")["model"], "sonnet")
+        self.finish(7, "reviewer", line="RESULT: APPROVE")
+        self.tick()
+        self.finish(7, "proof")
+        self.deps.gate_out = {"action": "wait", "reasons": ["CI not green"], "ci": "pending"}
+        self.tick()
+
+    def assert_no_opus_round(self):
+        self.assertFalse([e for e in self.cs(7)["history"] if e.get("model") == "opus"])
+
+    def test_light_lua_diff_waits_for_opus_review(self):
+        self.publish()
+        self.assertEqual(self.board.card(7)["status"], "In progress")
+        self.assertEqual(self.cs(7)["stage"], "reviewer")
+        self.assertTrue(self.cs(7)["active"])
+        self.assertFalse(self.cs(7).get("merge_pr"))
+        self.assertEqual(self.job(7, "reviewer")["model"], "opus")
+        self.assertEqual(self.cs(7)["round"], 2)
+        self.tick()
+        self.assertFalse(self.merges())
+        self.assertNotIn("escalated", [e["event"] for e in self.ledger()])
+
+    def test_light_lua_diff_auto_merges_after_opus_approve(self):
+        self.publish()
+        self.finish(7, "reviewer", line="RESULT: APPROVE")
+        self.tick()
+        self.finish(7, "proof")
+        self.tick()
+        self.assertTrue(self.cs(7)["merge_pr"])
+        self.deps.gate_out = {"action": "merge", "reasons": [], "ci": "green"}
+        self.tick()
+        self.assertEqual(len(self.merges()), 1)
+        self.assertEqual(self.board.card(7)["status"], "Done")
+        self.assertNotIn("escalated", [e["event"] for e in self.ledger()])
+
+    def test_opus_changes_goes_back_to_builder_and_rereviews_on_opus(self):
+        self.publish()
+        self.finish(7, "reviewer", line="RESULT: CHANGES", text="fix x")
+        self.tick()
+        self.assertEqual(self.cs(7)["stage"], "builder")
+        self.finish(7, "builder")
+        self.tick()
+        self.assertEqual(self.job(7, "reviewer")["model"], "opus")
+
+    def test_full_lua_diff_escalates(self):
+        self.publish(level="full")
+        self.assert_escalated(7, "GearMeter.lua")
+        self.assert_no_opus_round()
+
+    def test_hard_light_lua_diff_escalates(self):
+        self.publish(tier="hard")
+        self.assert_escalated(7, "tier hard")
+        self.assert_no_opus_round()
+
+    def test_light_toc_diff_escalates(self):
+        self.publish(files=("GearMeter.lua", "GearMeter.toc"))
+        self.assert_escalated(7, "GearMeter.toc")
+        self.assert_no_opus_round()
+
+    def test_missing_level_escalates(self):
+        self.publish(drop_level=True)
+        self.assert_escalated(7, "level unreadable")
+        self.assert_no_opus_round()
+
+
 if __name__ == "__main__":
     unittest.main(argv=sys.argv[:1])

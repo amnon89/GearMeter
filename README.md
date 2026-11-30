@@ -7,25 +7,27 @@ Gear comparison for **WoW Forever**. Hover any item and GearMeter tells you whet
       vs [Your Current Item]
       hold Shift for breakdown
 
-**Bag marks:** items in your bags that are an upgrade of at least 1% damage get marked. With Baganator, GearMeter becomes Baganator's upgrade-detection source (its green arrow); you can also enable the "GearMeter: upgrade %" corner in Baganator's icon settings to see the %. With the default bags, a green "+X%" appears on the icon. Change the threshold with `/us threshold <pct>`.
+**Bag marks:** items in your bags that are an upgrade of at least 1% damage get marked. With Baganator, GearMeter becomes Baganator's upgrade-detection source (its green arrow); you can also enable the "GearMeter: upgrade %" corner in Baganator's icon settings to see the %. With the default bags, a green "+X%" appears on the icon. Change the threshold with `/gm threshold <pct>`.
 
 **Score** turns every stat into one number so different stats can be added up: 1 score = 1 Attack Power for melee specs, 1 spell power for casters. Hold **Shift** while hovering to see what each stat difference is worth.
 
 ## Supported specs
 Enhancement and Elemental Shaman, Feral Druid (cat), Affliction and Destruction Warlock, Combat Rogue, Beast Mastery Hunter, Protection Warrior, Fire Mage, Enhancement tank, shaman Healing.
 Racial passives that change stat values are counted automatically (Dwarf hit, Human Spirit, Gnome mana, Orc pet damage).
-The profile is picked automatically from your class and the talent tree with the most points. Change it with `/us profile <name>`.
+The profile is picked automatically from your class and the talent tree with the most points. Change it with `/gm profile <name>`.
 
 ## Install
-1. Unzip so you get a folder called `GearMeter` containing `UpgradeScout.toc` and `UpgradeScout.lua`.
+1. Unzip so you get a folder called `GearMeter` containing `GearMeter.toc` and `GearMeter.lua`.
 2. Put that folder in your WoW Forever AddOns folder:
    - Mac: `/Applications/World of Warcraft/_forever_/Interface/AddOns/`
    - Windows: `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\`
 3. Restart the game (a /reload doesn't pick up new addons).
 4. If the AddOns list says "out of date" or "incompatible", tick **Load out of date AddOns**.
 
+**Upgrading from UpgradeScout** (this addon's name before 0.29): delete the old `UpgradeScout` folder from AddOns so the two don't both load. In `WTF\Account\<account>\SavedVariables\` (and each character's `SavedVariables` folder), copy `UpgradeScout.lua` to `GearMeter.lua` if there's no `GearMeter.lua` yet. Your settings and measurements come across on first login. The chat command is now `/gm` (or `/gearmeter`); `/us` and `/scout` are gone.
+
 ## Learn how it works
-Type `/us` to open the GearMeter window:
+Type `/gm` to open the GearMeter window:
 - **Overview**: what the tooltip means, what's not counted, how far to trust it
 - **Character**: your detected profile, stats, hit and caps
 - **Weights**: what each stat is worth to you right now, and why
@@ -41,26 +43,26 @@ A collapsed **Danger zone** at the bottom holds the things that delete data: cle
 
 The **Weights** tab has an editor for individual stat weights. It starts locked; you confirm once to unlock it (it locks again whenever the window is reopened). Type a number to override a stat, clear the box or press Default to go back to the calculated value, or Clear all to drop every override for the profile.
 
-`/us help` lists every chat command, including the diagnostics (`debug`, `trace`, `probe`, `errors`) that have no button.
+`/gm help` lists every chat command, including the diagnostics (`debug`, `trace`, `probe`, `errors`) that have no button.
 
 ## Commands
-- `/us`: open the window
-- `/us help`: list all commands
-- `/us status`: print profile and weights in chat
-- `/us profile auto|enhancement|enhtank|healing|protection|elemental|feral|affliction|destruction|combat|beastmastery|fire` (or Shift-click the minimap button)
-- `/us gearset`: which equipment set each profile is judged against
-- `/us gearset <profile> <set name>|auto`: bind one by hand, or give it back to name matching
-- `/us gear solo|dungeon|raid|auto`: what you are gearing for
-- `/us hitcap <n>`, `/us expcap <n>`, `/us defcap <n>`: caps for the current profile (for example 5 while leveling, 8 melee or 17 spell vs raid bosses; defense 440 for raid-boss uncrittable)
-- `/us mana auto|low|med|high`: how much mana matters to you
-- `/us combat`: the Combat tab's measurements in chat
-- `/us log apply on|off`: whether measurements feed the weights
-- `/us scale on|off`: whether ratings are worth more below 60
-- `/us set <stat> <value>`, `/us unset <stat>`, `/us reset`: override weights (stats: str agi int sta spi ap sp critr critp hitr hitp expr expp haster mp5 pierce armor wdps)
-- `/us bags on|off`, `/us threshold <pct>`: bag upgrade marks
-- `/us debug`: show the stats it read from each item
-- `/us errors`: show recent errors (send these if something breaks)
-- `/us on|off`
+- `/gm`: open the window
+- `/gm help`: list all commands
+- `/gm status`: print profile and weights in chat
+- `/gm profile auto|enhancement|enhtank|healing|protection|elemental|feral|affliction|destruction|combat|beastmastery|fire` (or Shift-click the minimap button)
+- `/gm gearset`: which equipment set each profile is judged against
+- `/gm gearset <profile> <set name>|auto`: bind one by hand, or give it back to name matching
+- `/gm gear solo|dungeon|raid|auto`: what you are gearing for
+- `/gm hitcap <n>`, `/gm expcap <n>`, `/gm defcap <n>`: caps for the current profile (for example 5 while leveling, 8 melee or 17 spell vs raid bosses; defense 440 for raid-boss uncrittable)
+- `/gm mana auto|low|med|high`: how much mana matters to you
+- `/gm combat`: the Combat tab's measurements in chat
+- `/gm log apply on|off`: whether measurements feed the weights
+- `/gm scale on|off`: whether ratings are worth more below 60
+- `/gm set <stat> <value>`, `/gm unset <stat>`, `/gm reset`: override weights (stats: str agi int sta spi ap sp critr critp hitr hitp expr expp haster mp5 pierce armor wdps)
+- `/gm bags on|off`, `/gm threshold <pct>`: bag upgrade marks
+- `/gm debug`: show the stats it read from each item
+- `/gm errors`: show recent errors (send these if something breaks)
+- `/gm on|off`
 
 ## Talent data check
 On login, GearMeter reads the in-game tooltip of every talent its math uses and compares the numbers with the values it was built for. If Blizzard changed one (like the Nov 10 Mental Dexterity nerf), the math switches to the new value on its own, silently. Only if it can't adjust (it can't tell which rank the tooltip shows) do you get a chat warning that the addon needs an update.
@@ -72,14 +74,14 @@ On login, GearMeter reads the in-game tooltip of every talent its math uses and 
 - Small differences of a few score are close calls; large ones are reliable.
 
 ## Enhancement tank
-With a shield equipped as Enhancement, GearMeter switches to the **Enhancement Tank** profile automatically (or `/us profile enhtank`). Its score mixes threat and survival (effective health); `/us tank <survival %>` sets the mix (default 50). 10 score = 1% overall.
+With a shield equipped as Enhancement, GearMeter switches to the **Enhancement Tank** profile automatically (or `/gm profile enhtank`). Its score mixes threat and survival (effective health); `/gm tank <survival %>` sets the mix (default 50). 10 score = 1% overall.
 
 ## Protection Warrior
-Chosen automatically with most points in Protection, or whenever a warrior has a shield on. Score = 45% survival + 55% threat by default (`/us tank <survival %>`); 10 score = 1% overall.
+Chosen automatically with most points in Protection, or whenever a warrior has a shield on. Score = 45% survival + 55% threat by default (`/gm tank <survival %>`); 10 score = 1% overall.
 
 Checked against the wowsims-based stat weights (Pre-BiS, defense cap, 5/15/31) and MythicSim's threat weights (0/20/31). At level 60, per 1 Stamina: Strength 0.47, Agility 0.48, block value 0.53, crit 6 per 1%, hit 9.9 per 1% (cap 8%), expertise 19.7 per 1% (cap 6.5%), Defense 15 per point up to 440 and 0.26 after.
 
-- `/us defcap <n>` sets the defense cap (440 for raid bosses, 435 for dungeon bosses). Below level 60 there is no defense cap.
+- `/gm defcap <n>` sets the defense cap (440 for raid bosses, 435 for dungeon bosses). Below level 60 there is no defense cap.
 - Leveling caps are 5% hit and 5% expertise.
 - Dodge and parry count at a quarter of their on-paper value, as the sims weigh them. Block value assumes Shield Block is kept up.
 - Arms and Fury have no profile yet.
@@ -89,20 +91,20 @@ Chosen automatically with most points in Fire. Checked against MythicSim (16/32/
 
 ## Checked against sims
 Every damage profile's level 60 weights are compared with MythicSim's published stat weights (the Talents tab lists the numbers per spec). What that changed in 0.12:
-- Level 60 caps default to raid bosses: 8% hit and 6.5% expertise for melee and hunters, 17% spell hit for casters. Leveling caps are unchanged (5% / 5% / 4%). `/us hitcap <n>` for dungeon-only play (6).
+- Level 60 caps default to raid bosses: 8% hit and 6.5% expertise for melee and hunters, 17% spell hit for casters. Leveling caps are unchanged (5% / 5% / 4%). `/gm hitcap <n>` for dungeon-only play (6).
 - Crit is valued with the crit you already have; spell hit by your real chance to land a spell.
 - Enhancement counts its spell damage (20-35% of the total), so spell damage and Intellect are worth more and the % shown on items is of all your damage.
 - Affliction: hit and haste worth less. Destruction: Shadow Bolt build by default, Fire build with Incinerate. Feral and Combat: hit, expertise and haste re-tuned.
-- Sims assume short raid fights where mana hardly matters; `/us mana low` matches them.
+- Sims assume short raid fights where mana hardly matters; `/gm mana low` matches them.
 
 ## Healing (shaman)
-Written for an off-spec healer: it reads the talents you actually have, so it works on Enhancement or Elemental points, not just Restoration ones. Chosen automatically with most points in Restoration; otherwise pick it with `/us profile healing`, which sticks even with a shield on.
+Written for an off-spec healer: it reads the talents you actually have, so it works on Enhancement or Elemental points, not just Restoration ones. Chosen automatically with most points in Restoration; otherwise pick it with `/gm profile healing`, which sticks even with a shield on.
 
 - 10 score = 1% more healing. Heals never miss, so hit and expertise score 0.
 - One cast heals for the spell's own base plus your healing power times the spell's share of it (Healing Wave's is about 86% — its 3 second cast / 3.5). The highest Healing Wave rank your level allows sets the base.
 - `+healing` and `+spell power` both count; spell damage on its own scores nothing.
 - Intellect is strong with Mental Quickness 2/2: 30% of it becomes healing power, on top of mana and spell crit.
-- Mana weights are a judgment call, not sim output — there is no published Forever resto sim. `/us mana low|normal|high` moves them.
+- Mana weights are a judgment call, not sim output — there is no published Forever resto sim. `/gm mana low|normal|high` moves them.
 - Not modeled: Chain Heal, overhealing, Healing Stream Totem, downranking. The Combat tab can't help either: the game's meter reports damage, not healing.
 
 ## Picking a profile, and seeing all of them at once
@@ -119,8 +121,8 @@ wrong comparison: it reads your spell power from a mace you would never heal in.
   healing profile; *tank*, *prot*, *def* or *shield* to Enhancement Tank and Protection;
   *dps*, *damage* or *dmg* to the damage profiles. Your profile's own words count too, so
   a set called "Enhancement" finds the Enhancement profile.
-- `/us gearset` lists your sets and which profile picked which.
-- `/us gearset <profile> <set name>` binds one by hand, and `/us gearset <profile> auto`
+- `/gm gearset` lists your sets and which profile picked which.
+- `/gm gearset <profile> <set name>` binds one by hand, and `/gm gearset <profile> auto`
   gives it back to the name matching.
 - A slot your set doesn't name falls back to what you are wearing, which is what the game
   would leave there anyway. With no set that matches, the profile uses your worn gear and
@@ -163,7 +165,7 @@ wrong comparison: it reads your spell power from a mace you would never heal in.
   link is used, since it is the same item with its full stats.
 - **Sets left in the bank.** The game only knows an item's stats once it has loaded it, and
   a set sitting in the bank often hasn't been. GearMeter asks the game to load it and
-  says so meanwhile — `/us gearset` marks the set "N slots not loaded yet" and the
+  says so meanwhile — `/gm gearset` marks the set "N slots not loaded yet" and the
   Character tab says the same in red. It never quietly fills an unreadable slot from the
   gear you have on, because a baseline that is half one set and half another is worse than
   either. If none of the set can be read it uses your worn gear whole and tells you. When
@@ -213,7 +215,7 @@ happen. A 4.5% dodge chance tells you nothing about whether anything is swinging
   measurement the damage profiles value it at zero rather than assuming you are tanking;
   the tank profiles still price it from their own model.
 
-`/us probe` reports what the game's damage meter is willing to tell us.
+`/gm probe` reports what the game's damage meter is willing to tell us.
 
 ## When the game patches
 The addon records the game build it last saw. When that changes it says so at login, names
@@ -227,7 +229,7 @@ researched baseline. A patch does not make what you recorded about your own play
 ## Mana, buffs and healing measured from your play
 Phase 3 of the dynamic weights. The Combat tab already recorded these; now they feed the weights.
 
-- **Mana.** How much mana limits you is measured, not set: mana left when a fight ends, time spent under 20%, and how much you had to get back before the next fight. Fight length is deliberately *not* part of it — blowing your bar to kill something fast is a short fight and a mana problem at the same time. `/us mana auto` (default) or `low|med|high` to pin it yourself.
+- **Mana.** How much mana limits you is measured, not set: mana left when a fight ends, time spent under 20%, and how much you had to get back before the next fight. Fight length is deliberately *not* part of it — blowing your bar to kill something fast is a short fight and a mana problem at the same time. `/gm mana auto` (default) or `low|med|high` to pin it yourself.
 - **Buff uptime.** Measured Shield Block uptime sets what block value is worth to a Protection Warrior (it used to be a hardcoded 70%), and Flurry, Lightning Shield and Heating Up do the same for their profiles.
 - **Healing.** If the game's meter reports healing on your client, the Combat tab shows where your healing went, and healing that doesn't grow with your gear (totems, Water Shield) lowers what healing power is worth.
 - **Fight length and the gap between fights** are recorded and shown on the Combat tab. Mana deliberately does not use them: a fast kill that empties your bar is a short fight and a mana problem at once.
@@ -239,21 +241,21 @@ The Combat tab records where your damage comes from, per character and separatel
 
 - **What is adjusted:** which school your spell damage is (Shadow / Fire / Nature ...), your pet's or demon's share, and for Enhancement the spell share. Crit, hit and haste values stay model-based (the game's meter has no hit or crit counts).
 - **When:** nothing under 5 minutes of combat, then gradually, fully from 30 minutes. Past 3 hours old data is halved, so recent play counts more.
-- **Which play your scores are for:** buttons on the Combat tab, or `/us gear solo|dungeon|raid|auto`. Default is where you have fought the most. Scores do not change with where you are standing.
+- **Which play your scores are for:** buttons on the Combat tab, or `/gm gear solo|dungeon|raid|auto`. Default is where you have fought the most. Scores do not change with where you are standing.
 - If an item is an upgrade for one kind of play and a downgrade for another you have data for, the tooltip adds a line saying so.
-- The Weights tab lists model vs measured vs used. `/us log apply off` goes back to the model only.
+- The Weights tab lists model vs measured vs used. `/gm log apply off` goes back to the model only.
 
 ## Character pane
 Open your character window (C): each equipped slot shows how much damage you'd lose if it were empty, and mousing over any slot lights coloured borders on all of them at once (red = weak, amber = ok, green = strong; weapons and empty slots aren't coloured). Borders stay off until you hover. A green glow and "+X%" mean a bag item beats that slot. The panel beside the window lists bag upgrades (drag it to move it). Hovering an equipped item shows a verdict: red **! Upgrade** (weak slot, or a bag item beats it), or a yellow/green ✓ **Keep**. How slots are ranked weak/ok/strong:
 - **Adjusted**: each item vs. what its slot normally gives (a wrist is about half of a chest), so it shows which slot is most worth replacing.
 - **Raw**: plain % damage; small slots usually come last.
-Hovering an equipped item shows what it's worth. `/us doll on|off|adjusted|raw`.
+Hovering an equipped item shows what it's worth. `/gm doll on|off|adjusted|raw`.
 
 ## Minimap button
-Left-click opens the GearMeter window, right-click turns the character pane numbers on or off, drag moves it around the minimap. Works with minimap button collector addons. `/us minimap off` hides it.
+Left-click opens the GearMeter window, right-click turns the character pane numbers on or off, drag moves it around the minimap. Works with minimap button collector addons. `/gm minimap off` hides it.
 
 ## Combat tab (measurements)
-GearMeter measures how you actually play: where your damage comes from (read from the game's own damage meter after each fight, since WoW Forever doesn't let addons read the combat log), buff uptime and mana. Solo, dungeon and raid are kept apart, per character. For now it only shows the numbers; item scores don't use them yet. `/us log on|off`, `/us log reset`, `/us log solo`, `dungeon`, `raid` or `auto`.
+GearMeter measures how you actually play: where your damage comes from (read from the game's own damage meter after each fight, since WoW Forever doesn't let addons read the combat log), buff uptime and mana. Solo, dungeon and raid are kept apart, per character. For now it only shows the numbers; item scores don't use them yet. `/gm log on|off`, `/gm log reset`, `/gm log solo`, `dungeon`, `raid` or `auto`.
 
 ## License
 MIT — see [LICENSE](LICENSE).
