@@ -383,6 +383,9 @@ class Board:
         evs = self._api()("GET", "repos/%s/issues/%d/events" % (self.cfg["repo"], issue_number)) or []
         return [e for e in evs if isinstance(e, dict) and e.get("event") in ("labeled", "unlabeled")]
 
+    def add_label(self, issue_number, name):
+        self._api()("POST", "repos/%s/issues/%d/labels" % (self.cfg["repo"], issue_number), {"labels": [name]})
+
     def remove_label(self, issue_number, name):
         self._api()("DELETE", "repos/%s/issues/%d/labels/%s" % (self.cfg["repo"], issue_number, quote(name, safe="")))
 

@@ -269,6 +269,12 @@ class T(unittest.TestCase):
         with self.assertRaises(ValueError):
             B.Board(Fake(), CFG).label_events(7)
 
+    def test_add_label_posts_to_issue_labels(self):
+        calls = []
+        b = B.Board(Fake(), CFG, api=lambda m, p, body=None: calls.append((m, p, body)) or [])
+        b.add_label(7, "blocked:dep")
+        self.assertEqual(calls, [("POST", "repos/amnon89/GearMeter/issues/7/labels", {"labels": ["blocked:dep"]})])
+
     def test_json_seq_flattens_pages(self):
         self.assertEqual(B._json_seq('[1,2]\n[3]'), [1, 2, 3])
         self.assertEqual(B._json_seq(''), [])

@@ -52,6 +52,13 @@ class _Board:
     def __init__(self):
         self.set = []
         self.whys = []
+        self.labels = []
+
+    def add_label(self, n, name):
+        self.labels.append(("add", n, name))
+
+    def remove_label(self, n, name):
+        self.labels.append(("remove", n, name))
 
     def set_status(self, item_id, status, why=None):
         self.set.append((item_id, status))
@@ -266,6 +273,29 @@ class TestDependencyRelease(unittest.TestCase):
         # a card with its own open PR is excluded by lint (open agent PR), but never by its own scope
         _, _, said, _ = self._run([self._card(8, "Ready", [], ["tests/a.py"])], open_prs=[8])
         self.assertNotIn("overlaps", " ".join(t for _, t in said))
+
+    def test_dep_label_added_when_blocked_on_open_dep(self):
+        s, _, _, _ = self._run([self._card(7, "Blocked", [5], ["tests/a.py"], labels=[])], events=[_blocked_ev(7)])
+        self.assertEqual(s.board.labels, [("add", 7, "blocked:dep")])
+
+    def test_dep_label_removed_when_deps_closed(self):
+        s, _, _, _ = self._run([self._card(7, "Blocked", [5], ["tests/a.py"], labels=["blocked:dep"])], closed=[5])
+        self.assertEqual(s.board.labels, [("remove", 7, "blocked:dep")])
+
+    def test_dep_label_removed_when_not_blocked(self):
+        s, _, _, _ = self._run([self._card(7, "Review", [5], ["tests/a.py"], labels=["blocked:dep"])])
+        self.assertEqual(s.board.labels, [("remove", 7, "blocked:dep")])
+
+    def test_dep_label_human_blocked_card_gets_label(self):
+        # no lint_blocked ledger event: a human moved it to Blocked
+        s, _, _, _ = self._run([self._card(7, "Blocked", [5], ["tests/a.py"], labels=["x"])])
+        self.assertEqual(s.board.labels, [("add", 7, "blocked:dep")])
+
+    def test_dep_label_no_api_call_when_unchanged(self):
+        cards = [self._card(7, "Blocked", [5], ["tests/a.py"], labels=["blocked:dep"]),
+                 self._card(8, "Ready", [], ["tests/b.py"], labels=[])]
+        s, _, _, _ = self._run(cards)
+        self.assertEqual(s.board.labels, [])
 
 
 if __name__ == "__main__":
