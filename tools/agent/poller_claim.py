@@ -72,7 +72,39 @@ class ClaimMixin:
             out.append(c)
         return out
 
+    def _sync_dep_labels(self, cards):
+        """Purely visual: `blocked:dep` is on a card exactly when it is Blocked and a dependency is still open."""
+        label = "blocked:dep"
+        want = [c for c in cards if c.get("status") == "Blocked" and c.get("depends_on")]
+        have = [c for c in cards if label in (c.get("labels") or [])]
+        if not want and not have:
+            return
+        closed, not_planned = set(), set()  # same rule as _claim: not-planned / Won't-do is not "closed"
+        for i in self.gh_json(["issue", "list", "--repo", self.cfg["repo"], "--state", "closed", "--json",
+                               "number,stateReason", "--limit", "500"], []):
+            (not_planned if i.get("stateReason") == "NOT_PLANNED" else closed).add(i["number"])
+        wont = self.cfg.get("wont_do_status", "Won't do")
+        for c in cards:
+            if c.get("status") == "Done":
+                closed.add(c["number"])
+            elif c.get("status") == wont:
+                not_planned.add(c["number"])
+        closed -= not_planned
+        want_nums = {c["number"] for c in want if any(d not in closed for d in c["depends_on"])}
+        for c in cards:
+            n, has = c["number"], label in (c.get("labels") or [])
+            try:
+                if n in want_nums and not has:
+                    self.board.add_label(n, label)
+                elif n not in want_nums and has:
+                    self.board.remove_label(n, label)
+            except Exception as e:  # never block a tick over a label
+                if not getattr(self, "_dep_label_warned", False):
+                    self._dep_label_warned = True
+                    self.ledger("dep_label_failed", card=n, error=str(e)[:200])
+
     def _claim(self, cards):
+        self._sync_dep_labels(cards)
         ready = [c for c in cards if c.get("status") == "Ready"]
         waiting = self._dep_blocked(cards)
         if not ready and not waiting:
