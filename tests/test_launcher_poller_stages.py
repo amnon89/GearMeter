@@ -211,8 +211,8 @@ class TestAutoMerge(T.Base):
         cases = [("tier hard", dict(tier="hard"), [], None),
                  ("risk:high", {}, ["risk:high"], None),
                  ("plan-approval", {}, ["plan-approval"], None),
-                 ("UpgradeScout.lua", {}, [], ["tools/agent/f7.py", "UpgradeScout.lua"]),
-                 ("UpgradeScout.toc", {}, [], ["UpgradeScout.toc"]),
+                 ("GearMeter.lua", {}, [], ["tools/agent/f7.py", "GearMeter.lua"]),
+                 ("GearMeter.toc", {}, [], ["GearMeter.toc"]),
                  ("tools/deploy.ps1", {}, [], ["tools/deploy.ps1"]),
                  ("outside Scope: other.py", {}, [], ["tools/agent/f7.py", "other.py"])]
         for frag, kw, labels, files in cases:

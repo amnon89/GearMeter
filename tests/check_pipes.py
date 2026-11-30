@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """In WoW text, '|' starts an escape (|c colour, |r reset, |h link, |t, |n).
 A literal pipe in an option list must be doubled or the game eats the next
-few characters: "/us profile ...|combat|beastmastery" lost its own text."""
+few characters: "/gm profile ...|combat|beastmastery" lost its own text."""
 import re, sys
 bad = []
 for n, line in enumerate(open(sys.argv[1]), 1):

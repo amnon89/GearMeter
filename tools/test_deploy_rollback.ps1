@@ -6,8 +6,8 @@
     powershell -NoProfile -ExecutionPolicy Bypass -File tools/test_deploy_rollback.ps1
 
   Everything happens under a fresh folder in %TEMP%: a fake repo (a git repo
-  holding copies of the three tools/*.ps1 scripts and fake UpgradeScout.lua/
-  .toc builds), a fake AddOns\UpgradeScout destination, and a fake history
+  holding copies of the three tools/*.ps1 scripts and fake GearMeter.lua/
+  .toc builds), a fake AddOns\GearMeter destination, and a fake history
   dir. Every script call passes -Destination and -HistoryDir explicitly and
   is refused unless both are inside the sandbox. The live AddOns folder and
   the real deploy history are only read (hashed) before and after, to prove
@@ -17,14 +17,14 @@
 #>
 $ErrorActionPreference = 'Continue'
 
-$LiveDest    = 'C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\UpgradeScout'
-$RealHistory = Join-Path $env:LOCALAPPDATA 'UpgradeScout\deploy-history'
-$RealLock    = Join-Path $env:LOCALAPPDATA 'UpgradeScout\validation.lock'
-$RealSvHist  = Join-Path $env:LOCALAPPDATA 'UpgradeScout\savedvars-history'
+$LiveDest    = 'C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\GearMeter'
+$RealHistory = Join-Path $env:LOCALAPPDATA 'GearMeter\deploy-history'
+$RealLock    = Join-Path $env:LOCALAPPDATA 'GearMeter\validation.lock'
+$RealSvHist  = Join-Path $env:LOCALAPPDATA 'GearMeter\savedvars-history'
 
-$Sandbox = Join-Path ([IO.Path]::GetTempPath()) ('upgradescout-deploytest-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$Sandbox = Join-Path ([IO.Path]::GetTempPath()) ('gearmeter-deploytest-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $Repo    = Join-Path $Sandbox 'repo'
-$Dest    = Join-Path $Sandbox 'AddOns\UpgradeScout'
+$Dest    = Join-Path $Sandbox 'AddOns\GearMeter'
 $Hist    = Join-Path $Sandbox 'history'
 
 $Script:Pass = 0
@@ -68,17 +68,17 @@ function Invoke-RepoGit([string[]]$GitArgs) { & git -C $Repo -c user.name=test -
 
 # Write a fake build into the fake repo. Returns its hashes.
 function Set-Build([string]$Version, [switch]$Commit) {
-    $toc = "## Interface: 11200`n## Title: UpgradeScout`n## Version: $Version`nUpgradeScout.lua`n"
-    $lua = "-- fake UpgradeScout build $Version`nlocal US = {}`n"
-    [IO.File]::WriteAllText((Join-Path $Repo 'UpgradeScout.toc'), $toc)
-    [IO.File]::WriteAllText((Join-Path $Repo 'UpgradeScout.lua'), $lua)
+    $toc = "## Interface: 11200`n## Title: GearMeter`n## Version: $Version`nGearMeter.lua`n"
+    $lua = "-- fake GearMeter build $Version`nlocal US = {}`n"
+    [IO.File]::WriteAllText((Join-Path $Repo 'GearMeter.toc'), $toc)
+    [IO.File]::WriteAllText((Join-Path $Repo 'GearMeter.lua'), $lua)
     if ($Commit) { Invoke-RepoGit @('add', '-A'); Invoke-RepoGit @('commit', '-q', '-m', "build $Version") }
-    @{ lua = Sha (Join-Path $Repo 'UpgradeScout.lua'); toc = Sha (Join-Path $Repo 'UpgradeScout.toc') }
+    @{ lua = Sha (Join-Path $Repo 'GearMeter.lua'); toc = Sha (Join-Path $Repo 'GearMeter.toc') }
 }
 function Head { (& git -C $Repo rev-parse HEAD 2>$null | Out-String).Trim() }
 
 function DestHashes([string]$D) {
-    @{ lua = $(if (Test-Path "$D\UpgradeScout.lua") { Sha "$D\UpgradeScout.lua" }); toc = $(if (Test-Path "$D\UpgradeScout.toc") { Sha "$D\UpgradeScout.toc" }) }
+    @{ lua = $(if (Test-Path "$D\GearMeter.lua") { Sha "$D\GearMeter.lua" }); toc = $(if (Test-Path "$D\GearMeter.toc") { Sha "$D\GearMeter.toc" }) }
 }
 function SameBuild($a, $b) { $a.lua -and $a.lua -eq $b.lua -and $a.toc -eq $b.toc }
 
@@ -101,6 +101,8 @@ foreach ($t in 'deploy.ps1', 'rollback.ps1', 'DeployHistory.ps1', 'ValidationLoc
         Copy-Item -LiteralPath $srcTool -Destination (Join-Path $Repo "tools\$t")
     }
 }
+New-Item -ItemType Directory -Path (Join-Path $Repo 'Media') -Force | Out-Null
+[IO.File]::WriteAllBytes((Join-Path $Repo 'Media\GearMeter-icon.tga'), [byte[]](0..63))   # shipped since the icon card
 Invoke-RepoGit @('init', '-q')
 Write-Host "Sandbox: $Sandbox"
 Write-Host ''
@@ -126,8 +128,8 @@ try {
     $bm = $b[0].M
     Check 'backup folder is named <yyyyMMdd-HHmmss>_1.0.0' ($b[0].Name -match '^\d{8}-\d{6}_1\.0\.0$') $b[0].Name
     Check 'backup manifest: version 1.0.0' ($bm.version -eq '1.0.0')
-    Check 'backup manifest: hashes are v1' ($bm.files.'UpgradeScout.lua' -eq $v1.lua -and $bm.files.'UpgradeScout.toc' -eq $v1.toc)
-    Check 'backup files on disk are v1' ((Sha "$($b[0].Path)\UpgradeScout.lua") -eq $v1.lua -and (Sha "$($b[0].Path)\UpgradeScout.toc") -eq $v1.toc)
+    Check 'backup manifest: hashes are v1' ($bm.files.'GearMeter.lua' -eq $v1.lua -and $bm.files.'GearMeter.toc' -eq $v1.toc)
+    Check 'backup files on disk are v1' ((Sha "$($b[0].Path)\GearMeter.lua") -eq $v1.lua -and (Sha "$($b[0].Path)\GearMeter.toc") -eq $v1.toc)
     Check 'backup manifest: commit is the one v1 was deployed from' ($bm.commit -eq $c1 -and $c1) "manifest=$($bm.commit) c1=$c1"
     Check 'backup manifest: dirty = false' ($bm.dirty -eq $false)
     Check 'backup manifest: has a timestamp' ([bool]$bm.timestamp)
@@ -157,7 +159,7 @@ try {
     $r = Run 'rollback.ps1' $Dest $Hist
     Check 'rollback exits 0' ($r.Code -eq 0) $r.Out
     Check 'rollback restored v1 by hash' (SameBuild (DestHashes $Dest) $v1)
-    Check 'rollback reports two MATCH lines' ((MatchCount $r.Out) -eq 2) $r.Out
+    Check 'rollback reports three MATCH lines' ((MatchCount $r.Out) -eq 3) $r.Out
     Check 'rollback reports the restored commit' ($r.Out -match [regex]::Escape($c1))
     $b = @(Backups $Hist)
     Check 'rollback backed up the replaced v2 first' ($b.Count -eq 2 -and $b[0].M.version -eq '1.0.1' -and $b[0].M.reason -eq 'rollback')
@@ -182,7 +184,7 @@ try {
     Check 'rollback -To unknown name changed nothing' ((Snapshot @($Dest, $Hist)) -eq $snap)
 
     # corrupt a backup: hash no longer matches its manifest
-    Add-Content -LiteralPath (Join-Path $v2Backup.Path 'UpgradeScout.lua') -Value '-- tampered'
+    Add-Content -LiteralPath (Join-Path $v2Backup.Path 'GearMeter.lua') -Value '-- tampered'
     $snap = Snapshot @($Dest, $Hist)
     $r = Run 'rollback.ps1' $Dest $Hist @('-To', $v2Backup.Name)
     Check 'rollback from a corrupt backup exits 1 (SHA-256 vs manifest)' ($r.Code -eq 1 -and $r.Out -match 'does not match its manifest') $r.Out
@@ -199,9 +201,9 @@ try {
     Check 'backup of a build deployed from a dirty tree records dirty = true' ($r.Code -eq 0 -and $r2.Code -eq 0 -and $bd.version -eq '1.0.3-dirty' -and $bd.dirty -eq $true -and $bd.shippedFilesDirty -eq $true) ($bd | ConvertTo-Json)
 
     # hand-copied install: provenance unknown
-    $D2 = Join-Path $Sandbox 'AddOns2\UpgradeScout'; $H2 = Join-Path $Sandbox 'history2'
+    $D2 = Join-Path $Sandbox 'AddOns2\GearMeter'; $H2 = Join-Path $Sandbox 'history2'
     New-Item -ItemType Directory -Path $D2 -Force | Out-Null
-    Copy-Item "$Repo\UpgradeScout.*" $D2
+    Copy-Item "$Repo\GearMeter.*" $D2
     $null = Set-Build '1.0.5' -Commit
     $r = Run 'deploy.ps1' $D2 $H2
     $bu = (Backups $H2)[0].M
@@ -223,7 +225,7 @@ try {
     # ---------------------------------------------------------------------
     Write-Host ''
     Write-Host 'retention: newest 10 backups kept'
-    $D4 = Join-Path $Sandbox 'AddOns4\UpgradeScout'; $H4 = Join-Path $Sandbox 'history4'
+    $D4 = Join-Path $Sandbox 'AddOns4\GearMeter'; $H4 = Join-Path $Sandbox 'history4'
     New-Item -ItemType Directory -Path (Join-Path $H4 'not-a-backup') -Force | Out-Null
     $allOk = $true
     foreach ($i in 1..13) {
@@ -238,15 +240,15 @@ try {
     Check 'exactly 10 backups remain' ($b.Count -eq 10) "count=$($b.Count)"
     Check 'the 10 newest remain (2.0.3 .. 2.0.12), the 2 oldest were pruned' (($vers -join ',') -eq ($want -join ',')) ($vers -join ',')
     Check 'pruning left a non-backup folder alone' (Test-Path (Join-Path $H4 'not-a-backup'))
-    Check 'install is still 2.0.13 after pruning' ((Get-Content "$D4\UpgradeScout.toc" -Raw) -match 'Version: 2\.0\.13')
+    Check 'install is still 2.0.13 after pruning' ((Get-Content "$D4\GearMeter.toc" -Raw) -match 'Version: 2\.0\.13')
 
     # ---------------------------------------------------------------------
     Write-Host ''
     Write-Host 'guards'
-    $bad = Join-Path $Sandbox 'AddOns\NotUpgradeScout'
-    $r = Run 'rollback.ps1' $bad $Hist;  Check 'rollback refuses a destination not named UpgradeScout' ($r.Code -eq 1 -and -not (Test-Path $bad)) $r.Out
-    $r = Run 'deploy.ps1' $bad $Hist;    Check 'deploy refuses a destination not named UpgradeScout' ($r.Code -eq 1 -and -not (Test-Path $bad)) $r.Out
-    $ws = Join-Path $Sandbox '.wowsync\UpgradeScout'
+    $bad = Join-Path $Sandbox 'AddOns\NotGearMeter'
+    $r = Run 'rollback.ps1' $bad $Hist;  Check 'rollback refuses a destination not named GearMeter' ($r.Code -eq 1 -and -not (Test-Path $bad)) $r.Out
+    $r = Run 'deploy.ps1' $bad $Hist;    Check 'deploy refuses a destination not named GearMeter' ($r.Code -eq 1 -and -not (Test-Path $bad)) $r.Out
+    $ws = Join-Path $Sandbox '.wowsync\GearMeter'
     $r = Run 'rollback.ps1' $ws $Hist;   Check 'rollback refuses a .wowsync destination' ($r.Code -eq 1 -and -not (Test-Path $ws)) $r.Out
     $r = Run 'deploy.ps1' $Dest (Join-Path $Sandbox 'AddOns\hist'); Check 'deploy refuses a history dir inside AddOns' ($r.Code -eq 1) $r.Out
     $r = Run 'rollback.ps1' $Dest (Join-Path $Sandbox 'AddOns\hist'); Check 'rollback refuses a history dir inside AddOns' ($r.Code -eq 1) $r.Out

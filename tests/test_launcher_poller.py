@@ -1397,20 +1397,20 @@ class TestDeployedLabel(Base):
     SHA = __import__("hashlib").sha256(TIP.encode()).hexdigest()
     LOCK, HIST, INST = "L/validation.lock", "H", "I"
     REC = os.path.join("H", "installed.json")
-    FILE = os.path.join("I", "UpgradeScout.lua")
+    FILE = os.path.join("I", "GearMeter.lua")
 
     def setUp(self):
         super().setUp()
         self.p.cfg.update(validation_lock=self.LOCK, deploy_history_dir=self.HIST, install_dir=self.INST,
-                          deploy_hash_file="UpgradeScout.lua")
+                          deploy_hash_file="GearMeter.lua")
         self.set_world()
 
     def set_world(self, task="5", via="validation", rec_sha=None, inst_sha=None, diff_rc=0, dirty=False):
         d = self.deps
-        d.texts[self.LOCK] = json.dumps({"task": task, "branch": "agent/5-x", "files": {"UpgradeScout.lua": self.SHA}})
+        d.texts[self.LOCK] = json.dumps({"task": task, "branch": "agent/5-x", "files": {"GearMeter.lua": self.SHA}})
         d.texts[self.REC] = json.dumps({"version": "1.2.3", "via": via, "commit": "abc1234",
                                         "shippedFilesDirty": dirty,
-                                        "files": {"UpgradeScout.lua": rec_sha or self.SHA}})
+                                        "files": {"GearMeter.lua": rec_sha or self.SHA}})
         d.hashes[self.FILE] = inst_sha or self.SHA
         d.git_diff_rc = diff_rc
 
@@ -1428,7 +1428,7 @@ class TestDeployedLabel(Base):
         self.assertTrue(self.labeled())
         cm = self.board.comments(5)
         self.assertEqual(len(cm), 1)
-        self.assertIn("Deployed for testing: `agent/5-x` installed as `1.2.3`, UpgradeScout.lua sha256 "
+        self.assertIn("Deployed for testing: `agent/5-x` installed as `1.2.3`, GearMeter.lua sha256 "
                       + self.SHA[:12] + " verified.", cm[0])
         self.assertEqual([e["event"] for e in self.ledger() if e["event"].startswith("deployed")], ["deployed_on"])
 
@@ -1448,7 +1448,7 @@ class TestDeployedLabel(Base):
         self.tick()
         self.assertTrue(self.labeled())
         diffs = [a for a, _ in self.deps.git_calls if a[0] == "diff"]
-        self.assertEqual(diffs[0], ["diff", "--quiet", "abc1234", "origin/agent/5-x", "--", "UpgradeScout.lua"])
+        self.assertEqual(diffs[0], ["diff", "--quiet", "abc1234", "origin/agent/5-x", "--", "GearMeter.lua"])
         self.assertEqual(len(self.board.comments(5)), 1)
 
     def test_branch_without_hash_file_not_added(self):

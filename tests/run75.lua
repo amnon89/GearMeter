@@ -29,8 +29,8 @@ CreateFrame = function(kind, name, parent, template)
 end
 
 UI.slash("")
-local win = UpgradeScoutFrame
-ok(win and win:IsShown(), "/us did not open the window")
+local win = GearMeterFrame
+ok(win and win:IsShown(), "/gm did not open the window")
 
 -- background
 ok(bg, "the window background was not recoloured")

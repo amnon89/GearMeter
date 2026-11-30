@@ -19,7 +19,7 @@ UTC = datetime.timezone.utc
 
 
 def pr(**kw):
-    base = dict(labels=["shift:auto"], paths=["UpgradeScout.lua", "tests/run99.lua"], ci_green=True, approved=True,
+    base = dict(labels=["shift:auto"], paths=["GearMeter.lua", "tests/run99.lua"], ci_green=True, approved=True,
                 cycles=1, weight_moves=[], weights_changed=False, cites_source=True, schema_changed=False,
                 has_migration=False)
     base.update(kw)
@@ -55,7 +55,7 @@ class Merge(unittest.TestCase):
 
     def test_protected_paths_block(self):
         for p in ("LICENSE", ".github/workflows/ci.yml", "tools/ci/gates.py"):
-            a, why = gates.merge_decision(pr(paths=["UpgradeScout.lua", p]))
+            a, why = gates.merge_decision(pr(paths=["GearMeter.lua", p]))
             self.assertEqual(a, "blocked", p)
             self.assertIn("protected", why[0])
 
@@ -77,7 +77,7 @@ class Merge(unittest.TestCase):
 
 class MergeGateDone(unittest.TestCase):
     """cli.merge_gate with fake sh/gh_json: the --done path diffs the PR head fetched into a named ref."""
-    INFO = {"labels": [], "files": [{"path": "UpgradeScout.lua"}], "body": "", "reviews": [], "baseRefName": "main",
+    INFO = {"labels": [], "files": [{"path": "GearMeter.lua"}], "body": "", "reviews": [], "baseRefName": "main",
             "statusCheckRollup": [{"status": "COMPLETED", "conclusion": "SUCCESS"}]}
 
     def run_gate(self, done, fail_on=None):
@@ -221,8 +221,8 @@ class Package(unittest.TestCase):
             r = self.run_cli("package", d)
             self.assertEqual(r.returncode, 0, r.stderr)
             names = zipfile.ZipFile(r.stdout.strip()).namelist()
-            self.assertEqual(sorted(names), ["UpgradeScout/Media/UpgradeScout-icon.tga", "UpgradeScout/UpgradeScout.lua",
-                                           "UpgradeScout/UpgradeScout.toc"])
+            self.assertEqual(sorted(names), ["GearMeter/GearMeter.lua", "GearMeter/GearMeter.toc",
+                                           "GearMeter/Media/GearMeter-icon.tga"])
 
 
 if __name__ == "__main__":

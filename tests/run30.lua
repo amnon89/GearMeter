@@ -13,7 +13,7 @@ local function store(o)
   for k,v in pairs(o) do s[k]=v end
   return s
 end
-local function setcal(prof, s) UpgradeScoutDB.cal = { ["Tester-PvE"] = { [prof] = { solo = s } } } ; A.Invalidate() end
+local function setcal(prof, s) GearMeterDB.cal = { ["Tester-PvE"] = { [prof] = { solo = s } } } ; A.Invalidate() end
 local function care(prof) local m = A.Cal and nil; return nil end
 
 -- 1. mana: drains dry and has to sit                 vs   never dips
