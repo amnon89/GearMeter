@@ -5848,6 +5848,52 @@ do
     return { entries = entries, pct = total, profKey = key, D = D, alt = {} }
   end
 
+  -- up to `max` stat-delta lines for one entry, e.g. "+12 Agility", biggest score
+  -- contribution first. Zero deltas and conditional (_cond) stats never appear; an
+  -- enchant-only change is the single line "Enchant".
+  local PART_OF = { hitp = "hit", hitr = "hit", expp = "exp", expr = "exp", def = "def", defr = "def", defcap = "def" }
+  function Equip.StatLines(e, max)
+    if e.enchantOnly then return { "Enchant" } end
+    local function stats(a, b)
+      local sa, sb = a and ParseItem(a) or {}, b and ParseItem(b) or {}
+      if b or e.layout then return Pair.Stats(sa, sb) end
+      return sa
+    end
+    local nSt, oSt
+    if e.layout then
+      nSt, oSt = stats(e.newLink, e.newLink2), stats(e.oldLink, e.oldLink2)
+    else
+      nSt, oSt = (e.newLink and ParseItem(e.newLink)) or {}, (e.oldLink and ParseItem(e.oldLink)) or {}
+    end
+    local rank = {}
+    for i, k in ipairs(STAT_ORDER) do rank[k] = i end
+    local rows, seen = {}, {}
+    for _, src in ipairs({ nSt, oSt }) do
+      for k, v in pairs(src) do
+        if type(v) == "number" and not seen[k] and STAT_NAMES[k] then
+          seen[k] = true
+          local d = (nSt[k] or 0) - (oSt[k] or 0)
+          if math.abs(d) > 1e-9 then
+            local pk = PART_OF[k] or k
+            local contrib = math.abs(((e.parts or {})[pk] or 0) - ((e.oldParts or {})[pk] or 0))
+            rows[#rows + 1] = { k = k, d = d, c = contrib }
+          end
+        end
+      end
+    end
+    table.sort(rows, function(a, b)
+      if math.abs(a.c - b.c) > 1e-9 then return a.c > b.c end
+      return (rank[a.k] or 999) < (rank[b.k] or 999)
+    end)
+    local out = {}
+    for i = 1, math.min(max or 5, #rows) do
+      local r = rows[i]
+      local num = math.abs(r.d - math.floor(r.d + 0.5)) < 1e-9 and string.format("%+d", math.floor(r.d + 0.5)) or string.format("%+.1f", r.d)
+      out[i] = num .. " " .. STAT_NAMES[r.k]
+    end
+    return out
+  end
+
   function Equip.Diff(old, cur, key)
     local changed = {}
     for _, s in ipairs(SLOT_IDS) do if old[s] ~= cur[s] then changed[#changed + 1] = s end end
