@@ -241,6 +241,28 @@ paths and names in `tools/agent/`.
   `tools/agent/poller.json`, the poller runs `tools/ci/cli.py merge-gate <pr> --done` from its own
   checkout and squash-merges on `merge`; protected paths, weight, schema and CI rules still block
   (card -> Blocked + PR comment). `merge.yml` stays the shift:auto + review-APPROVE path.
+- **Testing column = validation deploy** (`tools/agent/poller_testing.py`): dragging a card with an open
+  agent PR to Testing fast-forwards the card worktree to the PR head, runs the full suite (needs
+  `X/Y regression tests passed.` with X = Y and `All clear.`), records SHA-256 of `<addon>.lua`/`.toc` (addon name = the worktree's single root `*.toc`),
+  runs `tools/deploy.ps1 -Task <n>` and posts the `.toc` version and per-file MATCH lines on the issue;
+  the deployed source hashes must equal the verified ones. Exit 2 (lock held by another task) -> Blocked
+  naming the holder; the lock is never deleted. Ready / Won't do -> `-Release -Task <n>`; Done -> the
+  merge path above, then `-PostMerge -Task <n>` from `postmerge_repo` (a separate clean main checkout;
+  unset = skipped with one line). Never passes `-Destination`. Not run while the poller is paused;
+  suite/deploy capped by `testing_timeout_s`.
+  A PR that changes `tools/deploy*` or `tools/*.ps1` is never deployed this way. Deploys only where
+  `poller.json` has `testing_deploy: true`, an existing writable `wow_addons_dir`, and the owner's
+  `validation_lock` / `deploy_history_dir` / `deploy_savedvars_dir` (passed as `-LockPath` /
+  `-HistoryDir` / `-SavedVarsHistoryDir`; the deploy runs as the agent user). Anything missing ->
+  one line + Blocked. None of these are set in the shipped `poller.json` (`testing_deploy` is off).
+- **Comments after a run finishes** (`tools/agent/poller_resume.py`): an owner comment on an Awaiting
+  approval / Blocked / Testing card with an open agent PR goes to the card's last builder session
+  (`cs["last_session"]`): peer send if it is live, else a headless `claude --resume` worker job (agent
+  user, card worktree, same model, `comment_budget_usd`/`comment_max_turns` caps, MAX_SEND_TRIES retries);
+  the answer is posted back as a poller comment. Read-only unless the comment starts with `/fix`: then it
+  may edit and commit, and the poller pushes to the card's own agent branch only if the suite passes.
+  Resumed sessions never push, merge or deploy themselves. An unclaimed resume job is dropped after
+  `resume_claim_timeout_s`; every attempt's cost is ledgered (`comment_resume_attempt`). A gone worktree or transcript gets one line.
 - Never commit or push without the user's explicit approval. One exception:
   the board poller may push `agent/<n>-<slug>` branches and open PRs without
   asking, and it merges (merge commit) an agent PR that passes all gates:

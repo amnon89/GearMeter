@@ -375,6 +375,7 @@ class LifecycleMixin:
     def _escalate(self, cs, card, url, why):
         """Awaiting approval + one comment saying why. Drag to Done stays the manual merge override."""
         cs["merge_pr"] = None
+        self._remember_session(cs, card)  # comments after the run resume this session (poller_resume)
         self.board.set_status(card["item_id"], "Awaiting approval",
                               why="Awaiting approval: needs Amnon — " + "; ".join(why))
         self.say(cs["number"], "PR ready for review: %s. Not auto-merging: %s" % (url, "; ".join(why)), mention=True)

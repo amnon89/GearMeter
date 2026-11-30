@@ -257,13 +257,48 @@ def prepare_worktree(job):
     return wt, base_sha
 
 
+# A resumed card session answering a comment (job "read_only"): it may read and run the suite, never edit
+# or commit. `/fix` comments run with the normal ALLOWED set; the worker still never pushes.
+READ_ONLY_ALLOWED = [a for a in ALLOWED if a not in ("Edit", "Write", "Bash(git add:*)", "Bash(git commit:*)")]
+READ_ONLY_DISALLOWED = DISALLOWED + ["Edit", "Write", "NotebookEdit", "Bash(git add:*)", "Bash(git commit:*)",
+                                     "Bash(git push:*)"]
+
+
 def build_cmd(job, claude, empty_mcp):
-    """The prompt goes on stdin (`-p` with no prompt argument), not argv."""
-    return list(claude) + [
-        "-p", "--agent", job["agent"], "--model", job["model"], "--effort", job["effort"],
+    """The prompt goes on stdin (`-p` with no prompt argument), not argv.
+    job["resume_session"] resumes that session (`--resume <id>`); job["read_only"] narrows its tools."""
+    ro = bool(job.get("read_only"))
+    resume = ["--resume", job["resume_session"]] if job.get("resume_session") else []
+    return list(claude) + ["-p"] + resume + [
+        "--agent", job["agent"], "--model", job["model"], "--effort", job["effort"],
         "--output-format", "stream-json", "--verbose", "--max-budget-usd", str(job["max_budget_usd"]),
         "--max-turns", str(job["max_turns"]), "--strict-mcp-config", "--mcp-config", empty_mcp,
-        "--permission-mode", "acceptEdits", "--allowedTools"] + ALLOWED + ["--disallowedTools"] + DISALLOWED
+        "--permission-mode", "default" if ro else "acceptEdits",
+        "--allowedTools"] + (READ_ONLY_ALLOWED if ro else ALLOWED) +         ["--disallowedTools"] + (READ_ONLY_DISALLOWED if ro else DISALLOWED)
+
+
+def transcript_exists(session_id, projects_dir=None):
+    """True when a saved transcript for session_id exists under ~/.claude/projects/*/ (this user's)."""
+    root = projects_dir or os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or
+                                        os.path.join(os.path.expanduser("~"), ".claude"), "projects")
+    return bool(glob.glob(os.path.join(glob.escape(root), "*", glob.escape(session_id) + ".jsonl")))
+
+
+def resume_worktree(job, projects_dir=None):
+    """Resume jobs reuse the card's existing worktree and never recreate it. Raises Gone when the
+    worktree or the session transcript no longer exists."""
+    wt = job.get("worktree") or os.path.join(job["repo"], "wt", "card-%s" % job["card"])
+    if not os.path.isdir(wt):
+        raise Gone("the card worktree %s is gone" % wt)
+    if not transcript_exists(job["resume_session"], projects_dir):
+        raise Gone("the transcript of session %s is gone" % job["resume_session"])
+    r = _git(job["repo"], "rev-parse", "--verify", "--quiet", "refs/gm/card-%s-base" % job["card"], check=False)
+    base = r.stdout.strip() if r.returncode == 0 else _git(wt, "rev-parse", "HEAD").stdout.strip()
+    return wt, base
+
+
+class Gone(RuntimeError):
+    pass
 
 
 def _kill(proc):
@@ -441,10 +476,16 @@ def _run_job(job, job_dir, claude, empty_mcp, started, hb):
     if os.path.splitext(str(claude[0]))[1].lower() in (".cmd", ".bat"):
         return _crash(job, "claude must be the real executable, not a .cmd/.bat shim: %s" % claude[0])
     try:
-        with _SETUP_LOCK:  # parallel slots share one repo: serialize fetch/worktree add
-            wt, base_sha = prepare_worktree(job)
+        if job.get("resume_session"):
+            wt, base_sha = resume_worktree(job, job.get("projects_dir"))
+        else:
+            with _SETUP_LOCK:  # parallel slots share one repo: serialize fetch/worktree add
+                wt, base_sha = prepare_worktree(job)
+    except Gone as e:  # the poller posts this on the card instead of retrying
+        return _crash(job, "gone: %s" % e)
     except Exception as e:  # setup failure: nothing ran
         return _crash(job, str(e))
+    start_sha = _git(wt, "rev-parse", "HEAD", check=False).stdout.strip() if job.get("resume_session") else None
     stopfile = stop_path(job_dir, job["card"])
     stale = os.path.exists(stopfile) and _mtime(stopfile) <= started
     if stale:  # older than the claim: meant for an earlier run
@@ -487,10 +528,13 @@ def _run_job(job, job_dir, claude, empty_mcp, started, hb):
     if cli:
         res["result_line"], res["result_tail"] = result_parts(cli.get("result"))
     try:
-        _git(wt, "add", "-A")
-        if _git(wt, "status", "--porcelain").stdout.strip():
+        if not job.get("read_only"):
+            _git(wt, "add", "-A")
+        if not job.get("read_only") and _git(wt, "status", "--porcelain").stdout.strip():
             _git(wt, "commit", "-q", "-m", "card %s %s" % (job["card"], job["stage"]))
         res["head_sha"] = _git(wt, "rev-parse", "HEAD").stdout.strip()
+        if start_sha:  # resume jobs: lets the poller tell "made a commit" from "changed nothing"
+            res["start_sha"] = start_sha
         res["changed_files"] = _git(wt, "diff", "--name-only", base_sha, "HEAD").stdout.split()
     except Exception as e:
         res["error"] = str(e)

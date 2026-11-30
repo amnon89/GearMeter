@@ -354,6 +354,7 @@ class StagesMixin:
 
     def _block(self, cs, card, why, short=None):
         cs["active"] = False
+        self._remember_session(cs, card)  # comments after the run resume this session (poller_resume)
         if card:
             self.board.set_status(card["item_id"], "Blocked",
                                   why="Blocked: " + (short or "stalled / budget / failed — " + why))
