@@ -418,7 +418,7 @@ def _mtime(path):
 
 def _crash(job, error):
     return {"card": job.get("card"), "stage": job.get("stage"), "outcome": "crash", "cli": None,
-            "stderr_tail": "", "result_line": "", "verify_exit": None, "test_tail": "", "head_sha": None,
+            "stderr_tail": "", "result_line": "", "result_tail": "", "verify_exit": None, "test_tail": "", "head_sha": None,
             "changed_files": [], "classify": list(policy.classify(None, "", False)), "escalations": [],
             "error": error}
 
@@ -485,10 +485,7 @@ def _run_job(job, job_dir, claude, empty_mcp, started, hb):
             res["error"] = "no result event"
     res["outcome"], res["cli"] = outcome, cli
     if cli:
-        for line in reversed(str(cli.get("result") or "").splitlines()):
-            if line.strip().startswith("RESULT"):
-                res["result_line"] = line.strip()
-                break
+        res["result_line"], res["result_tail"] = result_parts(cli.get("result"))
     try:
         _git(wt, "add", "-A")
         if _git(wt, "status", "--porcelain").stdout.strip():
@@ -519,6 +516,15 @@ def _run_job(job, job_dir, claude, empty_mcp, started, hb):
         res["classify"] = list(policy.classify(cli, res["result_line"], res["verify_exit"] == 0))
     return res
 
+
+
+def result_parts(text):
+    """(last RESULT line, text from that line to the end capped at 2000 chars); ("", "") if none."""
+    lines = str(text or "").splitlines()
+    for i in range(len(lines) - 1, -1, -1):
+        if lines[i].strip().startswith("RESULT"):
+            return lines[i].strip(), "\n".join(lines[i:]).strip()[:2000]
+    return "", ""
 
 
 def _take_job(job_path):

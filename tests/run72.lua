@@ -38,7 +38,7 @@ ok(win and win:IsShown(), "/us did not open the window")
 ok(rawget(win, "__template") == "PortraitFrameTemplate", "window is not built on PortraitFrameTemplate: " .. tostring(rawget(win, "__template")))
 local title, portrait, tint = win.__probe()
 ok(title == "UpgradeScout", "window title is not UpgradeScout: " .. tostring(title))
-ok(portrait and portrait:find("Spyglass"), "portrait does not show the addon icon")
+ok(portrait and portrait:find("UpgradeScout-icon", 1, true), "portrait does not show the addon icon")
 ok(tint and tint[1] == 1 and math.abs(tint[2] - 0.84) < 1e-6, "border is not tinted gold")
 
 -- the seven tabs are Forever top tabs

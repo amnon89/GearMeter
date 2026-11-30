@@ -51,9 +51,22 @@ class TestClaimKeepsBody(unittest.TestCase):
 class _Board:
     def __init__(self):
         self.set = []
+        self.whys = []
+        self.labels = []
 
-    def set_status(self, item_id, status):
+    def add_label(self, n, name):
+        self.labels.append(("add", n, name))
+
+    def remove_label(self, n, name):
+        self.labels.append(("remove", n, name))
+
+    def set_status(self, item_id, status, why=None):
         self.set.append((item_id, status))
+        if why is not None:
+            self.set_why(item_id, why)
+
+    def set_why(self, item_id, text):
+        self.whys.append((item_id, text))
 
 
 LEDGER_TS = "2026-01-01T10:00:00Z"
@@ -73,6 +86,7 @@ def _stub(closed, open_prs, events=(), not_planned=()):
         cfg = {"repo": "r", "owner": "o", "ledger_path": path}
         pol = PO.P.load_policy()
         _spent = lambda self, s: 0
+        now = 0
         _claim_one = lambda self, c: claimed.append(c["number"])
         _save_state = lambda self: None
         say = lambda self, n, t, mention=False: said.append((n, t))
@@ -190,10 +204,115 @@ class TestDependencyRelease(unittest.TestCase):
         _, claimed2, _, _ = self._run([owner, self._card(8, "Ready", [], ["tests/a.py"])], open_prs=[])
         self.assertEqual(claimed2, [8])
 
+    def test_overlap_skip_sets_why_and_logs_once_across_ticks(self):
+        s, claimed, _, ledger = _stub([], [])
+        s.active = lambda desktop=False: {23: {"scope": ["tests/a.py"], "est_tokens": 1}}
+        cards = [self._card(8, "Ready", [], ["tests/a.py"])]
+        self._paths = getattr(self, "_paths", []) + [s.ledger_path]
+        for _ in range(2):
+            M.ClaimMixin._claim(s, cards)
+        self.assertEqual(claimed, [])
+        self.assertEqual(s.board.whys, [("i8", "Waiting: scope overlaps #23 (a.py)")] * 2)
+        deferred = [e for e in ledger if e["event"] == "claim_deferred"]
+        self.assertEqual(len(deferred), 1)
+        self.assertEqual((deferred[0]["with"], deferred[0]["units"]), ([23], ["tests/a.py"]))
+
+    def test_max_parallel_defers_once_and_sets_why(self):
+        s, claimed, _, ledger = _stub([], [])
+        s.active = lambda desktop=False: {n: {"scope": ["x/%d" % n], "est_tokens": 1} for n in range(90, 99)}
+        cards = [self._card(8, "Ready", [], ["tests/a.py"])]
+        self._paths = getattr(self, "_paths", []) + [s.ledger_path]
+        for _ in range(2):
+            M.ClaimMixin._claim(s, cards)
+        self.assertEqual(claimed, [])
+        self.assertTrue(s.board.whys[0][1].startswith("Waiting: max_parallel "), s.board.whys)
+        self.assertEqual(len([e for e in ledger if e["event"] == "claim_deferred"]), 1)
+
+    def test_redefer_after_state_change_logs_again(self):
+        s, claimed, _, ledger = _stub([], [])
+        busy = {23: {"scope": ["tests/a.py"], "est_tokens": 1}}
+        s.active = lambda desktop=False: busy
+        card = self._card(8, "Ready", [], ["tests/a.py"])
+        self._paths = getattr(self, "_paths", []) + [s.ledger_path]
+        M.ClaimMixin._claim(s, [card])
+        M.ClaimMixin._claim(s, [dict(card, status="Blocked")])  # moved off Ready: entry forgotten
+        M.ClaimMixin._claim(s, [card])
+        self.assertEqual(len([e for e in ledger if e["event"] == "claim_deferred"]), 2)
+
+    def test_stale_waiting_becomes_ready_next_tick(self):
+        s, claimed, _, ledger = _stub([], [])
+        s.active = lambda desktop=False: {}
+        card = self._card(8, "Ready", [], ["tests/a.py"])
+        self._paths = getattr(self, "_paths", []) + [s.ledger_path]
+        s._defer_overlap(card, {"inflight": [{"number": 23, "scope": ["other/x.py"]}]})
+        self.assertEqual(s.board.whys, [("i8", "Ready: next tick")])
+        self.assertEqual(ledger, [])
+
+    def test_claim_sets_in_progress_why(self):
+        s, _, _, _ = _stub([], [])
+        s.cfg = dict(s.cfg, job_dir="unused")
+        s._claim_setup = lambda *a: None
+        M.ClaimMixin._claim_one(s, self._card(8, "Ready", [], ["tests/a.py"], title="t", branch=None, model="sonnet"))
+        self.assertEqual(s.board.whys, [("i8", "In progress: builder round 1")])
+
+    def test_dependency_release_sets_released_why(self):
+        s, _, _, _ = self._run([self._card(7, "Blocked", [5, 6], ["tests/a.py"])], closed=[5, 6],
+                               events=[_blocked_ev(7, [BLOCK_ERR, BLOCK_ERR.replace("#5", "#6")])])
+        self.assertEqual(s.board.whys, [("i7", "Released: dependencies #5, #6 done")])
+
+    def test_lint_block_sets_why(self):
+        s, _, _, _ = self._run([self._card(7, "Ready", [5], ["tests/a.py"])])
+        self.assertEqual(s.board.whys, [("i7", "Blocked: dependency #5 not done")])
+        s, _, _, _ = self._run([self._card(7, "Ready", [], ["tests/a.py"], goal="")])
+        self.assertTrue(s.board.whys[0][1].startswith("Planning: missing field 'goal'"))  # #14: planner fills it
+        self.assertEqual(s.board.set, [("i7", "Planning")])
+        s, _, _, _ = self._run([self._card(7, "Ready", [], ["tests/a.py"], goal="", author="x")])
+        self.assertTrue(s.board.whys[0][1].startswith("Blocked: lint — author is not the owner"))
+
     def test_own_open_pr_scope_does_not_block_rework(self):
         # a card with its own open PR is excluded by lint (open agent PR), but never by its own scope
         _, _, said, _ = self._run([self._card(8, "Ready", [], ["tests/a.py"])], open_prs=[8])
         self.assertNotIn("overlaps", " ".join(t for _, t in said))
+
+    def test_dep_label_added_when_blocked_on_open_dep(self):
+        s, _, _, _ = self._run([self._card(7, "Blocked", [5], ["tests/a.py"], labels=[])], events=[_blocked_ev(7)])
+        self.assertEqual(s.board.labels, [("add", 7, "blocked:dep")])
+
+    def test_dep_label_removed_when_deps_closed(self):
+        s, _, _, _ = self._run([self._card(7, "Blocked", [5], ["tests/a.py"], labels=["blocked:dep"])], closed=[5])
+        self.assertEqual(s.board.labels, [("remove", 7, "blocked:dep")])
+
+    def test_dep_label_removed_when_not_blocked(self):
+        s, _, _, _ = self._run([self._card(7, "Review", [5], ["tests/a.py"], labels=["blocked:dep"])])
+        self.assertEqual(s.board.labels, [("remove", 7, "blocked:dep")])
+
+    def test_dep_label_human_blocked_card_gets_label(self):
+        # no lint_blocked ledger event: a human moved it to Blocked
+        s, _, _, _ = self._run([self._card(7, "Blocked", [5], ["tests/a.py"], labels=["x"])])
+        self.assertEqual(s.board.labels, [("add", 7, "blocked:dep")])
+
+    def test_dep_label_no_api_call_when_unchanged(self):
+        cards = [self._card(7, "Blocked", [5], ["tests/a.py"], labels=["blocked:dep"]),
+                 self._card(8, "Ready", [], ["tests/b.py"], labels=[])]
+        s, _, _, _ = self._run(cards)
+        self.assertEqual(s.board.labels, [])
+
+    def test_dep_label_kept_when_dep_closed_not_planned(self):
+        # same rule as _claim: a not-planned dependency is not "closed", the card stays stuck and keeps the label
+        s, _, _, _ = self._run([self._card(7, "Blocked", [5], ["tests/a.py"], labels=["blocked:dep"])],
+                               not_planned=[5])
+        self.assertEqual(s.board.labels, [])
+
+    def test_dep_label_add_failure_logged_once(self):
+        def boom(n, name):
+            raise RuntimeError("label not found")
+        s, _, _, ledger = self._run([self._card(7, "Blocked", [5], ["tests/a.py"], labels=[]),
+                                     self._card(8, "Blocked", [5], ["tests/b.py"], labels=[])])
+        s.board.add_label = boom
+        s._dep_label_warned = False
+        s._sync_dep_labels([self._card(7, "Blocked", [5], ["tests/a.py"], labels=[]),
+                            self._card(8, "Blocked", [5], ["tests/b.py"], labels=[])])
+        self.assertEqual([e["event"] for e in ledger if e["event"] == "dep_label_failed"], ["dep_label_failed"])
 
 
 if __name__ == "__main__":

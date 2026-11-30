@@ -50,6 +50,37 @@ class TestLiveStageField(TP.Base):
         self.assertIn("Bash now", self.last_stage())
         self.assertNotIn("STALLED", self.last_stage())
 
+    def test_stage_field_shows_up_since_claim_and_reclaim_resets(self):
+        self.claim(TP.mkcard(1))
+        t0 = self.cs(1)["claimed_ts"]
+        self.assertEqual(t0, self.deps.t)
+        self.hb(1)
+        self.tick(0)
+        self.assertIn("up 0s", self.last_stage())
+        self.tick(300)
+        self.assertIn("up 5m", self.last_stage())
+        old = self.cs(1)
+        old.pop("claimed_ts")  # state file from before this field existed
+        self.hb(2)
+        self.tick(60)
+        self.assertNotIn("up ", self.last_stage())
+        self.deps.t += 100
+        self.p._claim_one(TP.mkcard(1))  # re-claim builds a fresh cs
+        self.assertGreater(self.cs(1)["claimed_ts"], t0)
+
+    def test_stage_field_shows_hb_age_through_progress_one(self):
+        import time
+        self.claim(TP.mkcard(1))
+        upd = self.deps.t - 40
+        W._atomic_json(W.hb_path(self.cfg["job_dir"], 1, "builder"),
+                       {"attempt_id": self.cs(1)["attempt_id"], "events": 1, "tokens": 10, "last_event": "e",
+                        "steps": ["Edit {a}"], "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(upd))})
+        self.tick(0)
+        self.assertIn("hb 40s", self.last_stage())
+        self.assertIn("up ", self.last_stage())
+        self.tick(30)  # worker wrote nothing newer: the age grows
+        self.assertIn("hb 70s", self.last_stage())
+
 
 if __name__ == "__main__":
     unittest.main(argv=sys.argv[:1])
