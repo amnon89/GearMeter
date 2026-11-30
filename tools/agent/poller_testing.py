@@ -14,7 +14,7 @@ post-merge deploy is skipped with one line, the running poller checkout is never
 
 Deploys only where config says this host has the WoW install: cfg testing_deploy true and
 cfg wow_addons_dir an existing writable folder (never the hostname). The deploy runs as the agent user, so
-cfg deploy_lock_path / deploy_history_dir / deploy_savedvars_dir are required too (-LockPath, -HistoryDir,
+cfg validation_lock / deploy_history_dir / deploy_savedvars_dir are required too (-LockPath, -HistoryDir,
 -SavedVarsHistoryDir); anything missing or unwritable -> one line + Blocked, no deploy. -Destination is
 never passed: deploy.ps1's own default names the addon folder. Suite + deploy run with a config timeout
 (testing_timeout_s) and not while the poller is paused. Per-card record: state["testing"][n] =
@@ -31,7 +31,7 @@ from poller_comments import GIT_NOHOOKS
 from poller_lifecycle import POLLER_ROOT
 from poller_merge import COUNT_RE
 
-DEPLOY_KEYS = ("deploy_lock_path", "deploy_history_dir", "deploy_savedvars_dir")
+DEPLOY_KEYS = ("validation_lock", "deploy_history_dir", "deploy_savedvars_dir")
 UNTRUSTED_DEPLOY = ("tools/deploy*", "tools/*.ps1")  # the deploy runs the worktree's copy: must equal main's
 VERSION_RE = re.compile(r"^\s*\.toc version:\s*(\S+)", re.M)
 
@@ -105,14 +105,14 @@ class TestingMixin:
         for k in ("deploy_history_dir", "deploy_savedvars_dir"):
             if not writable_dir(c[k], make=True):
                 return "%s %r is not writable" % (k, c[k])
-        lock_dir = os.path.dirname(os.path.abspath(c["deploy_lock_path"]))
+        lock_dir = os.path.dirname(os.path.abspath(c["validation_lock"]))
         if not writable_dir(lock_dir, make=True):
-            return "deploy_lock_path folder %r is not writable" % lock_dir
+            return "validation_lock folder %r is not writable" % lock_dir
         return None
 
     def _deploy_args(self, *args):
         a = list(args)
-        for flag, key in (("-LockPath", "deploy_lock_path"), ("-HistoryDir", "deploy_history_dir"),
+        for flag, key in (("-LockPath", "validation_lock"), ("-HistoryDir", "deploy_history_dir"),
                           ("-SavedVarsHistoryDir", "deploy_savedvars_dir")):
             if self.cfg.get(key):
                 a += [flag, self.cfg[key]]

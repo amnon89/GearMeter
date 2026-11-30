@@ -85,7 +85,7 @@ class Base(TP.Base):
         self.svh = os.path.join(self.tmp, "owner", "svhist")
         self.extra = ["-LockPath", self.lock, "-HistoryDir", self.hist, "-SavedVarsHistoryDir", self.svh]
         self.cfg.update(agent_repo=self.repo, testing_deploy=True, wow_addons_dir=self.wow, gate_repo=self.trusted,
-                        postmerge_repo=self.trusted, deploy_lock_path=self.lock, deploy_history_dir=self.hist,
+                        postmerge_repo=self.trusted, validation_lock=self.lock, deploy_history_dir=self.hist,
                         deploy_savedvars_dir=self.svh, testing_timeout_s=77)
         self.deps.open_prs = [BRANCH]
         self.p = PO.Poller(self.board, self.cfg, self.deps, pol=TP.TEST_POL)
@@ -118,6 +118,13 @@ class TestEnter(Base):
         self.assertTrue(self.p.state["testing"]["7"]["locked"])
         self.step()  # same head: not redeployed
         self.assertEqual(len(self.deps.deploys), 1)
+
+    def test_lockpath_is_the_shared_validation_lock_cfg(self):
+        self.step()
+        args = self.task_deploys()[0]
+        self.assertEqual(args[args.index("-LockPath") + 1], self.p.cfg["validation_lock"])
+        self.assertEqual(args[args.index("-HistoryDir") + 1], self.p.cfg["deploy_history_dir"])
+        self.assertNotIn("deploy_lock_path", self.p.cfg)
 
     def test_new_pr_head_redeploys(self):
         self.step()

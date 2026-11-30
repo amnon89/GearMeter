@@ -79,7 +79,7 @@ DEFAULTS = {
     "testing_status": "Testing", "testing_deploy": False, "wow_addons_dir": None,
     # deploy runs as the agent user: lock/history dirs must be the owner's, so they are required config
     # when testing_deploy is true (passed as -LockPath / -HistoryDir / -SavedVarsHistoryDir)
-    "deploy_lock_path": None, "deploy_savedvars_dir": None,  # deploy_history_dir is shared with the block above
+    "deploy_savedvars_dir": None,  # validation_lock and deploy_history_dir (above) are shared with the deployed label
     "testing_timeout_s": 900,  # suite / deploy subprocess cap in the Testing step
     "postmerge_repo": None,  # clean main checkout for -PostMerge; None = gate_repo or this poller's checkout
 }

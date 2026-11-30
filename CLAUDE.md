@@ -252,7 +252,7 @@ paths and names in `tools/agent/`.
   suite/deploy capped by `testing_timeout_s`.
   A PR that changes `tools/deploy*` or `tools/*.ps1` is never deployed this way. Deploys only where
   `poller.json` has `testing_deploy: true`, an existing writable `wow_addons_dir`, and the owner's
-  `deploy_lock_path` / `deploy_history_dir` / `deploy_savedvars_dir` (passed as `-LockPath` /
+  `validation_lock` / `deploy_history_dir` / `deploy_savedvars_dir` (passed as `-LockPath` /
   `-HistoryDir` / `-SavedVarsHistoryDir`; the deploy runs as the agent user). Anything missing ->
   one line + Blocked. None of these are set in the shipped `poller.json` (`testing_deploy` is off).
 - **Comments after a run finishes** (`tools/agent/poller_resume.py`): an owner comment on an Awaiting
