@@ -22,7 +22,7 @@ function __EC_ALL() return { Cal=Cal, PROFILES=PROFILES, ItemValue=ItemValue, Pa
     if b:IsShown() then t[#t+1]=b:GetText() end end return table.concat(t," | ") end,
   ProfMenuClick=function(i) local b=profMenu.buttons[i]; b:GetScript("OnClick")(b) end,
   BDRows=function() return bdRows end,
-  BDCapture=function(link, prof, owner, placed, rows)
+  BDCapture=function(link, prof, owner, placed, rows, noMin)
     local out = {}
     bd.AddLine = function(_, x, _, _, _, wrap)
       out[#out+1] = tostring(x)
@@ -31,6 +31,7 @@ function __EC_ALL() return { Cal=Cal, PROFILES=PROFILES, ItemValue=ItemValue, Pa
     if placed then
       bd.SetWidth = function(_, w) placed.width = w; placed.seq[#placed.seq+1] = "W" end
       bd.SetMinimumWidth = function(_, w) placed.minWidth = w end
+      if noMin then bd.SetMinimumWidth = nil end
     end
     local nlines = 0
     if placed then
