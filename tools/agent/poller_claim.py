@@ -219,7 +219,7 @@ class ClaimMixin:
         bundle = os.path.join(self.cfg["job_dir"], "card-%d-base.bundle" % n)
         self.board.set_status(c["item_id"], "In progress", why="In progress: builder round 1")
         self.ledger("claim", card=n, branch=branch, model=c["model"])
-        cs = {"number": n, "active": False, "item_id": c["item_id"]}
+        cs = {"number": n, "active": False, "item_id": c["item_id"], "claimed_ts": self.now}
         try:
             self._claim_setup(c, old, cs, slug, branch, bundle)
         except Exception as e:

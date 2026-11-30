@@ -79,6 +79,7 @@ def _stub(closed, open_prs, events=(), not_planned=()):
         cfg = {"repo": "r", "owner": "o", "ledger_path": path}
         pol = PO.P.load_policy()
         _spent = lambda self, s: 0
+        now = 0
         _claim_one = lambda self, c: claimed.append(c["number"])
         _save_state = lambda self: None
         say = lambda self, n, t, mention=False: said.append((n, t))
