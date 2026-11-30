@@ -58,6 +58,7 @@ DEFAULTS = {
     "max_rounds": 5, "stall_s": 600, "stop_grace_s": 180, "max_budget_usd": 5, "timeout_s": 3000, "max_turns": 80,
     "auth_pause_min": 360, "stage_field": "Stage", "base_branch": "main",
     "wont_do_status": "Won't do",
+    "lock_release_statuses": ["Blocked", "Backlog", "Triage"],  # an open PR holds its Scope lock unless its card is in one of these
     "gate_repo": None,  # checkout whose tools/ci/cli.py runs the gate; None = the checkout this poller runs from
     "merge_on_done": False,  # own kill switch: Done drag merges the card's PR (independent of AUTOMATION_ENABLED)
     "merge_queue": False,  # Done merges go through the serial rebase + full-suite queue (poller_merge.py)

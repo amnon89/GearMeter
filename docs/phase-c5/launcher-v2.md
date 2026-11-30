@@ -27,7 +27,7 @@ Status: proposed 2026-11-28 (architect). Replaces `launcher-design.md` (v1), whi
 | Testing | deploys the card's branch | Amnon |
 | Done | merges | Amnon |
 
-Rules: Backlog → Ready directly is fine. A card with missing fields gets an architect **plan stage** first (tier, verification level, model, effort, scope, acceptance test), then runs. Answering a Blocked card = comment, then drag to Ready. Rework = comment on the card, drag it from Awaiting approval or Testing back to Ready; the next run gets the comment. Dragging a card out of In progress **stops its run** (the worker kills the process) and keeps the branch.
+Rules: Backlog → Ready directly is fine. A card with missing fields gets an architect **plan stage** first (tier, verification level, model, effort, scope, acceptance test), then runs. Answering a Blocked card = comment, then drag to Ready. Rework = comment on the card, drag it from Awaiting approval or Testing back to Ready; the next run gets the comment. Dragging a card out of In progress **stops its run** (the worker kills the process) and keeps the branch. An open PR holds its card's scope lock only while the card's Status is not in `lock_release_statuses` (default Blocked, Backlog, Triage), so a parked card does not stall others.
 
 Won't do: there's no column for it. Close the issue as **Not planned**, then archive the board item; it stays searchable and can be restored. The poller never claims an item whose issue is closed or whose item is archived, whatever its Status says.
 

@@ -93,6 +93,12 @@ class ClaimMixin:
         want_nums = {c["number"] for c in want if any(d not in closed for d in c["depends_on"])}
         for c in cards:
             n, has = c["number"], label in (c.get("labels") or [])
+            if n in want_nums and not any(d in not_planned for d in c["depends_on"]):
+                try:  # visible reason on the board: only the dependencies still open, no comment
+                    self.board.set_why(c["item_id"], "Waiting on " + ", ".join(
+                        "#%s" % d for d in c["depends_on"] if d not in closed))
+                except Exception:
+                    pass
             try:
                 if n in want_nums and not has:
                     self.board.add_label(n, label)
@@ -130,8 +136,11 @@ class ClaimMixin:
             m = re.match(r"agent/(\d+)-", pr.get("headRefName") or "")
             if m:
                 open_prs.add(int(m.group(1)))
-        # A card with an open agent PR keeps its Scope (read from the board) locked until the PR is merged/closed.
-        pr_scope = {c["number"]: c["scope"] for c in cards if c["number"] in open_prs and c.get("scope")}
+        # A card with an open agent PR keeps its Scope (read from the board) locked until the PR is merged/closed,
+        # unless its board Status is in lock_release_statuses (parked: Blocked, Backlog, Triage by default).
+        release = set(self.cfg.get("lock_release_statuses") or [])
+        pr_scope = {c["number"]: c["scope"] for c in cards
+                    if c["number"] in open_prs and c.get("scope") and c.get("status") not in release}
 
         def ctx(card):
             infl = dict(pr_scope)

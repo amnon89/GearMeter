@@ -696,6 +696,40 @@ class TestClaiming(Base):
         self.assertFalse(self.merges())
         self.assertIn("merge_gate_failed", [e["event"] for e in self.ledger()])
 
+    def _pr_lock(self, status, release=None):
+        if release is not None:
+            self.p.cfg["lock_release_statuses"] = release
+        self.deps.open_prs = ["agent/40-x"]
+        self.claim(mkcard(40, status=status, scope=["tools/a.py"]), mkcard(77, scope=["tools/a.py"]))
+        return self.board.card(77)["status"]
+
+    def test_blocked_card_with_open_pr_releases_scope_lock(self):
+        self.assertEqual(self._pr_lock("Blocked"), "In progress")
+
+    def test_parked_statuses_release_scope_lock(self):
+        for st in ("Backlog", "Triage"):
+            self.setUp()
+            self.assertEqual(self._pr_lock(st), "In progress", st)
+
+    def test_review_and_running_statuses_keep_scope_lock(self):
+        for st in ("Awaiting approval", "Testing", "In progress"):
+            self.setUp()
+            self.assertEqual(self._pr_lock(st), "Ready", st)
+
+    def test_lock_release_statuses_is_config_driven(self):
+        self.assertEqual(self._pr_lock("Blocked", release=[]), "Ready")
+        self.setUp()
+        self.assertEqual(self._pr_lock("Testing", release=["Testing"]), "In progress")
+
+    def test_dep_blocked_why_lists_only_open_deps_and_drops_closed(self):
+        self.board.cards.append(mkcard(58, status="Blocked", depends_on=[54, 55]))
+        self.tick()
+        self.assertEqual(self.board.whys[-1], ("I58", "Waiting on #54, #55"))
+        self.deps.closed = [54]
+        self.tick()
+        self.assertEqual(self.board.whys[-1], ("I58", "Waiting on #55"))
+        self.assertEqual(self.board.comments(58), [])
+
     def test_other_cards_open_pr_does_not_block(self):
         self.deps.open_prs = ["agent/99-other"]
         self.claim(mkcard(1))
