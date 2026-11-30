@@ -46,5 +46,5 @@ Other fixes found by later drafts:
 
 ## Landed
 
-- frost: in `UpgradeScout.lua` on `feat/frost-mage`, QA-verified 55/55. Its validation deploy is
+- frost: in `GearMeter.lua` on `feat/frost-mage`, QA-verified 55/55. Its validation deploy is
   waiting on the flurry task's lock.

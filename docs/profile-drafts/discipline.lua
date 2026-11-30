@@ -1,5 +1,5 @@
 -- docs/profile-drafts/discipline.lua
--- DRAFT, not loaded by anything. The proposed PROFILES.discipline entry for UpgradeScout.lua,
+-- DRAFT, not loaded by anything. The proposed PROFILES.discipline entry for GearMeter.lua,
 -- written to drop in as is. Research and derivation: discipline.md, next to this file.
 --
 -- WHERE IT GOES

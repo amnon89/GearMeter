@@ -6,13 +6,13 @@ model checked against published sim weights, refined by your own measured
 play where the game actually lets an addon measure anything (it mostly
 doesn't — see "What the game won't give an addon" below).
 
-Single source file: `UpgradeScout.lua`, plus `UpgradeScout.toc` and
+Single source file: `GearMeter.lua`, plus `GearMeter.toc` and
 `README.md` (the player-facing docs — read that one for what the addon
 actually does; this file is for editing the code).
 
 ## Before changing anything
 
-1. Read `UpgradeScout.lua`'s relevant section. It's one big file organized
+1. Read `GearMeter.lua`'s relevant section. It's one big file organized
    into tables (`Cal`, `Sets`, `Pair`, `Doll`, `PROFILES`) — grep for the
    table name, not the whole file.
 2. Make the change.
@@ -21,7 +21,7 @@ actually does; this file is for editing the code).
    real bugs this project hit were architectural footguns (see "Known
    footguns") that only a test catches before a player does.
 4. Run `python3 tests/run_all.py`. It must pass clean.
-5. Bump the version in `UpgradeScout.toc` — interactive sessions only. Board
+5. Bump the version in `GearMeter.toc` — interactive sessions only. Board
    card runs (`agent/<n>-<slug>` branches) never bump it; the poller bumps it
    at merge.
 6. Update `README.md` if player-visible behavior changed.
@@ -71,7 +71,7 @@ read Amnon's profile. Its Python is
 python3 tests/run_all.py
 ```
 
-Rebuilds a test harness from the live `UpgradeScout.lua` (via
+Rebuilds a test harness from the live `GearMeter.lua` (via
 `tests/build.py`, which appends a block of test-only exports — `__EC_ALL()`
 — to a copy of the source, never to the shipped file) and runs every
 `tests/run*.lua` against it with a real Lua interpreter, plus the three
@@ -99,7 +99,7 @@ case.
 - **Random-suffix items**: `GetItemInfo(id)` on a bare numeric item ID
   returns the *base* item, losing any random suffix (e.g. "...of the
   Channeler"). Always resolve the real link from the item's location first:
-  `LinkAt` in `UpgradeScout.lua` decodes the location bits itself and calls
+  `LinkAt` in `GearMeter.lua` decodes the location bits itself and calls
   the container/inventory link APIs. Don't use
   `EquipmentManager_UnpackLocation` — it's Wrath FrameXML and doesn't exist
   on this client; relying on it once lost every set item in your bags.
@@ -122,7 +122,7 @@ case.
 - **Conditional/situational stat lines**: a tooltip line like `+30 Attack
   Power against Beasts`, `+10 Spell Power against Undead`, or `+5 Agility
   while in Westfall` is real but not true on every pull. The parser
-  (`ParseItem` in `UpgradeScout.lua`, `COND_SUFFIX` table) strips the
+  (`ParseItem` in `GearMeter.lua`, `COND_SUFFIX` table) strips the
   qualifier clause and routes the value into `st._cond` (disclosed, never
   scored) instead of the plain stat — this has to stay general (any stat,
   any qualifier wording), not special-cased per item. See `tests/run50.lua`.
@@ -188,7 +188,7 @@ tiers, verification levels, review rounds, deploy gates; code in `tools/agent/`,
 `tools/ci/`) is planned to be extracted into a standalone open-source project.
 When changing it, write process rules in product-neutral terms ("a human can
 observe the change in the running product"). Product context (WoW, /reload,
-`UpgradeScout.lua`, the API limits) belongs in a separate product doc that the
+`GearMeter.lua`, the API limits) belongs in a separate product doc that the
 primary doc references, not in the process rules. Prefer config over hard-coded
 paths and names in `tools/agent/`.
 
@@ -210,8 +210,8 @@ paths and names in `tools/agent/`.
   output ends `All clear.`. If the suite can't run, the task is NOT VERIFIED.
 - **Level, stated with a reason:** *Full* for anything the player sees or
   feels and any Hard-tier change: qa writes failing acceptance tests before
-  implementation; runner records SHA-256 of `UpgradeScout.lua` and
-  `UpgradeScout.toc`; reviewer writes the in-game test plan. *Light* when the
+  implementation; runner records SHA-256 of `GearMeter.lua` and
+  `GearMeter.toc`; reviewer writes the in-game test plan. *Light* when the
   player sees no difference and the suite already defines correct behavior
   (refactors, cleanup, tests, docs, tooling). When in doubt, Full.
 - **Deploy** only through `tools/deploy.ps1` (directly or via the
@@ -236,8 +236,8 @@ paths and names in `tools/agent/`.
   asking, and it merges (merge commit) an agent PR that passes all gates:
   reviewer APPROVE, runner proof, CI green. It escalates to Amnon (Awaiting
   approval, one comment with the reason) instead when: the card is tier hard
-  or labeled `risk:high`/`plan-approval`; the diff touches `UpgradeScout.lua`,
-  `UpgradeScout.toc` or deploy scripts, or files outside the card's Scope; the
+  or labeled `risk:high`/`plan-approval`; the diff touches `GearMeter.lua`,
+  `GearMeter.toc` or deploy scripts, or files outside the card's Scope; the
   reviewer wrote an `ESCALATE: <reason>` line; or CI or the merge fails twice.
   Dragging an escalated card to Done stays the manual merge override.
 

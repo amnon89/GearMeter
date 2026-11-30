@@ -22,7 +22,7 @@ import policy as P  # noqa: E402
 
 SCHEMA_PATH = os.path.join(HERE, "plan.schema.json")
 AUTO_READY = "plan:auto-ready"
-SEARCH_ROOTS = ("tests", "tools", ".github", "UpgradeScout.lua")
+SEARCH_ROOTS = ("tests", "tools", ".github", "GearMeter.lua")
 FIELD_KEYS = ("goal", "scope", "acceptance", "tier", "level", "type", "model", "effort", "est_tokens", "depends_on")
 # Issue-form labels (task.yml) <-> card keys. The board fields stay the source of truth once synced.
 FORM_LABELS = (("goal", "Goal"), ("scope", "Scope"), ("anchors", "Anchors"), ("out_of_scope", "Out of scope"),
@@ -87,7 +87,7 @@ def validate(obj, schema, root=None, path="$"):
 
 # ---- impact search ----
 def impact_search(terms, root):
-    """Literal, case-sensitive grep of tests/, tools/, .github/ and UpgradeScout.lua for each changed term.
+    """Literal, case-sensitive grep of tests/, tools/, .github/ and GearMeter.lua for each changed term.
     Returns [{term, file, why}] with repo-relative posix paths."""
     files = []
     for top in SEARCH_ROOTS:

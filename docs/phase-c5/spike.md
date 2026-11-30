@@ -16,6 +16,6 @@ Claude Code CLI 2.1.330, run as Amnon unless noted. Every probe used `--model ha
 ## Findings to carry into B1–B4
 
 - **`C:\agent` ACL is loose.** `Authenticated Users` has Modify (inherited) on `C:\agent\bin\run-card.ps1`, and presumably on all of `C:\agent`. That's harmless while only the agent executes from it, but anything the poller reads there is untrusted input. Never execute anything from `C:\agent` as Amnon. Tighten the ACL in B3.
-- **The agent checkout is stale and still on the old name.** `C:\agent\GearMeter` sits at `a68ea19`, and its `origin` likely still points at `amnon89/UpgradeScout`. GitHub redirects the old URL, but the agent has no credentials. B3 has to decide how the worker gets a fresh base: the poller fetches and pushes into the agent checkout, or the agent fetches anonymously if the repo is public.
+- **The agent checkout is stale and still on the old name.** `C:\agent\GearMeter` sits at `a68ea19`, and its `origin` likely still points at `amnon89/GearMeter`. GitHub redirects the old URL, but the agent has no credentials. B3 has to decide how the worker gets a fresh base: the poller fetches and pushes into the agent checkout, or the agent fetches anonymously if the repo is public.
 - **The escalation log is unreachable** (from §7): `C:/Users/Amnon/.claude/ops/ops.py` is outside the agent's reach. The worker logs to `C:\agent\logs` and the poller forwards those entries.
 - **Cost of a trivial run:** about $0.002–0.012 on Haiku, dominated by the ~12k-token cache write for the system prompt and CLAUDE.md.

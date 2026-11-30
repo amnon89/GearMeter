@@ -46,5 +46,5 @@ local set = A.Sets.For(key)
 local c = A.GetChar(prof, set and A.Sets.Gear(set.id)); c.setName = set and set.name
 print("--- Character tab, healing profile")
 print(clean(A.TabCharacter(key, prof, true, c, 1000, 0, 0)):sub(1, 300))
-print("--- /us status"); A.PrintStatus()
+print("--- /gm status"); A.PrintStatus()
 print("errors", #A.Errs())

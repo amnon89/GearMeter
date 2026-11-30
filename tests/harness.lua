@@ -51,8 +51,8 @@ local addon = loadfile("./ec_test.lua")
 local evHandler
 local realCF = CreateFrame
 CreateFrame = function(...) local f = realCF(); f.SetScript = function(self, what, fn) if what == "OnEvent" then evHandler = fn end end; f.RegisterEvent = function() end; return f end
-addon("UpgradeScout")
-evHandler(CreateFrame(), "ADDON_LOADED", "UpgradeScout")
+addon("GearMeter")
+evHandler(CreateFrame(), "ADDON_LOADED", "GearMeter")
 
 unpack = unpack or table.unpack
 local lines
@@ -222,7 +222,7 @@ local function uiMock()
   function UI.buttonWithText(label)
     for _, b in ipairs(UI.buttons) do if b.__text == label then return b end end
   end
-  function UI.slash(msg) SlashCmdList.UPGRADESCOUT(msg) end
+  function UI.slash(msg) SlashCmdList.GEARMETER(msg) end
   function UI.lastPopup() return UI.popups[#UI.popups] end
   function UI.accept(p)
     local d = StaticPopupDialogs[p.which]

@@ -36,13 +36,13 @@ role in WoW Forever.
 
 **Worktree** `C:\Users\Amnon\.local\share\opencode\worktree\ea7eb2\frost-mage`, branch
 `feat/frost-mage`, off `main` 9d2d58c. All new work is here.
-- `UpgradeScout.lua`: `PROFILES.frost` is landed, with `INFO.frost`, `WATCH.frost`, `AUTO.MAGE =
+- `GearMeter.lua`: `PROFILES.frost` is landed, with `INFO.frost`, `WATCH.frost`, `AUTO.MAGE =
   { false, "fire", "frost" }` and `"frost"` in `ORDER`.
 - `tests/run73.lua` and `tests/run74.lua`: the Frost acceptance tests.
 - **QA-verified:** `55/55 regression tests passed.` and `All clear.` (baseline 53/53).
 - **QA SHA-256:**
-  - `UpgradeScout.lua`: `74CDF99AE8BEDF45935CF18A3462BB30D301442E4DC2E434D57F7B3E89F9D61B`
-  - `UpgradeScout.toc`: `7F800AF6A5C50656B7B31B6E393EEE4F214E1EF388D29FE503AAB7C9BFCBC226`
+  - `GearMeter.lua`: `74CDF99AE8BEDF45935CF18A3462BB30D301442E4DC2E434D57F7B3E89F9D61B`
+  - `GearMeter.toc`: `7F800AF6A5C50656B7B31B6E393EEE4F214E1EF388D29FE503AAB7C9BFCBC226`
 - **Not deployed:** `tools/deploy.ps1 -Task frost-mage` exited 2, because the validation lock is
   held by task `flurry-mw-tracking`. Don't delete the lock. Once it's released, run that command
   again from the worktree after checking the hashes still match.
@@ -145,7 +145,7 @@ Other fixes found by later drafts:
 
 ## Landed
 
-- frost: in `UpgradeScout.lua` on `feat/frost-mage`, QA-verified 55/55. Its validation deploy is
+- frost: in `GearMeter.lua` on `feat/frost-mage`, QA-verified 55/55. Its validation deploy is
   waiting on the flurry task's lock.
 
 
@@ -177,7 +177,7 @@ survival.md             36073 bytes  2026-11-26 17:10
 ```
 branch: feat/frost-mage
 HEAD:   9d2d58c Remove the one-spell on-screen readout (/us track, Settings row, counter frame); clear its saved values at login (0.27.0)
- M UpgradeScout.lua
+ M GearMeter.lua
 ?? docs/context-weights-plan.md
 ?? docs/profile-coverage.json
 ?? docs/profile-drafts/
@@ -188,7 +188,7 @@ HEAD:   9d2d58c Remove the one-spell on-screen readout (/us track, Settings row,
 ## Live snapshot: shipped-file hashes and validation lock
 
 ```
-74CDF99AE8BEDF45935CF18A3462BB30D301442E4DC2E434D57F7B3E89F9D61B  UpgradeScout.lua
-7F800AF6A5C50656B7B31B6E393EEE4F214E1EF388D29FE503AAB7C9BFCBC226  UpgradeScout.toc
+74CDF99AE8BEDF45935CF18A3462BB30D301442E4DC2E434D57F7B3E89F9D61B  GearMeter.lua
+7F800AF6A5C50656B7B31B6E393EEE4F214E1EF388D29FE503AAB7C9BFCBC226  GearMeter.toc
 validation.lock: none
 ```

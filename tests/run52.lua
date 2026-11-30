@@ -20,7 +20,7 @@ for k,v in pairs({["Mental Dexterity"]=3,["Flurry"]=2,["Thundering Strikes"]=5})
 local slotTags = {CharacterHeadSlot="Head",CharacterNeckSlot="Neck",CharacterShoulderSlot="Shoulder",CharacterBackSlot="Back",CharacterChestSlot="Chest",CharacterWristSlot="Wrist",CharacterHandsSlot="Hands",CharacterWaistSlot="Waist",CharacterLegsSlot="Legs",CharacterFeetSlot="Feet",CharacterFinger0Slot="Ring1",CharacterFinger1Slot="Ring2",CharacterTrinket0Slot="Trinket1",CharacterTrinket1Slot="Trinket2",CharacterMainHandSlot="MH",CharacterSecondaryHandSlot="OH",CharacterRangedSlot="Ranged"}
 for n, tag in pairs(slotTags) do _G[n] = Proxy(tag) end
 local panel
-CreateFrame = function(_, name, parent) local p = Proxy(parent and rawget(parent, "__tag") or "panel"); if name == "UpgradeScoutDollPanel" then panel = p end; return p end
+CreateFrame = function(_, name, parent) local p = Proxy(parent and rawget(parent, "__tag") or "panel"); if name == "GearMeterDollPanel" then panel = p end; return p end
 PaperDollFrame = Proxy("pdf"); CharacterFrame = Proxy("cf")
 GameFontNormal, GameFontDisableSmall, GameFontHighlightSmall = {}, {}, {}
 C_Timer = { After = function(_, fn) fn() end }

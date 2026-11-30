@@ -36,7 +36,7 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.PROJECT_PAT }}
       - run: |
-          git config user.name "upgradescout-rollback"
+          git config user.name "gearmeter-rollback"
           git config user.email "rollback@users.noreply.github.com"
           branch="revert/run-${{ github.run_id }}"
           git checkout -b "$branch"

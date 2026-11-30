@@ -1,9 +1,9 @@
 -- docs/profile-drafts/holypaladin.lua
--- DRAFT, not loaded by anything. The proposed PROFILES.holypaladin entry for UpgradeScout.lua,
+-- DRAFT, not loaded by anything. The proposed PROFILES.holypaladin entry for GearMeter.lua,
 -- written to drop in as is. Research, derivation and comparison tables: holypaladin.md.
 --
 -- WHERE IT GOES
---   After PROFILES.healing (UpgradeScout.lua ~line 1134; after PROFILES.holypriest if that lands
+--   After PROFILES.healing (GearMeter.lua ~line 1134; after PROFILES.holypriest if that lands
 --   first), before `for k, p in pairs(PROFILES) do p.key = k end` (~line 1505).
 --   Names used, all in scope there: PROFILES, CalHook, CritMul, Mix, Uptime, ratingPer, CRIT_PER,
 --   ARMOR_W. Optional globals, each guarded: UnitPowerMax, GetManaRegen, issecretvalue.

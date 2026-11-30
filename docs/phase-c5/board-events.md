@@ -63,7 +63,7 @@ The goal is an autonomous SDLC. Card sessions run unattended through quality gat
 - Amnon gets involved only at these points:
   1. **Questions.** A session posts as many questions as it needs in one comment. Each question is numbered and has a recommended default. The session sets `Needs you` and keeps working on whatever the questions don't block. Amnon's reply on the card is peer-sent to the session. Only comments from Amnon's login are forwarded; anything else is reported, never forwarded as an instruction.
   2. **Hard-tier plan approval** (optional, per card): the session posts its plan and waits for an `approved` label before implementation starts.
-  3. **Merge**: the poller merges an agent PR that passes all gates (reviewer APPROVE, runner proof, CI green; `auto_merge` in `poller.json`, default on), closes the issue and sets Done. It escalates to Amnon (Awaiting approval, one comment with the reason) when: the card is tier hard or labeled `risk:high`/`plan-approval`; the diff touches `UpgradeScout.lua`, `UpgradeScout.toc` or deploy scripts, or files outside the card's Scope; the reviewer approved with an `ESCALATE: <reason>` line; or CI or the merge fails twice (one red CI is a builder fix round). Amnon's drag to Done stays the manual override for an escalated card.
+  3. **Merge**: the poller merges an agent PR that passes all gates (reviewer APPROVE, runner proof, CI green; `auto_merge` in `poller.json`, default on), closes the issue and sets Done. It escalates to Amnon (Awaiting approval, one comment with the reason) when: the card is tier hard or labeled `risk:high`/`plan-approval`; the diff touches `GearMeter.lua`, `GearMeter.toc` or deploy scripts, or files outside the card's Scope; the reviewer approved with an `ESCALATE: <reason>` line; or CI or the merge fails twice (one red CI is a builder fix round). Amnon's drag to Done stays the manual override for an escalated card.
 - No other interrupts. A session that would otherwise stop to ask asks on its card instead.
 
 ### Parallelism
@@ -73,12 +73,12 @@ The goal is an autonomous SDLC. Card sessions run unattended through quality gat
   - its `Scope` doesn't overlap the Scope of any running card;
   - fewer than `max_parallel` cards are running (poller.json).
 - Scope uses lock units, because nearly everything is in one file:
-  - one unit per `UpgradeScout.lua` table or section (`Cal`, `Cal.Avoid`/`Trace`/`Probe`, `Sets`, `Pair`, `Doll`, `PROFILES`, `ParseItem`/`COND_SUFFIX`/`LinkAt`, UI);
+  - one unit per `GearMeter.lua` table or section (`Cal`, `Cal.Avoid`/`Trace`/`Probe`, `Sets`, `Pair`, `Doll`, `PROFILES`, `ParseItem`/`COND_SUFFIX`/`LinkAt`, UI);
   - `README.md`;
   - test-number ranges;
   - each `tools/` file.
-- A card that adds a top-level `local` or restructures `do … end` blocks locks all of `UpgradeScout.lua` (the 200-local ceiling is shared).
-- `UpgradeScout.toc` is never in a card's Scope. The poller bumps it at merge.
+- A card that adds a top-level `local` or restructures `do … end` blocks locks all of `GearMeter.lua` (the 200-local ceiling is shared).
+- `GearMeter.toc` is never in a card's Scope. The poller bumps it at merge.
 - Each card has its own worktree and `agent/<n>-<slug>` branch.
 - Merges go through a serial queue: rebase onto main, run the full suite (count line must match), then merge. This catches two cards that each passed alone but break when combined. A failure at this step sends the card back to its session as a debugger task.
 - The deploy validation lock (`ValidationLock.ps1`) still serializes deploys.
