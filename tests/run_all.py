@@ -15,7 +15,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ADDON_LUA = os.path.join(HERE, "..", "UpgradeScout.lua")
+ADDON_LUA = os.path.join(HERE, "..", "GearMeter.lua")
 
 
 def run_lua(path):
@@ -30,7 +30,7 @@ def run_lua(path):
 
 
 def main():
-    print("Rebuilding test harness from UpgradeScout.lua ...")
+    print("Rebuilding test harness from GearMeter.lua ...")
     subprocess.run([sys.executable, os.path.join(HERE, "build.py")], check=True)
 
     failures = []
@@ -50,7 +50,7 @@ def main():
 
     print("\n-- static checks --")
     checks_failed = False
-    for check in ["check_locals.py", "check_crit.py", "check_pipes.py", "test_ci_gates.py", "test_launcher_policy.py", "test_launcher_board.py", "test_launcher_worker.py", "test_launcher_progress.py", "test_launcher_poller.py", "test_launcher_poller_claim.py", "test_launcher_poller_stages.py", "test_launcher_poller_lifecycle.py", "test_launcher_poller_progress.py", "test_launcher_poller_comments.py","test_launcher_control_setup.py", "test_launcher_age.py", "test_launcher_poller_age.py"]:
+    for check in ["check_locals.py", "check_crit.py", "check_pipes.py", "test_ci_gates.py", "test_rename.py", "test_launcher_policy.py", "test_launcher_board.py", "test_launcher_worker.py", "test_launcher_progress.py", "test_launcher_poller.py", "test_launcher_poller_claim.py", "test_launcher_poller_stages.py", "test_launcher_poller_lifecycle.py", "test_launcher_poller_progress.py", "test_launcher_poller_comments.py","test_launcher_control_setup.py", "test_launcher_age.py", "test_launcher_poller_age.py"]:
         r = subprocess.run([sys.executable, os.path.join(HERE, check), ADDON_LUA])
         if r.returncode != 0:
             checks_failed = True

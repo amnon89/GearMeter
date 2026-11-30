@@ -28,7 +28,7 @@ def protected_hits(paths):
 
 
 # --- stat-weight drift (heuristic) -----------------------------------------
-# Weights live as numeric literals inside UpgradeScout.lua (no schema), so the
+# Weights live as numeric literals inside GearMeter.lua (no schema), so the
 # check is: in the diff, a line `name = <number>` removed and re-added with the
 # same name and a different number. >15% relative move => Blocked.
 ASSIGN = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(-?\d+(?:\.\d+)?)\b(?!\s*[*/+\-])")

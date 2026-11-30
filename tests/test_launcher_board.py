@@ -389,14 +389,14 @@ class TestCardAuthoring(unittest.TestCase):
         return B.Board(Fake(page(list(items))), CFG).read()
 
     def test_split_ignores_commas_in_parens(self):
-        self.assertEqual(B._split_list("UpgradeScout.lua (new Equip do-block, ev OnEvent branch), tests/run76.lua"),
-                         ["UpgradeScout.lua (new Equip do-block, ev OnEvent branch)", "tests/run76.lua"])
+        self.assertEqual(B._split_list("GearMeter.lua (new Equip do-block, ev OnEvent branch), tests/run76.lua"),
+                         ["GearMeter.lua (new Equip do-block, ev OnEvent branch)", "tests/run76.lua"])
         self.assertEqual(B._split_list("a, b\nc [x, y]"), ["a", "b", "c [x, y]"])
 
     def test_scope_parenthetical_stripped(self):
-        item = _with(FULL, Scope="UpgradeScout.lua (new Equip do-block, ev OnEvent branch), tests/run76.lua")
+        item = _with(FULL, Scope="GearMeter.lua (new Equip do-block, ev OnEvent branch), tests/run76.lua")
         (c,) = self.read(item)
-        self.assertEqual(c["scope"], ["UpgradeScout.lua", "tests/run76.lua"])
+        self.assertEqual(c["scope"], ["GearMeter.lua", "tests/run76.lua"])
 
     def test_deps_by_title_resolved(self):
         a = _titled(_with(FULL, **{"Depends on": ""}), "Equip diff 1/6: snapshot + diff engine (no UI)")
