@@ -14,7 +14,7 @@ def load_policy(path=None):
         return json.load(f)
 
 
-LUA = "UpgradeScout.lua"
+LUA = "GearMeter.lua"
 _RANGE_RE = re.compile(r"^tests/run(\d+)-(\d+)$")
 _RUN_RE = re.compile(r"^tests/run(\d+)\.lua$")
 # Gate, merge and policy code: a card touching any of these must be tier hard.

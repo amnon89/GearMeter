@@ -233,9 +233,9 @@ class LifecycleMixin:
 
     # ---- auto-merge (#29): gates pass -> merge; the listed exceptions wait for the owner ----
     ESCALATE_LABELS = ("risk:high", "plan-approval")
-    ESCALATE_PATHS = ("UpgradeScout.toc", "tools/deploy*", "tools/*.ps1")
+    ESCALATE_PATHS = ("GearMeter.toc", "tools/deploy*", "tools/*.ps1")
     # Source that a Light (dark-slice), non-hard card may merge without the owner, after an Opus review APPROVE.
-    LIGHT_OK_PATHS = ("UpgradeScout.lua",)
+    LIGHT_OK_PATHS = ("GearMeter.lua",)
     OPUS_REVIEW_MODEL = "opus"
 
     def _escalations(self, cs, card, url):
@@ -292,7 +292,7 @@ class LifecycleMixin:
         cs.update(active=True, review_model=self.OPUS_REVIEW_MODEL, round=cs["round"] + 1, attempts=0,
                   findings="", merge_pr=None)
         self.ledger("opus_review", card=cs["number"], url=url)
-        self.say(cs["number"], "PR %s touches UpgradeScout.lua on a Light card: running one more review round "
+        self.say(cs["number"], "PR %s touches GearMeter.lua on a Light card: running one more review round "
                  "on %s before auto-merge." % (url, self.OPUS_REVIEW_MODEL))
         self._start(cs, card, "reviewer")
 

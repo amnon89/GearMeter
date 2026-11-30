@@ -22,24 +22,24 @@ function Put([string]$Path, [string]$Text) {
     [IO.File]::WriteAllText($Path, $Text)
 }
 
-$RealSvHist = Join-Path $env:LOCALAPPDATA 'UpgradeScout\savedvars-history'
+$RealSvHist = Join-Path $env:LOCALAPPDATA 'GearMeter\savedvars-history'
 $before = Snapshot $RealSvHist
-$Sandbox = Join-Path ([IO.Path]::GetTempPath()) ('upgradescout-svtest-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$Sandbox = Join-Path ([IO.Path]::GetTempPath()) ('gearmeter-svtest-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 
 try {
     $Game = Join-Path $Sandbox 'game'
-    $Dest = Join-Path $Game 'Interface\AddOns\UpgradeScout'
+    $Dest = Join-Path $Game 'Interface\AddOns\GearMeter'
     $Wtf  = Join-Path $Game 'WTF'
     [void](New-Item -ItemType Directory -Path $Dest -Force)
 
     # ---- Get-WtfDir (pure) ----
-    $real = 'C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\UpgradeScout'
+    $real = 'C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\GearMeter'
     Check 'Get-WtfDir real default path' ((Get-WtfDir $real) -eq 'C:\Program Files (x86)\World of Warcraft\_forever_\WTF') (Get-WtfDir $real)
     Check 'Get-WtfDir real path with trailing backslash' ((Get-WtfDir ($real + '\')) -eq 'C:\Program Files (x86)\World of Warcraft\_forever_\WTF')
     Check 'Get-WtfDir sandbox tree' ((Get-WtfDir $Dest) -eq $Wtf)
-    Check 'Get-WtfDir case-insensitive folder names' ((Get-WtfDir 'D:\Game\interface\addons\UpgradeScout') -eq 'D:\Game\WTF')
-    Check 'Get-WtfDir no Interface parent -> null' ($null -eq (Get-WtfDir 'X:\AddOns\UpgradeScout'))
-    Check 'Get-WtfDir parent not AddOns -> null' ($null -eq (Get-WtfDir 'X:\Interface\Other\UpgradeScout'))
+    Check 'Get-WtfDir case-insensitive folder names' ((Get-WtfDir 'D:\Game\interface\addons\GearMeter') -eq 'D:\Game\WTF')
+    Check 'Get-WtfDir no Interface parent -> null' ($null -eq (Get-WtfDir 'X:\AddOns\GearMeter'))
+    Check 'Get-WtfDir parent not AddOns -> null' ($null -eq (Get-WtfDir 'X:\Interface\Other\GearMeter'))
     Check 'Get-WtfDir empty -> null' ($null -eq (Get-WtfDir ''))
 
     # ---- Get-SavedVarsFiles ----
@@ -55,33 +55,33 @@ try {
     $svB   = Join-Path $acctB 'SavedVariables'
     $charB = Join-Path $acctB 'Realm2\Chartwo\SavedVariables'
     $wanted = @(
-        (Join-Path $svA 'UpgradeScout.lua'), (Join-Path $svA 'UpgradeScout.lua.bak'),
-        (Join-Path $charA 'UpgradeScout.lua'), (Join-Path $charA 'UpgradeScout.lua.bak'),
-        (Join-Path $svB 'UpgradeScout.lua'),
-        (Join-Path $charB 'UpgradeScout.lua')
+        (Join-Path $svA 'GearMeter.lua'), (Join-Path $svA 'GearMeter.lua.bak'),
+        (Join-Path $charA 'GearMeter.lua'), (Join-Path $charA 'GearMeter.lua.bak'),
+        (Join-Path $svB 'GearMeter.lua'),
+        (Join-Path $charB 'GearMeter.lua')
     )
     foreach ($w in $wanted) { Put $w ("data of " + $w) }
     # noise that must be ignored
     $noise = @(
-        (Join-Path $svA 'OtherAddon.lua'), (Join-Path $svA 'UpgradeScoutExtra.lua'),
+        (Join-Path $svA 'OtherAddon.lua'), (Join-Path $svA 'GearMeterExtra.lua'),
         (Join-Path $charA 'OtherAddon.lua.bak'),
-        (Join-Path $acctA 'UpgradeScout.lua'),                       # wrong folder (no SavedVariables)
-        (Join-Path $acctA 'Realm1\SavedVariables\UpgradeScout.lua'), # one level too shallow
-        (Join-Path $acctA 'Realm1\Charone\Deep\SavedVariables\UpgradeScout.lua'), # too deep
-        (Join-Path $acctA 'Realm1\Charone\Other\UpgradeScout.lua'),
-        (Join-Path $Wtf 'SavedVariables\UpgradeScout.lua'),
-        (Join-Path $Wtf 'Account\SavedVariables\UpgradeScout.lua')    # "SavedVariables" used as account name
+        (Join-Path $acctA 'GearMeter.lua'),                       # wrong folder (no SavedVariables)
+        (Join-Path $acctA 'Realm1\SavedVariables\GearMeter.lua'), # one level too shallow
+        (Join-Path $acctA 'Realm1\Charone\Deep\SavedVariables\GearMeter.lua'), # too deep
+        (Join-Path $acctA 'Realm1\Charone\Other\GearMeter.lua'),
+        (Join-Path $Wtf 'SavedVariables\GearMeter.lua'),
+        (Join-Path $Wtf 'Account\SavedVariables\GearMeter.lua')    # "SavedVariables" used as account name
     )
     foreach ($n in $noise) { Put $n 'noise' }
 
     $found = @(Get-SavedVarsFiles $Wtf)
     $expected = @($wanted | Sort-Object)
     Check 'Get-SavedVarsFiles finds exactly the 6 wanted files' ($found.Count -eq 6 -and (($found -join '|') -eq ($expected -join '|'))) ($found -join "`n")
-    Check 'Get-SavedVarsFiles finds account .lua and .lua.bak' ($found -contains (Join-Path $svA 'UpgradeScout.lua') -and $found -contains (Join-Path $svA 'UpgradeScout.lua.bak'))
-    Check 'Get-SavedVarsFiles finds per-character files' ($found -contains (Join-Path $charA 'UpgradeScout.lua') -and $found -contains (Join-Path $charB 'UpgradeScout.lua'))
+    Check 'Get-SavedVarsFiles finds account .lua and .lua.bak' ($found -contains (Join-Path $svA 'GearMeter.lua') -and $found -contains (Join-Path $svA 'GearMeter.lua.bak'))
+    Check 'Get-SavedVarsFiles finds per-character files' ($found -contains (Join-Path $charA 'GearMeter.lua') -and $found -contains (Join-Path $charB 'GearMeter.lua'))
     Check 'Get-SavedVarsFiles covers two accounts' (@($found | Where-Object { $_ -like "$acctB*" }).Count -eq 2 -and @($found | Where-Object { $_ -like "$acctA*" }).Count -eq 4)
     Check 'Get-SavedVarsFiles result is sorted' (($found -join '|') -eq (($found | Sort-Object) -join '|'))
-    Check 'Get-SavedVarsFiles ignores other addons and wrong folders' (@($found | Where-Object { $_ -match 'OtherAddon|UpgradeScoutExtra|Deep|Other\\|Realm1\\SavedVariables' }).Count -eq 0)
+    Check 'Get-SavedVarsFiles ignores other addons and wrong folders' (@($found | Where-Object { $_ -match 'OtherAddon|GearMeterExtra|Deep|Other\\|Realm1\\SavedVariables' }).Count -eq 0)
     $otherFound = @(Get-SavedVarsFiles $Wtf 'OtherAddon')
     Check 'Get-SavedVarsFiles honours AddonName' ($otherFound.Count -eq 2)
 
@@ -97,7 +97,7 @@ try {
     Check 'Backup Files count' (@($r.Files).Count -eq 6)
     $relExpected = @($wanted | ForEach-Object { $_.Substring($Wtf.Length + 1) } | Sort-Object)
     Check 'Backup Files lists relative paths' ((@($r.Files | Sort-Object) -join '|') -eq ($relExpected -join '|')) (@($r.Files) -join "`n")
-    Check 'Backup Files include Account\ALTONYP\SavedVariables\UpgradeScout.lua' (@($r.Files) -contains 'Account\ALTONYP\SavedVariables\UpgradeScout.lua')
+    Check 'Backup Files include Account\ALTONYP\SavedVariables\GearMeter.lua' (@($r.Files) -contains 'Account\ALTONYP\SavedVariables\GearMeter.lua')
 
     $allCopied = $true; $allSame = $true
     foreach ($w in $wanted) {

@@ -8,7 +8,7 @@
 ## Done (all uncommitted)
 - `tools/ci/gates.py` (pure rules), `tools/ci/cli.py` (toc-check, package, weight-check, merge-gate, board-move, board-stuck, revert-plan, notify), `tools/ci/notify.sh`.
 - `tests/test_ci_gates.py` (20 tests), wired into `tests/run_all.py`; run_all passes (57/57 + static checks). The test caught a real bug (a `lstrip("./")` stripped the dot of `.github/`, which would have let workflow edits past the protected-path gate).
-- `docs/review-rubric.md` (Opus, high). Note it found `CLAUDE.md` stale: the code decodes item locations itself (`LinkAt`, UpgradeScout.lua ~1472), `EquipmentManager_UnpackLocation` does not exist on this client. Not fixed in CLAUDE.md (needs your OK). No golden tests exist yet; the rubric asks for one when a profile has none.
+- `docs/review-rubric.md` (Opus, high). Note it found `CLAUDE.md` stale: the code decodes item locations itself (`LinkAt`, GearMeter.lua ~1472), `EquipmentManager_UnpackLocation` does not exist on this client. Not fixed in CLAUDE.md (needs your OK). No golden tests exist yet; the rubric asks for one when a profile has none.
 - `.github/workflows`: ci, board-sync, stuck, review (reviewer + fixer), merge (gate), release (nightly), promote, rollback, deploy-local; `.github/actions/notify`; `.pkgmeta`; `.luacheckrc`.
 - `docs/phase-c/board-setup.md`: ordered runbook for the board work.
 
@@ -21,7 +21,7 @@
 - Done-when scenarios (test card walks statuses; overnight PR merges; protected-path PR flagged) are only covered at the decision-logic level by unit tests.
 
 ## Judgment calls
-- Weight-drift check is heuristic: numeric `name = value` lines moved >15% in the diff of UpgradeScout.lua (weights are literals inside functions; no schema). It reported nothing on the current 400-line diff against main.
+- Weight-drift check is heuristic: numeric `name = value` lines moved >15% in the diff of GearMeter.lua (weights are literals inside functions; no schema). It reported nothing on the current 400-line diff against main.
 - Reviewer verdict travels in the review body's first line (APPROVE / CHANGES_REQUESTED) because GITHUB_TOKEN cannot formally approve by default. Cycle count = verdict-bearing reviews.
 - Security: review/board/merge workflows use `pull_request_target`/`workflow_run` (base-branch copy). The merge job freezes `tools/ci` before checking out the PR head and runs the frozen copy with `CI_ROOT`. Protected paths include `.github/`, `tools/ci/`, LICENSE, secrets/.env.
 - Single `PROJECT_PAT` for everything (board, variables, pushes, releases) so pushes and releases re-trigger workflows; a leaked PAT is therefore broad. Split it later if wanted.

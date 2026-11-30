@@ -1,9 +1,9 @@
 -- docs/profile-drafts/survival.lua
--- DRAFT, not loaded by anything. The proposed PROFILES.survival entry for UpgradeScout.lua,
+-- DRAFT, not loaded by anything. The proposed PROFILES.survival entry for GearMeter.lua,
 -- written to drop in as is. The research, derivation and comparison are in survival.md.
 --
 -- WHERE IT GOES
---   Right after PROFILES.beastmastery (UpgradeScout.lua, ~line 1326), before
+--   Right after PROFILES.beastmastery (GearMeter.lua, ~line 1326), before
 --   `for k, p in pairs(PROFILES) do p.key = k end` (~line 1328).
 --   It only uses names already in scope there:
 --     PROFILES, KnowsSpell, CritMul, Mix, ratingPer, MeleeCaps, ARMOR_W.
@@ -14,7 +14,7 @@
 -- only at their end. softHit() returns nil when you are not dual wielding, which is what the
 -- field means (ItemValue reads a nil as "no soft cap"); nothing is priced there.
 --
--- ORDER (UpgradeScout.lua ~line 1329): put "survival" right after "beastmastery":
+-- ORDER (GearMeter.lua ~line 1329): put "survival" right after "beastmastery":
 --   local ORDER = { "enhancement", "enhtank", "healing", "protection", "elemental", "feral",
 --     "affliction", "destruction", "combat", "beastmastery", "survival", "fire" }
 --

@@ -92,7 +92,7 @@ numbers. Open item: read it if it is ever needed.
 | Frost Nova | any damage can break it | ConquestCapped |
 | Frostbite | chills have a chance to freeze (5%/rank in beta text; Forever value unverified) | fork issue #31 |
 | Cold Snap | resets Frost cooldowns, 10 min; negligible single-target gain | Icy Veins rotation |
-| Not in Forever | Icy Veins (the spell), Frozen Orb, Brain Freeze, Piercing Ice, Water Elemental | issue #31 (SoD runes excluded); `TREES.MAGE` in UpgradeScout.lua |
+| Not in Forever | Icy Veins (the spell), Frozen Orb, Brain Freeze, Piercing Ice, Water Elemental | issue #31 (SoD runes excluded); `TREES.MAGE` in GearMeter.lua |
 | Arcane Meditation / Mage Armor | 17/33/50% / 50% of Spirit regen continues while casting; they add up | fork `talents.go`/`armors.go`; ConquestCapped, mmonster ("from 34 Mage Armor") |
 | Arcane Concentration / Subtlety / Frost Channeling | 2%/rank Clearcasting (1 s ICD) / 15 spell piercing at 2/2 / −5% cost and −10% threat per rank | fork, SixtySim |
 | Hit cap | 17% vs a level 63 boss, 6% vs level 62, 5% vs level 61, 4% vs your level | Icy Veins, ConquestCapped, SixtySim ("no 1% floor"). MythicSim uses 16% (1% floor). The addon keeps 17% |

@@ -1,6 +1,6 @@
 import os, re
 HERE = os.path.dirname(os.path.abspath(__file__))
-src = open(os.path.join(HERE, '..', 'UpgradeScout.lua')).read()
+src = open(os.path.join(HERE, '..', 'GearMeter.lua')).read()
 a = 'local errShown, errLog = {}, {}'
 assert src.count(a) == 1
 src = src.replace(a, 'function __EC_TEST(tt, link) return AddCompare(tt, link) end\n' + a)

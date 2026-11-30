@@ -176,9 +176,9 @@ import test_launcher_poller_stages as TS  # noqa: E402
 
 
 class TestLightLuaAutoMerge(TP.Base):
-    """#90: a Light, non-hard card whose diff touches UpgradeScout.lua auto-merges after an Opus review APPROVE;
-    Full/hard/unreadable level and .toc diffs still escalate. Replays #55 (Light dark slice in UpgradeScout.lua)."""
-    SCOPE = ["tools/agent/f7.py", "UpgradeScout.lua", "UpgradeScout.toc"]
+    """#90: a Light, non-hard card whose diff touches GearMeter.lua auto-merges after an Opus review APPROVE;
+    Full/hard/unreadable level and .toc diffs still escalate. Replays #55 (Light dark slice in GearMeter.lua)."""
+    SCOPE = ["tools/agent/f7.py", "GearMeter.lua", "GearMeter.toc"]
     merges = TS.TestAutoMerge.merges
     assert_escalated = TS.TestAutoMerge.assert_escalated
 
@@ -187,7 +187,7 @@ class TestLightLuaAutoMerge(TP.Base):
         self.deps = TS.AutoDeps()
         self.p = PO.Poller(self.board, self.cfg, self.deps, pol=TP.TEST_POL)
 
-    def publish(self, level="light", tier=None, files=("UpgradeScout.lua",), drop_level=False):
+    def publish(self, level="light", tier=None, files=("GearMeter.lua",), drop_level=False):
         self.deps.files = list(files)
         self.claim(TP.mkcard(7, level=level, scope=list(self.SCOPE)))
         if tier:
@@ -242,7 +242,7 @@ class TestLightLuaAutoMerge(TP.Base):
 
     def test_full_lua_diff_escalates(self):
         self.publish(level="full")
-        self.assert_escalated(7, "UpgradeScout.lua")
+        self.assert_escalated(7, "GearMeter.lua")
         self.assert_no_opus_round()
 
     def test_hard_light_lua_diff_escalates(self):
@@ -251,8 +251,8 @@ class TestLightLuaAutoMerge(TP.Base):
         self.assert_no_opus_round()
 
     def test_light_toc_diff_escalates(self):
-        self.publish(files=("UpgradeScout.lua", "UpgradeScout.toc"))
-        self.assert_escalated(7, "UpgradeScout.toc")
+        self.publish(files=("GearMeter.lua", "GearMeter.toc"))
+        self.assert_escalated(7, "GearMeter.toc")
         self.assert_no_opus_round()
 
     def test_missing_level_escalates(self):

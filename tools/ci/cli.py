@@ -1,7 +1,7 @@
 """I/O wrapper for the workflows. Python stdlib + `gh`/`git` only.
   cli.py toc-check          validate .toc (interface, version, listed files)
-  cli.py package [OUTDIR]   build UpgradeScout-<ver>.zip (addon files only)
-  cli.py weight-check BASE  list >15% numeric moves in UpgradeScout.lua vs BASE
+  cli.py package [OUTDIR]   build GearMeter-<ver>.zip (addon files only)
+  cli.py weight-check BASE  list >15% numeric moves in GearMeter.lua vs BASE
   cli.py merge-gate PR [--done]  decide merge|blocked|wait for a PR (needs gh auth);
                             --done = the Done drag is the approval (poller; run from a trusted checkout)
   cli.py board-move PR|ID STATUS   move the card (needs PROJECT_PAT as GH_TOKEN)
@@ -39,15 +39,15 @@ def sh(*cmd, check=True):
 
 
 def toc():
-    t = open(os.path.join(ROOT, "UpgradeScout.toc"), encoding="utf-8").read()
+    t = open(os.path.join(ROOT, "GearMeter.toc"), encoding="utf-8").read()
     meta = dict(re.findall(r"^## (\w[\w-]*):\s*(.+)$", t, re.M))
     files = [l.strip() for l in t.splitlines() if l.strip() and not l.startswith("#")]
     return meta, files
 
 
 def icon_file(meta):
-    """Repo path of the file `## IconTexture:` names when it is ours (Interface, AddOns, UpgradeScout, ...)."""
-    m = re.match(r"(?i)^Interface[\\/]AddOns[\\/]UpgradeScout[\\/](.+)$", meta.get("IconTexture", ""))
+    """Repo path of the file `## IconTexture:` names when it is ours (Interface, AddOns, GearMeter, ...)."""
+    m = re.match(r"(?i)^Interface[\\/]AddOns[\\/]GearMeter[\\/](.+)$", meta.get("IconTexture", ""))
     if not m:
         return None
     rel = m.group(1).replace("\\", "/")
@@ -74,19 +74,19 @@ def package(outdir=None):
     outdir = outdir or os.path.join(ROOT, "dist")
     os.makedirs(outdir, exist_ok=True)
     tag = os.environ.get("PKG_VERSION") or meta["Version"]
-    z = os.path.join(outdir, f"UpgradeScout-{tag}.zip")
+    z = os.path.join(outdir, f"GearMeter-{tag}.zip")
     with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as zf:
-        for f in ["UpgradeScout.toc"] + [f for f in files if f != "UpgradeScout.toc"]:
-            zf.write(os.path.join(ROOT, f), f"UpgradeScout/{f}")  # addon files only: no tests, docs, tools
+        for f in ["GearMeter.toc"] + [f for f in files if f != "GearMeter.toc"]:
+            zf.write(os.path.join(ROOT, f), f"GearMeter/{f}")  # addon files only: no tests, docs, tools
         icon = icon_file(meta)
         if icon:
-            zf.write(os.path.join(ROOT, icon), f"UpgradeScout/{icon}")
+            zf.write(os.path.join(ROOT, icon), f"GearMeter/{icon}")
     print(z)
     return 0
 
 
 def weight_check(base):
-    d = sh("git", "diff", "-U0", f"{base}...HEAD", "--", "UpgradeScout.lua")
+    d = sh("git", "diff", "-U0", f"{base}...HEAD", "--", "GearMeter.lua")
     mv = gates.weight_moves(d)
     for n, o, v, p in mv:
         print(f"{n}: {o} -> {v} ({p}%)")
@@ -108,9 +108,9 @@ def merge_gate(pr, done=False):
     if done:
         head = f"refs/gate/pr-{pr}"  # named ref: FETCH_HEAD is ambiguous after a multi-ref fetch
         sh("git", "fetch", "origin", base, f"+pull/{pr}/head:{head}")
-    diff = sh("git", "diff", "-U0", f"origin/{base}...{head}", "--", "UpgradeScout.lua", check=done)  # done: a missing ref must fail loudly, not pass as an empty diff
+    diff = sh("git", "diff", "-U0", f"origin/{base}...{head}", "--", "GearMeter.lua", check=done)  # done: a missing ref must fail loudly, not pass as an empty diff
     mv = gates.weight_moves(diff)
-    schema = bool(re.search(r"^[+-].*(DEFAULTS|InitDB|UpgradeScoutDB)", diff, re.M))
+    schema = bool(re.search(r"^[+-].*(DEFAULTS|InitDB|GearMeterDB|UpgradeScoutDB)", diff, re.M))
     verdict, cycles = gates.latest_verdict(info["reviews"])
     approved = verdict == "APPROVE"
     checks = info["statusCheckRollup"] or []
@@ -217,10 +217,10 @@ def notify(kind, text):
         if DRY:
             print(f"[dry-run] would push: {body}")
         elif not topic:  # default surface: a GitHub issue that @-mentions the owner (notify.sh files it)
-            print("GHALERT=" + json.dumps({"title": f"UpgradeScout: {kind}", "body": body}))
+            print("GHALERT=" + json.dumps({"title": f"GearMeter: {kind}", "body": body}))
         else:
             req = urllib.request.Request(f"https://ntfy.sh/{topic}", data=body.encode("utf-8"),
-                                         headers={"Title": f"UpgradeScout: {kind}"})
+                                         headers={"Title": f"GearMeter: {kind}"})
             urllib.request.urlopen(req, timeout=15)
         state = {"last_sent": now.isoformat(), "held": []}
     print("STATE=" + json.dumps(state))

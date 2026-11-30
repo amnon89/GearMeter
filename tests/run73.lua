@@ -36,8 +36,8 @@ CreateFrame = function(kind, name, parent, template)
 end
 
 UI.slash("")
-local win = UpgradeScoutFrame
-ok(win and win:IsShown(), "/us did not open the window")
+local win = GearMeterFrame
+ok(win and win:IsShown(), "/gm did not open the window")
 
 local tabs, top = {}, 0
 for _, f in ipairs(frames) do

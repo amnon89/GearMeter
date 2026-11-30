@@ -14,7 +14,7 @@ $common = @"
 You are executing one step of $plan, unattended. The user is offline: do not ask questions.
 Make the reasonable call, record any decision in $out/decisions.md, and keep going.
 Never delete data; back up any file before changing it. Follow the step's Approach and "Done when" exactly.
-Do not change UpgradeScout.lua, the .toc, tests/ or anything addon-related.
+Do not change GearMeter.lua, the .toc, tests/ or anything addon-related.
 "@
 
 function Run-Step($name, $model, $effort, $task) {
