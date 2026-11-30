@@ -29,7 +29,7 @@ Status: proposed 2026-11-28 (architect). Replaces `launcher-design.md` (v1), whi
 
 Rules: Backlog → Ready directly is fine. A card with missing fields gets an architect **plan stage** first (tier, verification level, model, effort, scope, acceptance test), then runs. Answering a Blocked card = comment, then drag to Ready. Rework = comment on the card, drag it from Awaiting approval or Testing back to Ready; the next run gets the comment. Dragging a card out of In progress **stops its run** (the worker kills the process) and keeps the branch.
 
-Won't do: there's no column for it. Close the issue as **Not planned**, then archive the board item; it stays searchable and can be restored. The poller never claims an item whose issue is closed or whose item is archived, whatever its Status says.
+Won't do: move the card to the **Won't do** Status, or close its issue as **Not planned** on GitHub (from any column, including Ready, Blocked and In progress). Either way the poller leaves the board as if the card never existed: it stops a running run, closes the card's agent PR and deletes its branch, drops its worktree, base bundle and run state (which releases its scope lock), closes the issue as not planned if it is still open, sets Status to Won't do, and removes the card from every other card's Depends on. A card that was Blocked only on dependencies goes back to Ready once none are left; otherwise its why names the dependencies still open. Each step is idempotent: later ticks change nothing, and a failed step is retried next tick. The poller never claims an item whose issue is closed or whose item is archived, whatever its Status says.
 
 ## 2. Pipelines
 

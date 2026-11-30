@@ -122,37 +122,113 @@ class LifecycleMixin:
             self.ledger("resume_job", card=n, stage=cs["stage"])
             self.guard(cs, card, self._start, cs, card, cs["stage"])
 
+    def _not_planned_closed(self, cards):
+        """Numbers of board cards whose issue was closed as not planned on GitHub but whose Status is not yet
+        Won't do. Asks GitHub only when such a card can exist (a closed issue outside Won't do / Done)."""
+        skip = (self.cfg["wont_do_status"], self.cfg["done_status"])
+        if not [c for c in cards if c.get("state") == "closed" and c.get("status") not in skip]:
+            return set()
+        return {i.get("number") for i in self.gh_json(
+            ["issue", "list", "--repo", self.cfg["repo"], "--state", "closed", "--json", "number,stateReason",
+             "--limit", "500"], []) if i.get("stateReason") == "NOT_PLANNED"}
+
     def _wont_do(self, cards):
-        """Status "Won't do": close its agent PR and branch, then the issue as not planned.
-        The issue closes last, so a partial failure is retried next tick (open issue = still pending)."""
-        act = self.active()
+        """Not planned (Status "Won't do", or the issue closed as not planned on GitHub): leave no trace.
+        Stop its run, close its agent PR and branch, drop local state (releases the scope lock), close the
+        issue as not planned, set Status Won't do, and remove it from every other card's Depends on.
+        The issue close / Status write come last, so a partial failure is retried next tick."""
+        wont = self.cfg["wont_do_status"]
+        np_closed = self._not_planned_closed(cards)
+        act = self.active(True)
+        gone = set()
         for c in cards:
             n = c["number"]
-            if c.get("status") != self.cfg["wont_do_status"] or c.get("state") != "open" or n in act:
-                continue  # an active run is stopped by the dragged-out path first
+            if c.get("status") != wont and not (c.get("state") == "closed" and n in np_closed):
+                continue
+            gone.add(n)
             try:
-                self._wont_do_one(c)
+                if n in act:
+                    self._wont_do_stop(c, act[n])  # cleanup runs once the run has ended
+                elif c.get("state") == "open" or c.get("status") != wont or str(n) in self.state["cards"]:
+                    self._wont_do_one(c)
             except Exception as e:
                 self.ledger("error", card=n, error=repr(e)[:300])
+        if gone:
+            try:
+                self._drop_deps(cards, gone)
+            except Exception as e:
+                self.ledger("error", error="drop deps: " + repr(e)[:300])
+
+    def _wont_do_stop(self, c, cs):
+        """An active run on a not-planned card: stop it and move the card to Won't do (so it is never
+        mistaken for an orphan). Every tick re-requests the stop until the result arrives."""
+        wont, n = self.cfg["wont_do_status"], c["number"]
+        if c.get("status") != wont:
+            self.board.set_status(c["item_id"], wont, why="Won't do: closed as not planned, stopping the run")
+            c["status"] = wont
+        if cs.get("desktop"):
+            return  # a desktop session runs its own pipeline; cleanup waits until it is no longer active
+        if not cs.get("stopped"):
+            cs["stopped"] = "not planned"
+            self.ledger("wont_do_stop", card=n, stage=cs.get("stage"))
+        cs.setdefault("stopped_ts", self.now)
+        os.makedirs(self.cfg["job_dir"], exist_ok=True)
+        self._stop(n)
+        self._save_state()
+
+    def _drop_deps(self, cards, gone):
+        """Remove not-planned cards from every other card's Depends on. A card Blocked only on dependencies
+        goes back to Ready once none are left (same tick), else its why names the ones still open."""
+        hit = [c for c in cards if c["number"] not in gone and any(d in gone for d in c.get("depends_on") or [])]
+        if not hit:
+            return
+        dep_blocked = {c["number"] for c in self._dep_blocked(cards)}
+        noted = self.state.get("dep_wontdo_noted") or []
+        for c in hit:
+            n, deps = c["number"], c["depends_on"]
+            bad = [d for d in deps if d in gone]
+            keep = [d for d in deps if d not in gone]
+            self.board.set_field(c["item_id"], "depends_on",
+                                 ", ".join("#%d" % d if isinstance(d, int) else str(d) for d in keep))
+            c["depends_on"] = keep
+            if n in noted:
+                noted.remove(n)
+            self.ledger("dep_dropped", card=n, deps=bad, left=keep)
+            names = ", ".join("#%s" % d for d in bad)
+            if n in dep_blocked and c.get("status") == "Blocked":
+                if keep:
+                    self.board.set_why(c["item_id"], "Blocked: dependency %s not done"
+                                       % ", ".join("#%s" % d for d in keep))
+                else:
+                    self.board.set_status(c["item_id"], "Ready", why="Released: dependency %s not planned" % names)
+                    c["status"] = "Ready"
+                    self.ledger("dep_released", card=n, deps=bad)
+            self.say(n, "dependency %s was closed as not planned: removed from Depends on" % names)
+        self._save_state()
 
     def _wont_do_one(self, c):
-        n, repo = c["number"], self.cfg["repo"]
+        n, repo, wont = c["number"], self.cfg["repo"], self.cfg["wont_do_status"]
         branch = (self.state["cards"].get(str(n)) or {}).get("branch")
         open_heads = [p.get("headRefName") for p in self.gh_json(
             ["pr", "list", "--repo", repo, "--state", "open", "--json", "headRefName"], [])]
         heads = [h for h in open_heads if h and (h == branch or h.startswith("agent/%d-" % n))]
         for h in heads:
             rc, out = self.deps.gh(["pr", "close", h, "--repo", repo, "--delete-branch",
-                                    "--comment", "Closed: card #%d moved to Won't do." % n])
+                                    "--comment", "Closed: card #%d is not planned (Won't do)." % n])
             if rc != 0:
                 return self.ledger("wont_do_failed", card=n, step="pr close", detail=str(out)[-200:])
         if branch and not heads:  # no open PR: the pushed branch (if any) still goes
             rc, out = self.deps.git(GIT_NOHOOKS + ["push", "origin", "--delete", branch], self.cfg["source_repo"])
             if rc != 0:
                 self.ledger("wont_do_branch_delete", card=n, branch=branch, detail=str(out)[-200:])  # may not exist
-        rc, out = self.deps.gh(["issue", "close", str(n), "--repo", repo, "--reason", "not planned"])
-        if rc != 0:
-            return self.ledger("wont_do_failed", card=n, step="issue close", detail=str(out)[-200:])
+        if c.get("state") == "open":
+            rc, out = self.deps.gh(["issue", "close", str(n), "--repo", repo, "--reason", "not planned"])
+            if rc != 0:
+                return self.ledger("wont_do_failed", card=n, step="issue close", detail=str(out)[-200:])
+            c["state"] = "closed"
+        if c.get("status") != wont:
+            self.board.set_status(c["item_id"], wont, why="Won't do: closed as not planned")
+            c["status"] = wont
         self.ledger("wont_do", card=n, branches=heads or ([branch] if branch else []))
         self._clear_session(c)
         self._wont_do_cleanup(n, branch)
