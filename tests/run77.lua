@@ -82,4 +82,16 @@ do
   end
 end
 
+-- a client tooltip without SetMinimumWidth must not error on Shift hover
+do
+  local placed = {}
+  local owner = setmetatable({ IsShown = function() return true end, GetWidth = function() return 287 end },
+    { __index = function() return function() end end })
+  local ok2, err = pcall(function()
+    A.BDCapture(dog, A.PROFILES.enhancement, owner, placed, { { "x", 1.5, "row" } }, true)
+  end)
+  ok(ok2, "BuildBreakdown errors without SetMinimumWidth: " .. tostring(err))
+  ok(placed.width == 287 and placed.minWidth == nil, "width not set, or min width set, without SetMinimumWidth")
+end
+
 print("run77 ok")

@@ -2009,7 +2009,7 @@ local function BuildBreakdown()
   local width = bdOwner.GetWidth and bdOwner:GetWidth()
   if type(width) ~= "number" or width <= 0 then width = nil end
   if width then
-    bd:SetMinimumWidth(width)
+    if bd.SetMinimumWidth then bd:SetMinimumWidth(width) end
     bd:SetWidth(width)
   end
   bd:AddLine(IconOf(bdProf) .. " |cffe6c36aUpgradeScout breakdown|r", 1, 1, 1, true)
