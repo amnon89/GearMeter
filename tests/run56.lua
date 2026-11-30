@@ -42,7 +42,7 @@ A.SetTab(1); A.RefreshWindow()
 section(function()
 -- criterion 1: Settings controls are on the Overview tab
 for _, n in ipairs({ "GearMeterOptEnabled", "GearMeterOptBags", "GearMeterOptDoll", "GearMeterOptMinimap",
-  "GearMeterOptScale", "GearMeterOptCalOn", "GearMeterOptCalApply", "GearMeterOptThreshold",
+  "GearMeterOptScale", "GearMeterOptCalApply", "GearMeterOptThreshold",
   "GearMeterOptHitCap", "GearMeterOptExpCap", "GearMeterOptDefCap", "GearMeterOptTank",
   "GearMeterOptGearSet", "GearMeterOptProfile_auto",
   "GearMeterOptGear_auto", "GearMeterOptGear_solo", "GearMeterOptGear_dungeon", "GearMeterOptGear_raid",

@@ -28,7 +28,6 @@ do -- scoped: only InitDB reads these (main chunk's 200-local cap, see CLAUDE.md
     bagThreshold = 1,   -- minimum % damage gain to mark an item in bags
     doll = true,        -- numbers, colours and glow on the character pane
     minimap = true,     -- minimap button
-    calOn = true,       -- record combat measurements (Combat tab)
     dollMode = "adjusted", -- "adjusted" (for its slot) or "raw" (plain %)  -- tank profile: % of the score that is survival (rest is threat)
   }
 
@@ -52,6 +51,8 @@ do -- scoped: only InitDB reads these (main chunk's 200-local cap, see CLAUDE.md
       if type(v) ~= "table" then GearMeterDB.overrides[k] = nil end
     end
     GearMeterDB.hitCap, GearMeterDB.expCap = nil, nil
+    -- combat measurement is always on now: drop an old "off" so it can't linger
+    GearMeterDB.calOn = nil
     DB = GearMeterDB
   end
 end
@@ -4092,7 +4093,7 @@ do
       Cal.unitEvent = pcall(f.RegisterEvent, f, "UNIT_COMBAT")
     end
     f:SetScript("OnEvent", function(_, e, unit, action, descriptor, amount)
-      if not (DB and DB.enabled and DB.calOn) then return end
+      if not (DB and DB.enabled) then return end
       if e == "UNIT_COMBAT" then
         Cal.sawUnitCombat = true
         Trace("swing", unit, action .. (descriptor == "CRITICAL" and "+crit" or ""), secret(amount) and "secret" or amount)
@@ -4121,13 +4122,13 @@ do
       end
     end)
     f:SetScript("OnUpdate", function(_, elapsed)
-      if not state.inCombat or not (DB and DB.enabled and DB.calOn) then return end
+      if not state.inCombat or not (DB and DB.enabled) then return end
       state.tick = state.tick + (elapsed or 0)
       if state.tick >= 0.5 then state.tick = 0; SafeCall("combat meter", Tick) end
     end)
     -- baseline, so damage from before this login isn't counted again
     if C_Timer and C_Timer.After then
-      C_Timer.After(6, function() if DB and DB.calOn then SafeCall("combat meter", TryRead, 1) end end)
+      C_Timer.After(6, function() if DB then SafeCall("combat meter", TryRead, 1) end end)
     end
   end
 
@@ -4255,8 +4256,7 @@ do
     local s = DB.cal and DB.cal[CharKey()] and DB.cal[CharKey()][key] and DB.cal[CharKey()][key][ctx]
     t[#t + 1] = H("Combat measurements (" .. prof.name .. ", " .. ctx .. ")")
     t[#t + 1] = "GearMeter measures how you actually play and adjusts your weights to it (/gm log apply off for the model only)."
-    t[#t + 1] = GRAY .. "Damage is read from the game's own damage meter after each fight (addons can't read the combat log in WoW Forever). Solo, dungeon and raid are kept apart: /gm log solo, dungeon, raid or auto. /gm log off stops recording, /gm log reset clears this character.|r"
-    if not DB.calOn then t[#t + 1] = "\n|cfff0a35aRecording is off (/gm log on).|r" end
+    t[#t + 1] = GRAY .. "Damage is read from the game's own damage meter after each fight (addons can't read the combat log in WoW Forever). Solo, dungeon and raid are kept apart: /gm log solo, dungeon, raid or auto. /gm log reset clears this character.|r"
 
     -- Avoidance, counted rather than read off the character sheet. The sheet's dodge %
     -- says what would happen if something swung at you; this says what actually did.
@@ -5078,7 +5078,6 @@ local function BuildWindow()
     Check("GearMeterOptDoll", "Numbers on the character pane", function() return DB.doll end, function(v) f.Run("doll " .. OnOff(v)) end),
     Check("GearMeterOptMinimap", "Minimap button", function() return DB.minimap ~= false end, function(v) f.Run("minimap " .. OnOff(v)) end),
     Check("GearMeterOptScale", "Ratings worth more below 60", function() return DB.scale end, function(v) f.Run("scale " .. OnOff(v)) end),
-    Check("GearMeterOptCalOn", "Record combat measurements", function() return DB.calOn end, function(v) f.Run("log " .. OnOff(v)) end),
     Check("GearMeterOptCalApply", "Adjust weights to measurements", function() return DB.calApply ~= false end, function(v) f.Run("log apply " .. OnOff(v)) end),
   }
 
@@ -5586,7 +5585,7 @@ local function HandleSlash(msg)
 /gm tank <0-100>  tank profile: % survival vs threat (default 50; Protection Warrior 45)
 /gm doll on||off||reset  character pane numbers, reset the panel position
 /gm minimap on||off  show or hide the minimap button
-/gm log on||off||reset||resetall||solo||dungeon||raid||auto  combat measurements (Combat tab)
+/gm log reset||resetall||solo||dungeon||raid||auto  combat measurements (Combat tab)
 /gm talents  re-read the talent data
 /gm debug  show the stats read from each item
 /gm errors  show recent errors
@@ -5643,8 +5642,7 @@ local function HandleSlash(msg)
   elseif cmd == "bags" and (a == "on" or a == "off") then
     DB.bags = (a == "on"); InvalidateUpgrades(); Print("bag upgrade marks " .. a)
   elseif cmd == "log" or cmd == "combat" then
-    if a == "on" or a == "off" then DB.calOn = (a == "on"); Print("combat measurements " .. (DB.calOn and "on" or "off"))
-    elseif a == "reset" then Cal.Reset(false); Print("combat measurements cleared for this character")
+    if a == "reset" then Cal.Reset(false); Print("combat measurements cleared for this character")
     elseif a == "resetall" then Cal.Reset(true); Print("all combat measurements cleared")
     elseif a == "solo" or a == "dungeon" or a == "raid" then DB.calView = a; Print("Combat tab shows: " .. a)
     elseif a == "auto" then DB.calView = nil; Print("Combat tab shows what you score items for")
@@ -5652,7 +5650,7 @@ local function HandleSlash(msg)
       if b == "on" or b == "off" then DB.calApply = (b == "on") else DB.calApply = (DB.calApply == false) end
       InvalidateUpgrades()
       Print("measurements " .. (DB.calApply == false and "are not applied: scores use the model only" or "are applied to your weights"))
-    else Print("/gm log on||off||reset||resetall||solo||dungeon||raid||auto||apply on||off") end
+    else Print("/gm log reset||resetall||solo||dungeon||raid||auto||apply on||off") end
     if win and win:IsShown() then SafeCall("window", RefreshWindow) end
   elseif cmd == "gearset" then
     DB.sets = DB.sets or {}
