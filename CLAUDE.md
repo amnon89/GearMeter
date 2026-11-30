@@ -227,6 +227,10 @@ paths and names in `tools/agent/`.
 - **Bot identity:** the poller acts as `gearmeterbot`, so agent PRs and comments come from it and
   Amnon can formally approve them. Owner-authored cards are claimable; a bot-authored card only
   with label `owner-ok` applied by the owner (checked on the issue timeline).
+- **Who files cards:** the human files cards anywhere. Of the agents, only the architect files
+  or promotes cards: it fills every planning field, runs `board.py check-cards` until the card is
+  clean, then moves it to Backlog or Ready. Any other agent that finds work files it to Triage
+  with the planning fields blank and says so in its report; it never moves a card out of Triage.
 - **Merging:** dragging a card to Done is the merge approval. With `merge_on_done: true` in
   `tools/agent/poller.json`, the poller runs `tools/ci/cli.py merge-gate <pr> --done` from its own
   checkout and squash-merges on `merge`; protected paths, weight, schema and CI rules still block
