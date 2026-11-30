@@ -334,6 +334,13 @@ class StagesMixin:
                        "scope and tests. Do not edit files. List findings, then end with exactly one line: " \
                        "RESULT: APPROVE or RESULT: CHANGES. If you approve but a human should look before merge, " \
                        "add a line 'ESCALATE: <reason>' before the RESULT line.\n" % cs["round"]
+            level = (card or {}).get("level") or cs.get("level") or "unknown"
+            r += "Card level: %s; tier: %s.\n" % (level, (card or {}).get("tier") or cs.get("tier") or "unknown")
+            if level == "light":
+                # Light drops only the human's in-product check: the review must prove the slice is dark.
+                r += "Light card: confirm the slice is dark (nothing reachable changes behavior; any new setting " \
+                     "defaults off). A fixable leak (e.g. a setting defaulting on) is a CHANGES finding; a change " \
+                     "meant to be visible gets 'ESCALATE: not dark, should be Full'.\n"
             r += "Implied in-scope tests (exercise scoped modules): %s.\n" % (", ".join(implied) or "none")
             return r + "A changed test file outside Scope that is not in the implied list is a CHANGES finding. " \
                        "A test removed from an implied file is a CHANGES finding.\n"
