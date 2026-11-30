@@ -702,5 +702,84 @@ class TestPlanApproval(T.Base):
         self.assertIn("approval_voided", [e["event"] for e in self.ledger()])
 
 
+class StatDeps(AutoDeps):
+    STAT = " tools/agent/f7.py | 4 ++--\n 1 file changed, 2 insertions(+), 2 deletions(-)"
+
+    def __init__(self):
+        super().__init__()
+        self.stat = self.STAT
+
+    def git(self, argv, cwd):
+        rc, out = super().git(argv, cwd)
+        if "diff" in argv and "--stat" in argv and rc == 0:
+            return 0, self.stat or ""
+        return rc, out
+
+
+class TestPrBody(T.Base):
+    def setUp(self):
+        super().setUp()
+        self.deps = StatDeps()
+        self.p = PO.Poller(self.board, self.cfg, self.deps, pol=T.TEST_POL)
+
+    def run_to_publish(self, n=7, card=None, blank=False, builder_text="added the thing\nRESULT: DONE",
+                       proof_text="69/69 regression tests passed.\nAll clear."):
+        self.claim(card or T.mkcard(n))
+        if blank:  # fields the card or the run never recorded
+            self.board.card(n).update(goal="", level="")
+            self.cs(n).update(goal="", level="")
+        self.finish(n, "builder", text=builder_text)
+        self.tick()
+        self.finish(n, "reviewer", line="RESULT: APPROVE", text="looks good")
+        self.tick()
+        self.finish(n, "proof", text=proof_text)
+        self.deps.gate_out = {"action": "wait", "reasons": ["CI not green"], "ci": "pending"}
+        self.tick()
+
+    def creates(self):
+        return [c for c in self.deps.gh_calls if c[:2] == ["pr", "create"]]
+
+    def body(self, call):
+        return call[call.index("--body") + 1]
+
+    def test_pr_body_has_what_how_why(self):
+        self.run_to_publish()
+        self.assertEqual(len(self.creates()), 1)
+        b = self.body(self.creates()[0])
+        for part in ("## What", "## How", "## Why", "## Verification", "none: dark slice", "do thing 7",
+                     "added the thing", "tools/agent/f7.py | 4", "Card #7: Card 7 title", "Closes #7",
+                     "Level: light", "Review rounds: 1", "Reviewer verdict: APPROVE",
+                     "69/69 regression tests passed."):
+            self.assertIn(part, b)
+        self.assertLessEqual(len(b.splitlines()), 60)
+
+    def test_pr_body_missing_data_not_recorded(self):
+        self.deps.stat = ""
+        self.run_to_publish(blank=True, builder_text="", proof_text="all fine")
+        creates = self.creates()
+        self.assertEqual(len(creates), 1)  # creation is never failed by gaps
+        b = self.body(creates[0])
+        self.assertIn("(not recorded)", b)
+        self.assertIn("Proof: (not recorded)", b)
+        self.assertIn("Level: (not recorded)", b)
+        self.assertIn("Closes #7", b)
+
+    def test_pr_body_updated_on_existing_pr(self):
+        self.run_to_publish()
+        self.deps.open_prs.append(self.cs(7)["branch"])  # the PR now exists; a rework round republishes
+        self.deps.stat = " tools/agent/f7.py | 9 +++++++++\n"
+        self.finish(7, "builder", text="reworked\nRESULT: DONE")
+        cs = self.cs(7)
+        cs.update(active=True, stage="builder", round=2)
+        self.p._publish(cs, T.mkcard(7), {"head_sha": "abc123", "test_tail": "70/70 regression tests passed."})
+        edits = [c for c in self.deps.gh_calls if c[:2] == ["pr", "edit"]]
+        self.assertEqual(len(edits), 1)
+        self.assertEqual(len(self.creates()), 1)  # no second PR
+        b = self.body(edits[0])
+        self.assertIn("tools/agent/f7.py | 9", b)
+        self.assertIn("70/70 regression tests passed.", b)
+        self.assertIn("Closes #7", b)
+
+
 if __name__ == "__main__":
     unittest.main(argv=sys.argv[:1])
