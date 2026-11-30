@@ -297,6 +297,23 @@ class TestDependencyRelease(unittest.TestCase):
         s, _, _, _ = self._run(cards)
         self.assertEqual(s.board.labels, [])
 
+    def test_dep_label_kept_when_dep_closed_not_planned(self):
+        # same rule as _claim: a not-planned dependency is not "closed", the card stays stuck and keeps the label
+        s, _, _, _ = self._run([self._card(7, "Blocked", [5], ["tests/a.py"], labels=["blocked:dep"])],
+                               not_planned=[5])
+        self.assertEqual(s.board.labels, [])
+
+    def test_dep_label_add_failure_logged_once(self):
+        def boom(n, name):
+            raise RuntimeError("label not found")
+        s, _, _, ledger = self._run([self._card(7, "Blocked", [5], ["tests/a.py"], labels=[]),
+                                     self._card(8, "Blocked", [5], ["tests/b.py"], labels=[])])
+        s.board.add_label = boom
+        s._dep_label_warned = False
+        s._sync_dep_labels([self._card(7, "Blocked", [5], ["tests/a.py"], labels=[]),
+                            self._card(8, "Blocked", [5], ["tests/b.py"], labels=[])])
+        self.assertEqual([e["event"] for e in ledger if e["event"] == "dep_label_failed"], ["dep_label_failed"])
+
 
 if __name__ == "__main__":
     unittest.main(argv=sys.argv[:1])
