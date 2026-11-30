@@ -164,6 +164,9 @@ class StagesMixin:
         if cs["tokens"] > self.pol["per_card_all_attempts_mult"] * cs["est_tokens"]:
             return self._block(cs, card, "token budget for this card is used up (%d tokens)" % cs["tokens"])
         if stage == "builder":
+            res = [l.strip() for l in str((r.get("cli") or {}).get("result") or "").splitlines()
+                   if l.strip() and not l.strip().startswith("RESULT:")]
+            cs["builder_result"] = (res[-1] if res else "")[:300]
             return self._start(cs, card, "reviewer")
         return self._publish(cs, card, r)
 
@@ -361,6 +364,47 @@ class StagesMixin:
         self.say(cs["number"], "blocked: " + why, mention=True)
         self.ledger("blocked", card=cs["number"], why=why[:300])
 
+    def _pr_body(self, cs, card, r):
+        """What / how / why / verification from data the run already has; gaps read `(not recorded)`."""
+        nr = "(not recorded)"
+        n = cs["number"]
+        card = card or {}
+        level = str(card.get("level") or cs.get("level") or "").strip()
+        goal = str(card.get("goal") or cs.get("goal") or "").strip() or nr
+        result = str(cs.get("builder_result") or "").strip() or nr
+        title = str(card.get("title") or "").strip() or nr
+        stat = ""
+        try:
+            rc, out = self.deps.git(GIT_NOHOOKS + ["diff", "--stat", "origin/%s...FETCH_HEAD" % self.cfg["base_branch"]],
+                                    self.cfg["source_repo"])
+            if rc == 0:
+                stat = str(out or "").strip()
+        except Exception:
+            stat = ""
+        stat_lines = stat.splitlines()
+        if len(stat_lines) > 25:
+            stat_lines = stat_lines[:24] + ["... (%d more lines)" % (len(stat_lines) - 24)]
+        reviews = [e for e in cs.get("history") or [] if e.get("stage") == "reviewer" and e.get("verdict")]
+        verdict = reviews[-1]["verdict"] if reviews else nr
+        proof = nr
+        for src in (r.get("test_tail"), (r.get("cli") or {}).get("result")):
+            m = re.search(r"^.*\d+/\d+ regression tests passed\.\s*$", str(src or ""), re.M)
+            if m:
+                proof = m.group(0).strip()
+                break
+        what = "none: dark slice" if level.lower() == "light" else "%s" % goal
+        lines = ["## What", what, "Goal: " + goal, "Builder result: " + result, "",
+                 "## How", "Files changed (git diff --stat against %s):" % self.cfg["base_branch"]]
+        lines += ["    " + l for l in stat_lines] if stat_lines else ["    " + nr]
+        lines += ["Builder result: " + result, "",
+                  "## Why", "Card #%d: %s" % (n, title), "Closes #%d" % n, "",
+                  "## Verification",
+                  "Level: " + (level or nr),
+                  "Review rounds: %s" % cs.get("round", nr),
+                  "Reviewer verdict: " + verdict,
+                  "Proof: " + proof]
+        return "\n".join(lines[:60])
+
     def _publish(self, cs, card, r):
         n, branch = cs["number"], cs["branch"]
         git = self.deps.git
@@ -373,14 +417,20 @@ class StagesMixin:
             if rc != 0:
                 return self._failed(cs, card, "fail", "git %s failed: %s" % (name, str(out)[-300:]))
         url = None
+        try:
+            body = self._pr_body(cs, card, r)
+        except Exception:  # a missing field never fails PR creation
+            body = "Card #%d\n\nCloses #%d" % (n, n)
         prs = self.gh_json(["pr", "list", "--repo", self.cfg["repo"], "--head", branch, "--state", "open",
                             "--json", "url"], [])
         if prs:
             url = prs[0].get("url")
+            if url:  # rework round: refresh the description; a failed edit is not a failed publish
+                self.deps.gh(["pr", "edit", url, "--repo", self.cfg["repo"], "--body", body])
         else:
             rc, out = self.deps.gh(["pr", "create", "--repo", self.cfg["repo"], "--head", branch,
                                     "--base", self.cfg["base_branch"], "--title", "%s (#%d)" % (card["title"], n),
-                                    "--body", "Card #%d (Light pipeline, %d review round(s)).\n\nCloses #%d" % (n, cs["round"], n)])
+                                    "--body", body])
             if rc != 0:
                 return self._failed(cs, card, "fail", "gh pr create failed: " + str(out)[-300:])
             url = (out or "").strip().splitlines()[-1] if (out or "").strip() else ""
