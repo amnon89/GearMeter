@@ -38,6 +38,18 @@ class TestPromptBody(unittest.TestCase):
         cs = dict(self.CS, body="saved details")
         self.assertIn("saved details", self._prompt({"title": "t"}, "reviewer", cs))
 
+    def test_reviewer_prompt_light_card_asks_dark_check(self):
+        p = self._prompt({"title": "t", "level": "light", "tier": "medium"}, "reviewer")
+        self.assertIn("Card level: light; tier: medium.", p)
+        self.assertIn("confirm the slice is dark", p)
+        self.assertIn("ESCALATE: not dark, should be Full", p)
+
+    def test_reviewer_prompt_full_card_skips_dark_check(self):
+        p = self._prompt({"title": "t", "level": "full"}, "reviewer")
+        self.assertIn("Card level: full;", p)
+        self.assertNotIn("confirm the slice is dark", p)
+        self.assertNotIn("Card level", self._prompt({"title": "t", "level": "light"}, "builder"))
+
     def test_empty_body_adds_nothing(self):
         self.assertNotIn("Card details", self._prompt({"title": "t", "body": ""}, "builder"))
 
