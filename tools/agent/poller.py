@@ -22,6 +22,7 @@ Every side effect goes through `deps`:
                           summarize_stream, stage_line, is_stalled, session_id_from_stream
 Persistent state is JSON at cfg["state_path"]; the ledger is append-only JSONL.
 """
+import hashlib
 import json
 import os
 import subprocess
@@ -41,6 +42,7 @@ from poller_merge import MergeMixin  # noqa: E402
 from poller_progress import PROGRESS_MAX, ProgressMixin  # noqa: E402,F401
 from poller_stages import AGENT, StagesMixin  # noqa: E402,F401
 from poller_sessions import SessionsMixin  # noqa: E402
+from poller_age import AgeMixin  # noqa: E402
 
 DEFAULTS = {
     "owner": "amnon89", "bot": "gearmeterbot", "repo": "amnon89/GearMeter", "project": 2,
@@ -73,7 +75,7 @@ def load_cfg(path=None):
     return cfg
 
 
-class Poller(CommentsMixin, MergeMixin, LifecycleMixin, StagesMixin, ClaimMixin, ProgressMixin, SessionsMixin):
+class Poller(CommentsMixin, MergeMixin, LifecycleMixin, StagesMixin, ClaimMixin, ProgressMixin, SessionsMixin, AgeMixin):
     def __init__(self, board, cfg, deps, pol=None):
         self.board, self.deps = board, deps
         self.cfg = dict(DEFAULTS)
@@ -136,6 +138,70 @@ class Poller(CommentsMixin, MergeMixin, LifecycleMixin, StagesMixin, ClaimMixin,
     def _stream(self, n, stage):
         return os.path.join(self.cfg["job_dir"], "card-%s-%s.stream.jsonl" % (n, stage))
 
+    # ---- self-restart on code change ----
+    def code_hash(self, code_dir=None):
+        """SHA-256 over tools/agent/*.py, sorted by name (names and contents)."""
+        d = code_dir or HERE
+        h = hashlib.sha256()
+        for name in sorted(n for n in os.listdir(d) if n.endswith(".py")):
+            h.update(name.encode("utf-8") + b"\0")
+            with open(os.path.join(d, name), "rb") as f:
+                h.update(f.read() + b"\0")
+        return h.hexdigest()
+
+    def restart_due(self, code_dir=None):
+        """True when our own code changed on disk and no card is mid-run (never exit mid-card).
+        Logs the event to the ledger when it returns True."""
+        start = getattr(self, "code_hash_start", None)
+        if start is None:
+            return False
+        now = self.code_hash(code_dir)
+        if now == start or self.active(desktop=True):
+            return False
+        self.ledger("code_changed_restart", old=start[:12], new=now[:12])
+        return True
+
+    # ---- launcher file sync (tools/agent/install_launcher.ps1 copies these into C:\agent\bin\launcher) ----
+    LAUNCHER_FILES = ("worker.py", "policy.py", "policy.json", "empty-mcp.json")  # keep in step with the script
+
+    def launcher_hash(self, src_dir=None):
+        d = src_dir or HERE
+        h = hashlib.sha256()
+        for name in self.LAUNCHER_FILES:
+            h.update(name.encode("utf-8") + b"\0")
+            with open(os.path.join(d, name), "rb") as f:
+                h.update(f.read() + b"\0")
+        return h.hexdigest()
+
+    def sync_launcher(self, src_dir=None):
+        """Run install_launcher.ps1 when the launcher files changed since the last good install.
+        Never raises (card processing goes on). A failed or MISMATCH install is ledgered and posted to the
+        control issue once per distinct content; the poller does not restart for it."""
+        try:
+            d = src_dir or HERE
+            now = self.launcher_hash(d)
+            if now == self.state.get("launcher_hash") or now == self.state.get("launcher_failed_hash"):
+                return
+            rc, out = self.deps.install_launcher(os.path.join(d, "install_launcher.ps1"))
+            ok = rc == 0 and "MISMATCH" not in out
+            if ok:
+                self.state["launcher_hash"] = now
+                self.state.pop("launcher_failed_hash", None)
+                self.ledger("launcher_sync", hash=now[:12], result="ok", output=out[-400:])
+                self._save_state()
+                return
+            self.state["launcher_failed_hash"] = now
+            self._save_state()
+            self.ledger("launcher_sync_failed", hash=now[:12], rc=rc, output=out[-400:])
+            if self.cfg.get("control_issue"):
+                self.say(self.cfg["control_issue"], "launcher sync failed (rc=%s), not restarting:\n```\n%s\n```"
+                         % (rc, out[-800:]), mention=True)
+        except Exception as e:
+            try:
+                self.ledger("launcher_sync_failed", error=repr(e)[:300])
+            except Exception:
+                pass
+
     # ---- tick ----
     def tick(self):
         self.now = self.deps.clock()
@@ -162,6 +228,7 @@ class Poller(CommentsMixin, MergeMixin, LifecycleMixin, StagesMixin, ClaimMixin,
             if not self._paused(flags):
                 self.annotate_bot_cards(cards)
                 self._claim(cards)
+            self._column_ages(cards)
             self._progress(by_num, before)
             if self._desktop():
                 self._desktop_events()
@@ -208,6 +275,9 @@ class RealDeps:
             return 2, "validation lock held"
         return self._run([sys.executable, os.path.join("tests", "run_all.py")], cwd)
 
+    def install_launcher(self, script):
+        return self._run(["powershell", "-NoProfile", "-NonInteractive", "-File", script])
+
     def clock(self):
         return time.time()
 
@@ -225,6 +295,7 @@ def main(argv=None):
     board = boardmod.Board(boardmod.gh_transport(), bcfg, rest=boardmod.gh_rest(), api=boardmod.gh_api())
     poller = Poller(board, cfg, RealDeps(progress))
     poller.now = time.time()
+    poller.code_hash_start = poller.code_hash()
     if not poller.identity_ok(startup=True):
         print("poller refuses to start: gh identity is neither owner nor bot", file=sys.stderr)
         return 1
@@ -233,8 +304,15 @@ def main(argv=None):
             poller.tick()
         except Exception as e:  # keep the loop alive
             print("poller error: %r" % e, file=sys.stderr)
+        poller.sync_launcher()  # never raises
         if a.once:
             return 0
+        try:
+            if poller.restart_due():
+                print("poller code changed; exiting so run-poller.ps1 restarts it", file=sys.stderr)
+                return 0  # the wrapper restarts after any exit
+        except Exception as e:
+            print("poller restart check error: %r" % e, file=sys.stderr)
         time.sleep(cfg["poll_s"])
 
 

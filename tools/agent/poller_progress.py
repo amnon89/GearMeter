@@ -46,8 +46,8 @@ class ProgressMixin:
         head = {"number": n, "title": (card or {}).get("title"), "level": (card or {}).get("level")}
         self._write_progress(pr, n, cs, self._progress_body(pr, n, head, hist, None, False))
 
-    def _progress_body(self, pr, n, head, history, hb, stalled):
-        body = pr.render_progress(head, history, hb, self.now, stalled=stalled)
+    def _progress_body(self, pr, n, head, history, hb, stalled, claimed_ts=None):
+        body = pr.render_progress(head, history, hb, self.now, stalled=stalled, claimed_ts=claimed_ts)
         latest = {}  # rounds share one stream path per stage: summarize only the latest attempt of each
         for e in history:
             if e.get("outcome") != "running":
@@ -106,12 +106,13 @@ class ProgressMixin:
         if cs.get("last_change_ts") is None or sig != cs.get("last_sig"):
             cs["last_sig"], cs["last_change_ts"] = sig, self.now
         stalled = bool(pr.is_stalled(cs["last_change_ts"], self.now, self.cfg["stall_s"]))
-        text = pr.stage_line(cs["history"], hb, self.now, stalled=stalled, active_ts=cs["last_change_ts"])
+        text = pr.stage_line(cs["history"], hb, self.now, stalled=stalled, active_ts=cs["last_change_ts"],
+                             claimed_ts=cs.get("claimed_ts"))
         if text != cs.get("last_stage_text"):
             self.board.set_field(card["item_id"], self.cfg["stage_field"], text)
             cs["last_stage_text"] = text
         body = self._progress_body(pr, n, {"number": n, "title": card.get("title"), "level": card.get("level")},
-                                   cs["history"], hb, stalled)
+                                   cs["history"], hb, stalled, cs.get("claimed_ts"))
         self._write_progress(pr, n, cs, body)
         if stalled:
             if not cs.get("stall_notified"):

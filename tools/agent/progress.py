@@ -4,7 +4,9 @@ The only I/O is reading a stream log path (session_id_from_stream, summarize_str
 Stall detection: the worker rewrites the heartbeat's `updated` every 15 s even when the
 agent is stuck, so a stall is "the (events, tokens) signature stopped changing". The poller
 keeps the time the signature last changed and passes it to is_stalled()."""
+import calendar
 import json
+import time
 
 MARKER = "<!-- gm-agent progress -->"
 STALL_S = 600
@@ -108,7 +110,15 @@ def _last_tool(hb):
     return None
 
 
-def stage_line(stages, hb, now, stalled=False, active_ts=None):
+def _hb_age(hb, now):
+    """Seconds since the worker last wrote its heartbeat, or None when absent/unparseable."""
+    try:
+        return max(0, now - calendar.timegm(time.strptime(str(hb["updated"]), "%Y-%m-%dT%H:%M:%SZ")))
+    except (TypeError, KeyError, ValueError, OverflowError):
+        return None
+
+
+def stage_line(stages, hb, now, stalled=False, active_ts=None, claimed_ts=None):
     """Board Stage field text. active_ts: when the poller last saw the heartbeat signature change;
     it drives the 'last tool, how long ago' part (minute granularity, so the text only changes once a minute)."""
     s = _running(stages)
@@ -120,6 +130,11 @@ def stage_line(stages, hb, now, stalled=False, active_ts=None):
     if tool:
         ago = "<1m" if not isinstance(active_ts, (int, float)) or now - active_ts < 60 else _dur(now - active_ts)
         rest += " · %s %s ago" % (tool, ago) if ago != "<1m" else " · %s now" % tool
+    if isinstance(claimed_ts, (int, float)) and not isinstance(claimed_ts, bool):
+        rest += " · up " + _dur(now - claimed_ts)
+    age = _hb_age(hb, now) if isinstance(hb, dict) else None
+    if age is not None:
+        rest += " · hb " + ("%ds" % age if age < 120 else _dur(age))
     if stalled:
         rest += " · STALLED"
     return _safe_cut(s.get("stage") or "?", max(1, LINE - len(rest))) + rest
@@ -139,14 +154,14 @@ def _stage_row(s, now):
     return "- " + row + (" · " + sid if sid else "")
 
 
-def render_progress(card, stages, hb, now, stalled=False):
+def render_progress(card, stages, hb, now, stalled=False, claimed_ts=None):
     card = card if isinstance(card, dict) else {}
     out = [MARKER, "**gm-agent** #%s %s (%s)" % (_safe_cut(card.get("number"), 10), _safe_cut(card.get("title") or "", 120),
                                                  _safe_cut(card.get("level") or "?", 12)), ""]
     for s in _stages(stages):
         out.append(_stage_row(s, now))
     if _running(stages):
-        out += ["", "**Running:** " + stage_line(stages, hb, now, stalled)]
+        out += ["", "**Running:** " + stage_line(stages, hb, now, stalled, claimed_ts=claimed_ts)]
         if isinstance(hb, dict):
             if hb.get("last_event"):
                 out.append("last event: " + _safe_cut(hb["last_event"], 100))
