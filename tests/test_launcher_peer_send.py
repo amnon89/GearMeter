@@ -79,6 +79,23 @@ class TestPeerSend(unittest.TestCase):
         PS.send_by_name("n", "x", self.run_fake, self.dir)
         self.assertFalse([k for k in self.calls[0][2] if k.upper().startswith(("CLAUDE", "AI_AGENT"))])
 
+    def test_send_to_session_resolves_name_and_wraps_comment(self):
+        self.reg("a", "s1", "card-20")
+        msg = PS.comment_message(20, "verbatim <b>\nline2")
+        self.assertEqual(msg, "Comment from Amnon on #20:\nverbatim <b>\nline2")
+        st, _ = PS.send_to_session("s1", msg, self.run_fake, self.dir, env={"PATH": "x"})
+        self.assertEqual(st, PS.OK)
+        self.assertIn("card-20", self.calls[0][0][-1])
+        self.assertIn(msg, self.calls[0][0][-1])
+
+    def test_send_to_session_not_live_and_duplicate(self):
+        self.assertEqual(PS.send_to_session("s1", "x", self.run_fake, self.dir)[0], PS.NOT_LIVE)
+        self.assertEqual(PS.send_to_session(None, "x", self.run_fake, self.dir)[0], PS.NOT_LIVE)
+        self.reg("a", "s1", "n")
+        self.reg("b", "s2", "n")
+        self.assertEqual(PS.send_to_session("s1", "x", self.run_fake, self.dir)[0], PS.DUPLICATE)
+        self.assertEqual(self.calls, [])
+
     def test_wait_for_registry(self):
         sleeps = []
         self.assertIsNone(PS.wait_for("s9", self.dir, tries=3, interval=0, sleep=sleeps.append))
