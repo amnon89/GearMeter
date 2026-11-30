@@ -117,6 +117,12 @@ class StagesMixin:
         else:
             cls, detail = (r.get("classify") or P.classify(r.get("cli"), r.get("result_line"),
                                                              r.get("verify_exit") == 0))
+        if cls == "blocked" and stage != "reviewer" and r.get("result_tail"):
+            # The question may continue past the RESULT line (bullets after it): use the whole tail.
+            tail = str(r["result_tail"]).strip()
+            if tail.startswith("RESULT: BLOCKED"):
+                tail = tail[len("RESULT: BLOCKED"):].strip()
+            detail = tail or detail
         if cls != "ok":
             return self._failed(cs, card, cls, detail or r.get("error") or "")
         if stage == "plan":
@@ -166,7 +172,8 @@ class StagesMixin:
         if act == "block" or act == "poison":
             short = ("%s asked — %s" % (cs["stage"], str(detail)[:80]) if cls == "blocked"
                      else "%s — %s" % (cls, str(detail)[:80]))
-            return self._block(cs, card, "%s (%s): %s" % (cls, act, str(detail)[:500]), short)
+            full = str(detail) if cls == "blocked" else str(detail)[:500]
+            return self._block(cs, card, "%s (%s): %s" % (cls, act, full), short)
         if cs["stage"] != "builder":  # escalation is for the builder; reviewer/proof retry once, same model
             cs["attempts"] = cs.get("attempts", 0) + 1
             if cs["attempts"] >= 2:
@@ -310,7 +317,8 @@ class StagesMixin:
             if cs.get("new_comments"):
                 p += "\nComments from %s since the last run:\n%s\n" % (
                     self.cfg["owner"], "\n---\n".join(cs["new_comments"]))
-            return p + "\nEnd your answer with one line: RESULT: DONE, or RESULT: BLOCKED <question>.\n"
+            return p + "\nEnd your answer with one line: RESULT: DONE, or RESULT: BLOCKED <question>. " \
+                       "It must be the last line, with the full question on that line.\n"
         if stage == "plan":
             p = head + "\nYou are the builder, planning only. Follow CLAUDE.md. Read the relevant code and write a " \
                        "short implementation plan: files, changes, regression tests. Do not edit files. Your answer " \

@@ -97,6 +97,16 @@ class WorkerTests(Env):
         self.assertEqual(r["head_sha"], self.base_sha)
         self.assertEqual(r["changed_files"], [])
 
+    def test_result_tail_keeps_lines_after_result(self):
+        text = ("RESULT: BLOCKED not done. I haven't changed anything.\n"
+                "- Which files or lock units should I add to Scope?\n- Or split the card?")
+        line, tail = W.result_parts("preamble\n" + text)
+        self.assertEqual(line, "RESULT: BLOCKED not done. I haven't changed anything.")
+        self.assertEqual(tail, text)
+        self.assertIn("Which files or lock units", tail)
+        self.assertEqual(len(W.result_parts("RESULT: BLOCKED " + "q" * 5000)[1]), 2000)
+        self.assertEqual(W.result_parts("no verdict here"), ("", ""))
+
     def test_reviewer_verdict_classifies_ok(self):
         # A review verdict is not pass/fail; the result's classify must match what the poller acts on.
         for mode in ("approve", "changes"):
