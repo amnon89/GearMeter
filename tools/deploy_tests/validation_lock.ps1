@@ -1,11 +1,11 @@
 <#
   Tests tools/ValidationLock.ps1 in a throwaway sandbox under %TEMP%.
-  Never touches the real %LOCALAPPDATA%\UpgradeScout\validation.lock (fingerprinted
+  Never touches the real %LOCALAPPDATA%\GearMeter\validation.lock (fingerprinted
   before and after). Last line: "<pass>/<total> validation-lock checks passed."
 #>
 $ErrorActionPreference = 'Continue'
 $Helper   = Join-Path $PSScriptRoot '..\ValidationLock.ps1'
-$RealLock = Join-Path $env:LOCALAPPDATA 'UpgradeScout\validation.lock'
+$RealLock = Join-Path $env:LOCALAPPDATA 'GearMeter\validation.lock'
 
 $Script:Pass = 0
 $Script:Total = 0
@@ -20,13 +20,13 @@ function Fingerprint([string]$p) {
 function Sha([string]$p) { (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash }
 
 $before  = Fingerprint $RealLock
-$Sandbox = Join-Path ([IO.Path]::GetTempPath()) ('upgradescout-locktest-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$Sandbox = Join-Path ([IO.Path]::GetTempPath()) ('gearmeter-locktest-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 [void](New-Item -ItemType Directory -Path $Sandbox -Force)
 
 try {
     . $Helper
-    $hashes = @{ 'UpgradeScout.lua' = ('a' * 64); 'UpgradeScout.toc' = ('b' * 64) }
-    $hashes2 = [pscustomobject]@{ 'UpgradeScout.lua' = ('c' * 64); 'UpgradeScout.toc' = ('d' * 64) }
+    $hashes = @{ 'GearMeter.lua' = ('a' * 64); 'GearMeter.toc' = ('b' * 64) }
+    $hashes2 = [pscustomobject]@{ 'GearMeter.lua' = ('c' * 64); 'GearMeter.toc' = ('d' * 64) }
 
     # --- task ids
     Check 'id: simple valid'        (Test-ValidationTaskId 't7')
@@ -48,9 +48,9 @@ try {
     Check 'file: no BOM' (-not ($raw.Length -ge 3 -and $raw[0] -eq 0xEF -and $raw[1] -eq 0xBB))
     $j = [Text.Encoding]::UTF8.GetString($raw) | ConvertFrom-Json
     Check 'file: JSON fields' ($j.task -eq 't7' -and $j.branch -eq 'task/t7' -and $j.acquiredAt -and $j.updatedAt)
-    Check 'file: hashes stored' ($j.files.'UpgradeScout.lua' -eq ('a' * 64) -and $j.files.'UpgradeScout.toc' -eq ('b' * 64))
+    Check 'file: hashes stored' ($j.files.'GearMeter.lua' -eq ('a' * 64) -and $j.files.'GearMeter.toc' -eq ('b' * 64))
     $g = Get-ValidationLock -LockPath $lp
-    Check 'get: parsed' ($g.Task -eq 't7' -and $g.Branch -eq 'task/t7' -and -not $g.Corrupt -and $g.Path -eq $lp -and $g.Files.'UpgradeScout.lua' -eq ('a' * 64))
+    Check 'get: parsed' ($g.Task -eq 't7' -and $g.Branch -eq 'task/t7' -and -not $g.Corrupt -and $g.Path -eq $lp -and $g.Files.'GearMeter.lua' -eq ('a' * 64))
     Check 'format holder' ((Format-ValidationLockHolder $g) -match ("^task 't7' \(branch 'task/t7', since " + [regex]::Escape($g.AcquiredAt) + ', held for \d+ sec\)$')) (Format-ValidationLockHolder $g)
 
     # --- same task re-request
@@ -59,7 +59,7 @@ try {
     $g2 = Get-ValidationLock -LockPath $lp
     Check 'same task: acquired, not new' ($r.Acquired -eq $true -and $r.New -eq $false)
     Check 'same task: acquiredAt kept' ($g2.AcquiredAt -eq $g.AcquiredAt)
-    Check 'same task: branch/files/updatedAt updated' ($g2.Branch -eq 'task/t7b' -and $g2.Files.'UpgradeScout.lua' -eq ('c' * 64) -and $g2.UpdatedAt -ne $g.UpdatedAt)
+    Check 'same task: branch/files/updatedAt updated' ($g2.Branch -eq 'task/t7b' -and $g2.Files.'GearMeter.lua' -eq ('c' * 64) -and $g2.UpdatedAt -ne $g.UpdatedAt)
     $r = Request-ValidationLock -Task 'T7' -Branch 'task/t7' -Hashes $hashes -LockPath $lp
     $g3 = Get-ValidationLock -LockPath $lp
     Check 'same task other case: re-enters' ($r.Acquired -eq $true -and $r.New -eq $false -and $g3.Task -eq 't7')
@@ -147,7 +147,7 @@ param([string]$Helper, [string]$LockPath, [string]$Task, [string]$Go, [string]$O
 $deadline = (Get-Date).AddSeconds(60)
 while (-not (Test-Path -LiteralPath $Go) -and (Get-Date) -lt $deadline) { }
 try {
-    $r = Request-ValidationLock -Task $Task -Branch "task/$Task" -Hashes @{ 'UpgradeScout.lua' = 'aa' } -LockPath $LockPath
+    $r = Request-ValidationLock -Task $Task -Branch "task/$Task" -Hashes @{ 'GearMeter.lua' = 'aa' } -LockPath $LockPath
     [IO.File]::WriteAllText($Out, [string]$r.Acquired)
 } catch { [IO.File]::WriteAllText($Out, 'ERROR ' + $_) }
 '@

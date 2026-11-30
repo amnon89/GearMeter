@@ -1,7 +1,7 @@
 -- docs/profile-drafts/frost.lua  (draft, 26 Nov 2026 - not loaded by the addon)
 --
 -- PROFILES.frost: Frost Mage (Frost with Arcane filler, 18/0/33 or 17/0/34 at 60; any Frost-heavy
--- build while leveling). Paste the block marked [1] into UpgradeScout.lua right after PROFILES.fire
+-- build while leveling). Paste the block marked [1] into GearMeter.lua right after PROFILES.fire
 -- (before the `for k, p in pairs(PROFILES) do p.key = k end` line). It adds NO top-level local:
 -- its tables and helpers hang off the profile itself (enc, spells, encounter, parts).
 -- Every upvalue it uses (PROFILES, Mix, Uptime, CritMul, ratingPer, KnowsSpell, SpellCaps,

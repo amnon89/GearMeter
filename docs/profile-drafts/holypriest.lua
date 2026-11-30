@@ -1,9 +1,9 @@
 -- docs/profile-drafts/holypriest.lua
--- DRAFT, not loaded by anything. The proposed PROFILES.holypriest entry for UpgradeScout.lua,
+-- DRAFT, not loaded by anything. The proposed PROFILES.holypriest entry for GearMeter.lua,
 -- written to drop in as is. The research and derivation are in holypriest.md, next to this file.
 --
 -- WHERE IT GOES
---   Right after PROFILES.healing (UpgradeScout.lua, ~line 1134), before
+--   Right after PROFILES.healing (GearMeter.lua, ~line 1134), before
 --   `for k, p in pairs(PROFILES) do p.key = k end` (~line 1328).
 --   It only uses names that are already in scope there:
 --     PROFILES, CalHook, CritMul, Mix, Uptime, ratingPer, CRIT_PER, ARMOR_W, ArmorDR.
@@ -273,7 +273,7 @@ PROFILES.holypriest = {
 -- CHANGES NEEDED OUTSIDE PROFILES (not part of the block above)
 ------------------------------------------------------------------------
 --
--- 1) ORDER (UpgradeScout.lua ~line 1329). Append the three priest profiles. ClassProfiles()
+-- 1) ORDER (GearMeter.lua ~line 1329). Append the three priest profiles. ClassProfiles()
 --    filters by class, so the position only affects `/us profile` listings:
 --      local ORDER = { "enhancement", "enhtank", "healing", "protection", "elemental", "feral",
 --        "affliction", "destruction", "combat", "beastmastery", "fire", "discipline", "holypriest", "shadow" }

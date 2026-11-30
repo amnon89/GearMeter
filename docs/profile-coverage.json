@@ -1,5 +1,5 @@
 {
-  "_comment": "Weight models UpgradeScout needs for WoW Forever PvE. Unit = one PROFILES entry = one class x role weight model. A role is split into several models only where the stat weights really diverge (weapon type, spell school, scaling mechanic); otherwise talent differences are branches inside one formula (like Destruction's Incinerate branch). Talent tree is only an auto-pick hint ('trees'), and 'detect' says how ActiveProfile would choose the model (today: most talent points, plus shield-equipped overrides). Race is a modifier inside a formula (c.race checks), never its own model. Planning artifact only; drafting or landing any PROFILES entry is Hard-tier (architect review before merge).",
+  "_comment": "Weight models GearMeter needs for WoW Forever PvE. Unit = one PROFILES entry = one class x role weight model. A role is split into several models only where the stat weights really diverge (weapon type, spell school, scaling mechanic); otherwise talent differences are branches inside one formula (like Destruction's Incinerate branch). Talent tree is only an auto-pick hint ('trees'), and 'detect' says how ActiveProfile would choose the model (today: most talent points, plus shield-equipped overrides). Race is a modifier inside a formula (c.race checks), never its own model. Planning artifact only; drafting or landing any PROFILES entry is Hard-tier (architect review before merge).",
   "researched": "2026-11-26",
   "caveat": "Forever launched 4 Nov 2026 and raids open 9 Dec 2026. Every source is theorycraft, beta data, sims or early guides; there are no raid logs yet. Most tier lists are aggregator/SEO sites and disagree. Re-check confidence after raids open.",
   "confidence_rubric": {
@@ -140,5 +140,5 @@
     "Haste and Spell Pierce exist as stats. Orc lost its 1% crit; races got new racials (e.g. Priest racials, Skyborne haste)."
   ],
 
-  "next_step": "Per missing model: a sub-agent drafts a candidate PROFILES block plus an AUTO/detect change to a scratch file (never directly into UpgradeScout.lua). Architect reviews and lands each one. Also re-audit the 'exists' models flagged 'Check against Forever' in their notes."
+  "next_step": "Per missing model: a sub-agent drafts a candidate PROFILES block plus an AUTO/detect change to a scratch file (never directly into GearMeter.lua). Architect reviews and lands each one. Also re-audit the 'exists' models flagged 'Check against Forever' in their notes."
 }

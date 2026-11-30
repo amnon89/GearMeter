@@ -14,7 +14,7 @@ def load_policy(path=None):
         return json.load(f)
 
 
-LUA = "UpgradeScout.lua"
+LUA = "GearMeter.lua"
 _RANGE_RE = re.compile(r"^tests/run(\d+)-(\d+)$")
 _RUN_RE = re.compile(r"^tests/run(\d+)\.lua$")
 # Gate, merge and policy code: a card touching any of these must be tier hard.
@@ -50,10 +50,27 @@ def _scope_unit(entry, units):
     if m:
         n = int(m.group(1))
         return ("range", n, n), None
+    if entry.endswith("/"):
+        return ("dir", entry), None
     return ("file", entry), None
 
 
+def _lock_path(x):
+    """A representative repo path for a non-dir lock, for prefix checks against a dir lock."""
+    if x[0] == "lua":
+        return LUA
+    if x[0] == "range":
+        return "tests/run%d" % x[1]
+    return x[1]
+
+
 def _locks_overlap(x, y):
+    # A Scope entry ending in '/' locks everything under it as a prefix.
+    if x[0] == "dir" or y[0] == "dir":
+        if x[0] == "dir" and y[0] == "dir":
+            return x[1].startswith(y[1]) or y[1].startswith(x[1])
+        d, o = (x, y) if x[0] == "dir" else (y, x)
+        return _lock_path(o).startswith(d[1])
     if x[0] != y[0]:
         return False
     if x[0] == "lua":

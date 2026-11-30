@@ -1,12 +1,12 @@
 <#
 .SYNOPSIS
-  Converts art/UpgradeScout-icon-128.jpeg to Media/UpgradeScout-icon.tga (uncompressed 32-bit, 128x128,
+  Converts art/GearMeter-icon-128.jpeg to Media/GearMeter-icon.tga (uncompressed 32-bit, 128x128,
   top-left origin). The WoW client loads only BLP/TGA. Uses System.Drawing: no extra dependencies.
 #>
 Add-Type -AssemblyName System.Drawing
 $root = Split-Path -Parent $PSScriptRoot
-$src = Join-Path $root 'art\UpgradeScout-icon-128.jpeg'
-$dst = Join-Path $root 'Media\UpgradeScout-icon.tga'
+$src = Join-Path $root 'art\GearMeter-icon-128.jpeg'
+$dst = Join-Path $root 'Media\GearMeter-icon.tga'
 $bmp = New-Object System.Drawing.Bitmap($src)
 if ($bmp.Width -ne 128 -or $bmp.Height -ne 128) { throw "expected 128x128, got $($bmp.Width)x$($bmp.Height)" }
 $w = 128; $h = 128

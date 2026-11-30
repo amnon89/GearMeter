@@ -388,7 +388,7 @@ class PlanMixin:
             "(kind self) or split it into at most 8 child tasks, one level deep (kind children); kind failed with "
             "questions if you cannot plan it.\n"
             "1. Impact search first: list every symbol, string, status name, config key and file the work changes "
-            "in changes[]; grep each in tests/, tools/, .github/ and UpgradeScout.lua; record hits in impact[] as "
+            "in changes[]; grep each in tests/, tools/, .github/ and GearMeter.lua; record hits in impact[] as "
             "{term, file, why}. Every hit file goes into a Scope or into excluded[] with a reason.\n"
             "2. Routing from the CLAUDE.md matrix, with a one-line routing_reason per task and for the plan: hard "
             "(CLAUDE.md Hard tier, or tools/ci/gates.py, tools/ci/cli.py, tools/agent/policy.py, merge/approval code) "

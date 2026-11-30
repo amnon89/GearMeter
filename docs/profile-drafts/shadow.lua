@@ -1,10 +1,10 @@
--- DRAFT, not loaded by anything. The proposed PROFILES.shadow entry for UpgradeScout.lua
+-- DRAFT, not loaded by anything. The proposed PROFILES.shadow entry for GearMeter.lua
 -- (Shadow Priest, WoW Forever). Research, derivations and the sim comparison are in
 -- docs/profile-drafts/shadow.md.
 --
 -- WHERE IT GOES
 --   Anywhere among the PROFILES entries, before the line
---       for k, p in pairs(PROFILES) do p.key = k end        (UpgradeScout.lua ~line 1328)
+--       for k, p in pairs(PROFILES) do p.key = k end        (GearMeter.lua ~line 1328)
 --   Suggested: right after PROFILES.fire (~line 1247). It only uses names that are already
 --   declared above that point: KnowsSpell, ratingPer, ARMOR_W, SpellCaps, SpellHitMul,
 --   CritMul, Mix, Uptime, PROFILES.

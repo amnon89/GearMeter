@@ -4,9 +4,9 @@ Status: I finished the code study. **Web research has not started.** I fetched n
 not MythicSim, not Wowhead. Nothing in this file is sourced yet. Every mechanic number below is
 either a Classic-era recollection or a value copied from the task brief, and must be checked.
 
-## Code findings (from `UpgradeScout.lua` on `feat/frost-mage`)
+## Code findings (from `GearMeter.lua` on `feat/frost-mage`)
 
-- **Templates to follow:** `ProtThreat` / `ProtSurvival` (`UpgradeScout.lua:950-1016`) and
+- **Templates to follow:** `ProtThreat` / `ProtSurvival` (`GearMeter.lua:950-1016`) and
   `PROFILES.protection` (`:1018`). The mix is
   `w[k] = (1-a)*thr[k]/U*1000 + a*surv[k]*1000`, with `a = DB.tankSurvival or mix` (default 45).
   `w.defcap` is defense below the cap. `ItemValue` (`:1946`) prices it through `Caps()`'s third

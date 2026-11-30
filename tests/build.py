@@ -1,6 +1,6 @@
 import os, re
 HERE = os.path.dirname(os.path.abspath(__file__))
-src = open(os.path.join(HERE, '..', 'UpgradeScout.lua')).read()
+src = open(os.path.join(HERE, '..', 'GearMeter.lua')).read()
 a = 'local errShown, errLog = {}, {}'
 assert src.count(a) == 1
 src = src.replace(a, 'function __EC_TEST(tt, link) return AddCompare(tt, link) end\n' + a)
@@ -52,7 +52,7 @@ function __EC_ALL() return { Cal=Cal, PROFILES=PROFILES, ItemValue=ItemValue, Pa
         local R = { text = tostring(r) }
         function R:GetText() return self.text end
         function R:GetWidth() return 80 end
-        _G["UpgradeScoutBreakdownTipTextLeft" .. i], _G["UpgradeScoutBreakdownTipTextRight" .. i] = L, R
+        _G["GearMeterBreakdownTipTextLeft" .. i], _G["GearMeterBreakdownTipTextRight" .. i] = L, R
         placed.fs[i] = L
       end
     end

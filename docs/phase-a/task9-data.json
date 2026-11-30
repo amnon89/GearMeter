@@ -63,7 +63,7 @@
   ]
  },
  "by_proj": {
-  "UpgradeScout": [
+  "GearMeter": [
    1971,
    4463,
    2232163,
@@ -785,7 +785,7 @@
  "sessions": [
   {
    "file": "17ee4d36",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 113,
    "compactions": 0,
    "first_ctx": 28351,
@@ -802,7 +802,7 @@
   },
   {
    "file": "58a8d35b",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 162,
    "compactions": 0,
    "first_ctx": 20967,
@@ -819,7 +819,7 @@
   },
   {
    "file": "2027d882",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 58,
    "compactions": 0,
    "first_ctx": 22032,
@@ -835,7 +835,7 @@
   },
   {
    "file": "3b3ce546",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 52,
    "compactions": 0,
    "first_ctx": 21820,
@@ -851,7 +851,7 @@
   },
   {
    "file": "c2659334",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 48,
    "compactions": 0,
    "first_ctx": 21819,
@@ -867,7 +867,7 @@
   },
   {
    "file": "41567d6a",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 44,
    "compactions": 0,
    "first_ctx": 21791,
@@ -899,7 +899,7 @@
   },
   {
    "file": "9f259180",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 110,
    "compactions": 0,
    "first_ctx": 17936,
@@ -932,7 +932,7 @@
   },
   {
    "file": "e28d36de",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 43,
    "compactions": 0,
    "first_ctx": 21755,
@@ -996,7 +996,7 @@
   },
   {
    "file": "c35e31ad",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 92,
    "compactions": 0,
    "first_ctx": 17936,
@@ -1012,7 +1012,7 @@
   },
   {
    "file": "2dd061ce",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 31,
    "compactions": 0,
    "first_ctx": 21779,
@@ -1061,7 +1061,7 @@
   },
   {
    "file": "c2ca51cd",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 42,
    "compactions": 0,
    "first_ctx": 21903,
@@ -1077,7 +1077,7 @@
   },
   {
    "file": "df208ab8",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 35,
    "compactions": 0,
    "first_ctx": 20424,
@@ -1093,7 +1093,7 @@
   },
   {
    "file": "b45d43aa",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 137,
    "compactions": 0,
    "first_ctx": 21191,
@@ -1109,7 +1109,7 @@
   },
   {
    "file": "be58d226",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 32,
    "compactions": 0,
    "first_ctx": 22010,
@@ -1125,7 +1125,7 @@
   },
   {
    "file": "e402fc24",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 63,
    "compactions": 0,
    "first_ctx": 26856,
@@ -1141,7 +1141,7 @@
   },
   {
    "file": "f4df0b3c",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 23,
    "compactions": 0,
    "first_ctx": 35235,
@@ -1157,7 +1157,7 @@
   },
   {
    "file": "48f213de",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 49,
    "compactions": 0,
    "first_ctx": 18387,
@@ -1173,7 +1173,7 @@
   },
   {
    "file": "7a381df9",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 53,
    "compactions": 0,
    "first_ctx": 19173,
@@ -1189,7 +1189,7 @@
   },
   {
    "file": "2e113390",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 38,
    "compactions": 0,
    "first_ctx": 28289,
@@ -1206,7 +1206,7 @@
   },
   {
    "file": "70154dad",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 18,
    "compactions": 0,
    "first_ctx": 25467,
@@ -1239,7 +1239,7 @@
   },
   {
    "file": "edae8ce8",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 23,
    "compactions": 0,
    "first_ctx": 18251,
@@ -1255,7 +1255,7 @@
   },
   {
    "file": "ceaf0437",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 48,
    "compactions": 0,
    "first_ctx": 17443,
@@ -1287,7 +1287,7 @@
   },
   {
    "file": "712cc848",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 30,
    "compactions": 0,
    "first_ctx": 17872,
@@ -1303,7 +1303,7 @@
   },
   {
    "file": "f9933709",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 19,
    "compactions": 0,
    "first_ctx": 45605,
@@ -1319,7 +1319,7 @@
   },
   {
    "file": "f573f0f9",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 28,
    "compactions": 0,
    "first_ctx": 22750,
@@ -1335,7 +1335,7 @@
   },
   {
    "file": "191ab910",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 37,
    "compactions": 0,
    "first_ctx": 17392,
@@ -1351,7 +1351,7 @@
   },
   {
    "file": "cf6e6fa0",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 35,
    "compactions": 0,
    "first_ctx": 18349,
@@ -1368,7 +1368,7 @@
   },
   {
    "file": "bef91023",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 23,
    "compactions": 0,
    "first_ctx": 22949,
@@ -1384,7 +1384,7 @@
   },
   {
    "file": "0c72148f",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 26,
    "compactions": 0,
    "first_ctx": 28419,
@@ -1416,7 +1416,7 @@
   },
   {
    "file": "84c099b8",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 22,
    "compactions": 0,
    "first_ctx": 15260,
@@ -1432,7 +1432,7 @@
   },
   {
    "file": "90c6e121",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 19,
    "compactions": 0,
    "first_ctx": 19426,
@@ -1448,7 +1448,7 @@
   },
   {
    "file": "d4c199aa",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 21,
    "compactions": 0,
    "first_ctx": 17457,
@@ -1464,7 +1464,7 @@
   },
   {
    "file": "34b880be",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 22,
    "compactions": 0,
    "first_ctx": 19023,
@@ -1496,7 +1496,7 @@
   },
   {
    "file": "13ff0e72",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 13,
    "compactions": 0,
    "first_ctx": 23015,
@@ -1512,7 +1512,7 @@
   },
   {
    "file": "4aacbc40",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 18,
    "compactions": 0,
    "first_ctx": 27006,
@@ -1528,7 +1528,7 @@
   },
   {
    "file": "ac4f8055",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 18,
    "compactions": 0,
    "first_ctx": 16250,
@@ -1544,7 +1544,7 @@
   },
   {
    "file": "d0e388b5",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 14,
    "compactions": 0,
    "first_ctx": 18243,
@@ -1560,7 +1560,7 @@
   },
   {
    "file": "25133549",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 7,
    "compactions": 0,
    "first_ctx": 28417,
@@ -1576,7 +1576,7 @@
   },
   {
    "file": "f111b8db",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 10,
    "compactions": 0,
    "first_ctx": 18154,
@@ -1592,7 +1592,7 @@
   },
   {
    "file": "0fa196c1",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 7,
    "compactions": 0,
    "first_ctx": 18271,
@@ -1608,7 +1608,7 @@
   },
   {
    "file": "e2baeffe",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 16,
    "compactions": 0,
    "first_ctx": 22883,
@@ -1625,7 +1625,7 @@
   },
   {
    "file": "da88affc",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 18,
    "compactions": 0,
    "first_ctx": 17362,
@@ -1641,7 +1641,7 @@
   },
   {
    "file": "d706165e",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 25,
    "compactions": 0,
    "first_ctx": 17706,
@@ -1657,7 +1657,7 @@
   },
   {
    "file": "e286a7b8",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 12,
    "compactions": 0,
    "first_ctx": 21299,
@@ -1673,7 +1673,7 @@
   },
   {
    "file": "312f6fc7",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 20,
    "compactions": 0,
    "first_ctx": 18141,
@@ -1689,7 +1689,7 @@
   },
   {
    "file": "790f2ebe",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 11,
    "compactions": 0,
    "first_ctx": 21341,
@@ -1705,7 +1705,7 @@
   },
   {
    "file": "95aba428",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 12,
    "compactions": 0,
    "first_ctx": 17857,
@@ -1721,7 +1721,7 @@
   },
   {
    "file": "0ca3ab4f",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 11,
    "compactions": 0,
    "first_ctx": 14874,
@@ -1737,7 +1737,7 @@
   },
   {
    "file": "63e3bab5",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 18,
    "compactions": 0,
    "first_ctx": 19655,
@@ -1753,7 +1753,7 @@
   },
   {
    "file": "92914336",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 4,
    "compactions": 0,
    "first_ctx": 20516,
@@ -1769,7 +1769,7 @@
   },
   {
    "file": "6ecf2e4f",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 7,
    "compactions": 0,
    "first_ctx": 24309,
@@ -1785,7 +1785,7 @@
   },
   {
    "file": "1619e355",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 12,
    "compactions": 0,
    "first_ctx": 15325,
@@ -1817,7 +1817,7 @@
   },
   {
    "file": "8e33f539",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 6,
    "compactions": 0,
    "first_ctx": 20513,
@@ -1833,7 +1833,7 @@
   },
   {
    "file": "29566cc9",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 9,
    "compactions": 0,
    "first_ctx": 16074,
@@ -1849,7 +1849,7 @@
   },
   {
    "file": "f3d56be5",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 5,
    "compactions": 0,
    "first_ctx": 20516,
@@ -1897,7 +1897,7 @@
   },
   {
    "file": "ce4a7bce",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 9,
    "compactions": 0,
    "first_ctx": 30937,
@@ -1913,7 +1913,7 @@
   },
   {
    "file": "7a252608",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 8,
    "compactions": 0,
    "first_ctx": 30881,
@@ -1929,7 +1929,7 @@
   },
   {
    "file": "827fd291",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 5,
    "compactions": 0,
    "first_ctx": 24637,
@@ -1945,7 +1945,7 @@
   },
   {
    "file": "4f0c3749",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 4,
    "compactions": 0,
    "first_ctx": 20570,
@@ -1961,7 +1961,7 @@
   },
   {
    "file": "85341557",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 6,
    "compactions": 0,
    "first_ctx": 16942,
@@ -1977,7 +1977,7 @@
   },
   {
    "file": "f6e3b3c5",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 4,
    "compactions": 0,
    "first_ctx": 20496,
@@ -1993,7 +1993,7 @@
   },
   {
    "file": "cea56b75",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 2,
    "compactions": 0,
    "first_ctx": 20489,
@@ -2009,7 +2009,7 @@
   },
   {
    "file": "8ea383d3",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 8,
    "compactions": 0,
    "first_ctx": 17168,
@@ -2025,7 +2025,7 @@
   },
   {
    "file": "f8bcac82",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 6,
    "compactions": 0,
    "first_ctx": 30314,
@@ -2057,7 +2057,7 @@
   },
   {
    "file": "7a4e05b5",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 6,
    "compactions": 0,
    "first_ctx": 17374,
@@ -2073,7 +2073,7 @@
   },
   {
    "file": "ab88286d",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 4,
    "compactions": 0,
    "first_ctx": 20484,
@@ -2089,7 +2089,7 @@
   },
   {
    "file": "10cce549",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 4,
    "compactions": 0,
    "first_ctx": 21299,
@@ -2105,7 +2105,7 @@
   },
   {
    "file": "2841b1bf",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 2,
    "compactions": 0,
    "first_ctx": 20569,
@@ -2137,7 +2137,7 @@
   },
   {
    "file": "60813720",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 4,
    "compactions": 0,
    "first_ctx": 22956,
@@ -2153,7 +2153,7 @@
   },
   {
    "file": "4b11be90",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 2,
    "compactions": 0,
    "first_ctx": 20529,
@@ -2185,7 +2185,7 @@
   },
   {
    "file": "742e9b97",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 8,
    "compactions": 0,
    "first_ctx": 10209,
@@ -2201,7 +2201,7 @@
   },
   {
    "file": "2fe93e02",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 1,
    "compactions": 0,
    "first_ctx": 18287,
@@ -2217,7 +2217,7 @@
   },
   {
    "file": "783de868",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 3,
    "compactions": 0,
    "first_ctx": 19522,
@@ -2233,7 +2233,7 @@
   },
   {
    "file": "8266e82d",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 7,
    "compactions": 0,
    "first_ctx": 9944,
@@ -2281,7 +2281,7 @@
   },
   {
    "file": "1f0fb57c",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 5,
    "compactions": 0,
    "first_ctx": 9788,
@@ -2297,7 +2297,7 @@
   },
   {
    "file": "bac638bf",
-   "proj": "UpgradeScout",
+   "proj": "GearMeter",
    "turns": 4,
    "compactions": 0,
    "first_ctx": 9716,

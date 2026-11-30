@@ -126,33 +126,33 @@ class Lint(unittest.TestCase):
         self.assertEqual(L(card(scope=["tools/agent/poller.py", ".claude/settings.json", "README.md"])), [])
 
     def test_lint_scope_rejects_bad_entries(self):
-        for s in ("UpgradeScout.lua:Nope", "UpgradeScout.lua:", "UpgradeScout.lua:cal",
+        for s in ("GearMeter.lua:Nope", "GearMeter.lua:", "GearMeter.lua:cal",
                   "tests/*.lua", "tests/*", "tools/a?.py", "/etc/passwd", "C:/x/y.py", "tools\\a.py",
                   "../x.py", "tools/../x.py", "tests/run55-45", ""):
             self.assertTrue(L(card(scope=["tools/a.py", s])), s)
 
     def test_lint_scope_toc_allowed(self):
         # a card may edit non-version .toc lines (IconTexture, Notes); the poller still owns the Version bump
-        self.assertEqual(L(card(scope=["UpgradeScout.toc", "Media/UpgradeScout-icon.tga"])), [])
+        self.assertEqual(L(card(scope=["GearMeter.toc", "Media/GearMeter-icon.tga"])), [])
 
     def test_lint_scope_distinct_lua_units_parallel(self):
         def run(a, b):
             return L(card(scope=a), ctx(inflight=[card(number=2, scope=b)]))
-        self.assertEqual(run(["UpgradeScout.lua:Cal"], ["UpgradeScout.lua:Sets"]), [])
-        self.assertEqual(run(["UpgradeScout.lua:Cal"], ["UpgradeScout.lua:Cal.Combat"]), [])
-        self.assertEqual(run(["UpgradeScout.lua:Parse", "README.md"], ["UpgradeScout.lua:UI", "tools/a.py"]), [])
-        self.assertTrue(run(["UpgradeScout.lua:Cal"], ["UpgradeScout.lua:Cal"]))
+        self.assertEqual(run(["GearMeter.lua:Cal"], ["GearMeter.lua:Sets"]), [])
+        self.assertEqual(run(["GearMeter.lua:Cal"], ["GearMeter.lua:Cal.Combat"]), [])
+        self.assertEqual(run(["GearMeter.lua:Parse", "README.md"], ["GearMeter.lua:UI", "tools/a.py"]), [])
+        self.assertTrue(run(["GearMeter.lua:Cal"], ["GearMeter.lua:Cal"]))
         for u in POL["lock_units"]:
-            self.assertEqual(L(card(scope=["UpgradeScout.lua:" + u])), [], u)
+            self.assertEqual(L(card(scope=["GearMeter.lua:" + u])), [], u)
 
     def test_lint_scope_whole_lua_overlaps_every_unit(self):
         def run(a, b):
             return L(card(scope=a), ctx(inflight=[card(number=2, scope=b)]))
         for u in POL["lock_units"]:
-            self.assertTrue(run(["UpgradeScout.lua"], ["UpgradeScout.lua:" + u]), u)
-            self.assertTrue(run(["UpgradeScout.lua:" + u], ["UpgradeScout.lua"]), u)
-        self.assertTrue(run(["UpgradeScout.lua"], ["UpgradeScout.lua"]))
-        self.assertEqual(run(["UpgradeScout.lua"], ["README.md"]), [])
+            self.assertTrue(run(["GearMeter.lua"], ["GearMeter.lua:" + u]), u)
+            self.assertTrue(run(["GearMeter.lua:" + u], ["GearMeter.lua"]), u)
+        self.assertTrue(run(["GearMeter.lua"], ["GearMeter.lua"]))
+        self.assertEqual(run(["GearMeter.lua"], ["README.md"]), [])
 
     def test_lint_scope_test_ranges(self):
         def run(a, b):
@@ -164,6 +164,32 @@ class Lint(unittest.TestCase):
         self.assertEqual(run(["tests/run56.lua"], ["tests/run45-55"]), [])
         self.assertEqual(run(["tests/run50.lua"], ["tests/test_x.py"]), [])
         self.assertTrue(run(["tests/test_x.py"], ["tests/test_x.py"]))
+
+    def _run(self, a, b):
+        return L(card(scope=a), ctx(inflight=[card(number=2, scope=b)]))
+
+    def test_dir_scope_overlaps_children(self):
+        # card #78: 'tests/' used to compare as an exact string and miss 'tests/run76.lua'
+        self.assertTrue(self._run(["tests/"], ["tests/run76.lua"]))
+        self.assertTrue(self._run(["tests/run76.lua"], ["tests/"]))
+        self.assertTrue(self._run(["tests/"], ["tests/test_x.py"]))
+        self.assertTrue(self._run(["tools/"], ["tools/agent/board.py"]))
+        self.assertTrue(self._run(["tools/"], ["tools/agent/"]))
+        self.assertTrue(self._run(["tests/"], ["tests/"]))
+        self.assertEqual(L(card(scope=["tests/"])), [])
+
+    def test_dir_scope_no_overlap_sibling(self):
+        self.assertEqual(self._run(["tests/"], ["tools/x.py"]), [])
+        self.assertEqual(self._run(["tools/x.py"], ["tests/"]), [])
+        self.assertEqual(self._run(["tools/agent/"], ["tools/ci/"]), [])
+        self.assertEqual(self._run(["tests/"], ["testsx/a.py"]), [])
+        self.assertEqual(self._run(["tests/"], ["GearMeter.lua"]), [])
+        self.assertEqual(self._run(["tests/"], ["GearMeter.lua:Cal"]), [])
+
+    def test_dir_scope_overlaps_range(self):
+        self.assertTrue(self._run(["tests/"], ["tests/run45-55"]))
+        self.assertTrue(self._run(["tests/run45-55"], ["tests/"]))
+        self.assertEqual(self._run(["tools/"], ["tests/run45-55"]), [])
 
     def test_lint_depends_open(self):
         self.assertTrue(L(card(depends_on=[5]), ctx(closed_issues={4})))
