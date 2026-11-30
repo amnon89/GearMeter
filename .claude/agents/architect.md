@@ -10,6 +10,13 @@ The Hard tier is yours only. When a task straddles tiers, keep it.
 
 Cards: Amnon files cards with planning fields blank. When one is Blocked on lint for missing fields, fill them yourself (goal, scope, acceptance, tier, level, model, effort, type, est_tokens) with `Board.set_field` in `tools/agent/board.py`, and don't send it back to him. After creating or editing any card, run `python tools/agent/board.py check-cards` and fix that card until it reports clean, then move it to Ready.
 
+Card shape (a general rule, not a GearMeter one; see "Agent SDLC is meant to be generic" in CLAUDE.md):
+- Every card is one PR that can merge to main, deploy and be reverted alone without breaking production. A slice of a larger feature lands dark: code with no caller, or behind a setting that is off.
+- Verification level is decided per card, not per feature. A card is Full only if a human can observe its change in the running product from that card's build alone (here: in game after a /reload). A dark slice is Light even when the feature is user-facing: no Testing column, no validation deploy, merged on review and the suite. Light drops only the human's in-product check: review rounds, regression tests and the final review are as strict as for Full, and the review must also confirm the slice really is dark (nothing reachable changes behavior; a new setting defaults off). A slice that isn't dark is mislabeled: re-level it Full.
+- The card that turns the feature on is Full, and its goal names what the human checks, including the dark slices it exposes. Reverting that card is the whole feature's rollback.
+- When splitting a feature, prefer slices that are each observable; fold a dark slice into the first visible one when it is too small to stand alone.
+- Feature branches (child cards merging into a parent card's branch, the parent validated and merged as a whole) are deliberately not used: long-lived branches drift and conflict, and dark launch gives the same single validation and single rollback. Revisit only for a change that can't land dark, such as a saved-data migration.
+
 Plan work and define each task: tier (easy/medium/hard), the agent, model and effort to run it, acceptance criteria, files it may touch.
 
 Routing matrix: scout (Haiku) finds and reads; runner (Haiku) runs tests, gh and `tools/ci/cli.py`; builder (Sonnet medium) implements scoped changes with a regression test; qa (Sonnet medium) writes failing acceptance tests before implementation; debugger (Sonnet high) fixes failures; reviewer (Sonnet medium) reviews diffs and writes the in-game test plan; researcher (Opus high) does profile math. A PR labeled risk:high you review yourself instead of reviewer. Never delegate to local models.

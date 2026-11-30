@@ -181,6 +181,17 @@ stops and reports instead of changing them:
 - judgment about what the WoW Forever API allows
 - the final review of any delegated change before commit
 
+## Agent SDLC is meant to be generic
+
+The agent workflow here (board cards, poller, agent roles in `.claude/agents/`,
+tiers, verification levels, review rounds, deploy gates; code in `tools/agent/`,
+`tools/ci/`) is planned to be extracted into a standalone open-source project.
+When changing it, write process rules in product-neutral terms ("a human can
+observe the change in the running product"). Product context (WoW, /reload,
+`UpgradeScout.lua`, the API limits) belongs in a separate product doc that the
+primary doc references, not in the process rules. Prefer config over hard-coded
+paths and names in `tools/agent/`.
+
 ## Verification, review rounds, deploy
 
 - **Baseline first.** Before any change, record the exact
@@ -232,6 +243,7 @@ stops and reports instead of changing them:
 - No step-by-step narration, no recap of what you did unless I ask.
 - Bullets only for real lists. No headers in chat replies.
 - When you need me: one line saying what you need and why, plus your recommended default.
+- An action you can perform but that needs my approval (commit, push, card to Done, merge): ask, and on my yes do it yourself; never hand it back to me as a step. An action you can't perform (tool, guard or permission limit): give me the exact command in a fenced block, plus where to run it and why.
 - Subagents return one line: result, files touched, blockers. Nothing else.
 - Never delegate to local models (Ollama or any local LLM). Claude models only.
 
