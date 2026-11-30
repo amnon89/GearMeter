@@ -257,7 +257,10 @@ class TestDependencyRelease(unittest.TestCase):
         s, _, _, _ = self._run([self._card(7, "Ready", [5], ["tests/a.py"])])
         self.assertEqual(s.board.whys, [("i7", "Blocked: dependency #5 not done")])
         s, _, _, _ = self._run([self._card(7, "Ready", [], ["tests/a.py"], goal="")])
-        self.assertTrue(s.board.whys[0][1].startswith("Blocked: lint — missing field 'goal'"))
+        self.assertTrue(s.board.whys[0][1].startswith("Planning: missing field 'goal'"))  # #14: planner fills it
+        self.assertEqual(s.board.set, [("i7", "Planning")])
+        s, _, _, _ = self._run([self._card(7, "Ready", [], ["tests/a.py"], goal="", author="x")])
+        self.assertTrue(s.board.whys[0][1].startswith("Blocked: lint — author is not the owner"))
 
     def test_own_open_pr_scope_does_not_block_rework(self):
         # a card with its own open PR is excluded by lint (open agent PR), but never by its own scope

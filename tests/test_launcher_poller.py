@@ -280,7 +280,7 @@ class TestPipeline(Base):
 
 class TestClaiming(Base):
     def test_lint_failure_blocks_with_one_comment(self):
-        self.claim(mkcard(5, goal="", est_tokens=None))
+        self.claim(mkcard(5, goal="", est_tokens=None, author="someone"))  # a real blocker plus missing fields
         self.assertEqual(self.board.card(5)["status"], "Blocked")
         cm = self.board.comments(5)
         self.assertEqual(len(cm), 1)
@@ -289,6 +289,195 @@ class TestClaiming(Base):
         self.assertFalse(self.p.active())
         self.tick()
         self.assertEqual(len(self.board.comments(5)), 1)  # Blocked cards are not re-linted
+
+    # ---- planner stage (#14) ----
+    def test_missing_only_fields_goes_to_planning_not_blocked(self):
+        self.claim(mkcard(5, goal="", est_tokens=None))
+        self.assertEqual(self.board.card(5)["status"], "Planning")
+        self.assertNotIn("Blocked", self.board.statuses(5))
+        cm = self.board.comments(5)
+        self.assertEqual(len(cm), 1)
+        self.assertIn("missing field 'goal'", cm[0])
+        self.assertFalse(self.p.active())
+        self.assertEqual([e["event"] for e in self.ledger()].count("to_planning"), 1)
+
+    def test_not_owner_card_with_missing_fields_stays_blocked(self):
+        self.claim(mkcard(5, goal="", author="stranger"))
+        self.assertEqual(self.board.card(5)["status"], "Blocked")
+        self.assertNotIn("Planning", self.board.statuses(5))
+
+    def test_planner_runs_once_per_issue_edit(self):
+        self.claim(mkcard(5, goal=""))
+        self.tick()  # Planning -> planner job
+        job = self.job(5, "planner")
+        self.assertEqual((job["model"], job["effort"], job["agent"]), ("opus", "medium", "architect"))
+        self.assertNotIn("json_schema", job)  # worker.build_cmd never passes --json-schema: no false claim
+        self.finish(5, "planner", line="RESULT: BLOCKED which file?", text="RESULT: BLOCKED which file?")
+        self.tick()
+        self.assertEqual(self.board.card(5)["status"], "Blocked")
+        self.assertIn("planner failed", self.board.comments(5)[-1])
+        self.board.card(5)["status"] = "Planning"  # dragged back without editing the issue
+        for ext in ("result", "job"):
+            os.remove(os.path.join(self.cfg["job_dir"], "card-5-planner.%s.json" % ext))
+        self.tick()
+        self.assertFalse(os.path.exists(os.path.join(self.cfg["job_dir"], "card-5-planner.job.json")))
+        self.assertEqual([e["event"] for e in self.ledger()].count("plan_start"), 1)
+        self.board.card(5)["body"] = "edited: goal is X"  # an issue edit re-plans
+        self.tick()
+        self.assertEqual([e["event"] for e in self.ledger()].count("plan_start"), 2)
+
+    def test_profile_card_planner_is_opus_high_researcher(self):
+        self.claim(mkcard(5, goal="", type="profile"))
+        self.tick()
+        job = self.job(5, "planner")
+        self.assertEqual((job["model"], job["effort"], job["agent"]), ("opus", "high", "researcher"))
+
+    def _plan(self, **fields):
+        t = {"title": "t", "goal": "g", "scope": ["tools/agent/f5.py"], "anchors": [], "tier": "easy",
+             "acceptance": "python tests/test_x.py", "type": "impl", "level": "light", "model": "sonnet",
+             "effort": "medium", "est_tokens": 40000, "depends_on": [], "routing_reason": "small impl",
+             "baseline_passes": False}
+        t.update(fields)
+        return t
+
+    def _finish_plan(self, n, plan):
+        text = "plan\n```json\n%s\n```\nRESULT: DONE" % json.dumps(plan)
+        self.finish(n, "planner", text=text)
+
+    def test_easy_single_self_plan_goes_back_to_ready(self):
+        self.cfg["plan_root"] = os.path.join(self.tmp, "norepo")  # no repo: skip the re-search
+        self.p.cfg["plan_root"] = self.cfg["plan_root"]
+        self.claim(mkcard(5, goal=""))
+        self.tick()
+        self._finish_plan(5, {"kind": "self", "changes": [], "impact": [], "excluded": [], "questions": [],
+                              "routing_reason": "easy impl", "fields": self._plan()})
+        self.tick()
+        self.assertIn("Ready", self.board.statuses(5))
+        self.assertIn(("field", "I5", "goal", "g"), self.board.calls)
+        self.assertIn("**Plan**", self.board.comments(5)[-1])
+
+    def test_children_wait_for_owner_approve(self):
+        self.p.cfg["plan_root"] = os.path.join(self.tmp, "norepo")
+        made = []
+
+        def gh(argv, orig=self.deps.gh):
+            if argv[:2] == ["issue", "create"]:
+                made.append(argv)
+                return 0, "https://github.com/amnon89/GearMeter/issues/%d\n" % (60 + len(made))
+            if argv[:2] == ["project", "item-add"]:
+                return 0, json.dumps({"id": "C%d" % (60 + len(made))})
+            if argv[:2] == ["issue", "edit"]:
+                return 0, ""
+            return orig(argv)
+        self.deps.gh = gh
+        self.claim(mkcard(5, goal=""))
+        self.tick()
+        kids = [self._plan(title="a", tier="medium"), self._plan(title="b", tier="medium", after=[0])]
+        self._finish_plan(5, {"kind": "children", "changes": [], "impact": [], "excluded": [], "questions": [],
+                              "routing_reason": "two steps", "children": kids})
+        self.tick()
+        self.assertEqual(len(made), 2)
+        self.assertEqual(self.board.card(5)["status"], "Blocked")
+        self.assertIn(("field", "C61", "status", "Backlog"), self.board.calls)
+        self.assertIn(("field", "C62", "depends_on", "#61"), self.board.calls)
+        self.tick()
+        self.assertNotIn(("status", "C61", "Ready"), self.board.calls)  # no approval yet
+        self.deps.comments.append({"id": 1, "body": "looks good\n/approve", "user": {"login": "amnon89"},
+                                   "created_at": "2099-01-01T00:00:00Z"})
+        self.tick()
+        self.assertIn(("status", "C61", "Ready"), self.board.calls)
+        self.assertIn(("status", "C62", "Ready"), self.board.calls)
+
+    def test_planner_job_uses_fenced_json_path(self):
+        # The real worker command line for the planner job: no --json-schema, so the schema must be in the prompt
+        # and the plan comes back as a ```json block that extract_plan reads.
+        import plan_apply as PA
+        self.claim(mkcard(5, goal=""))
+        self.tick()
+        job = self.job(5, "planner")
+        cmd = W.build_cmd(job, ["claude"], "EMPTY")
+        self.assertNotIn("--json-schema", cmd)
+        self.assertEqual(cmd[cmd.index("--model") + 1], "opus")
+        self.assertIn(json.dumps(PA.load_schema(), separators=(",", ":"), sort_keys=True), job["prompt"])
+        self.assertIn("```json", job["prompt"])
+        plan = {"kind": "failed", "changes": [], "impact": [], "excluded": [], "questions": ["q"],
+                "routing_reason": "r"}
+        self.assertEqual(PA.extract_plan({"result": "x\n```json\n%s\n```\nRESULT: DONE" % json.dumps(plan)}), plan)
+
+    def test_failed_plan_posts_planner_questions(self):
+        self.p.cfg["plan_root"] = os.path.join(self.tmp, "norepo")
+        self.claim(mkcard(5, goal=""))
+        self.tick()
+        self._finish_plan(5, {"kind": "failed", "changes": [], "impact": [], "excluded": [],
+                              "questions": ["Which tooltip line?", "Is bag scanning in scope?"],
+                              "routing_reason": "cannot route"})
+        self.tick()
+        self.assertEqual(self.board.card(5)["status"], "Blocked")
+        cm = self.board.comments(5)[-1]
+        self.assertIn("planner failed, nothing created", cm)
+        self.assertIn("Planner questions:\n- Which tooltip line?\n- Is bag scanning in scope?", cm)
+        self.assertEqual(self.p.state["plans"]["5"]["status"], "failed")
+
+    def test_second_child_create_failure_lists_orphan_and_blocks(self):
+        self.p.cfg["plan_root"] = os.path.join(self.tmp, "norepo")
+        made = []
+
+        def gh(argv, orig=self.deps.gh):
+            if argv[:2] == ["issue", "create"]:
+                made.append(argv)
+                if len(made) == 2:
+                    return 1, "HTTP 502"
+                return 0, "https://github.com/amnon89/GearMeter/issues/61\n"
+            if argv[:2] == ["project", "item-add"]:
+                return 0, json.dumps({"id": "C61"})
+            if argv[:2] == ["issue", "edit"]:
+                return 0, ""
+            return orig(argv)
+        self.deps.gh = gh
+        self.claim(mkcard(5, goal=""))
+        self.tick()
+        kids = [self._plan(title="a", tier="medium"), self._plan(title="b", tier="medium")]
+        self._finish_plan(5, {"kind": "children", "changes": [], "impact": [], "excluded": [], "questions": [],
+                              "routing_reason": "two steps", "children": kids})
+        self.tick()
+        self.assertEqual(len(made), 2)
+        self.assertEqual(self.board.card(5)["status"], "Blocked")
+        cm = self.board.comments(5)[-1]
+        self.assertIn("planner failed part-way", cm)
+        self.assertIn("HTTP 502", cm)
+        self.assertIn("already created, close or adopt: #61", cm)
+        st = self.p.state["plans"]["5"]
+        self.assertEqual((st["status"], st["created"]), ("failed", [61]))
+        self.tick()  # not re-applied, not re-planned without an edit
+        self.assertEqual(len(made), 2)
+
+    def test_stale_planner_without_result_blocks(self):
+        self.claim(mkcard(5, goal=""))
+        self.tick()
+        jp = os.path.join(self.cfg["job_dir"], "card-5-planner.job.json")
+        self.assertTrue(os.path.exists(jp))
+        limit = self.p.cfg["timeout_s"] + self.p.cfg["stall_s"]
+        self.tick(dt=limit - 120)
+        self.assertEqual(self.board.card(5)["status"], "Planning")  # still inside the window
+        self.tick(dt=300)
+        self.assertEqual(self.board.card(5)["status"], "Blocked")
+        self.assertIn("planner produced no result within %ds" % limit, self.board.comments(5)[-1])
+        self.assertFalse(os.path.exists(jp))  # withdrawn: no Opus spend after Blocked
+        self.assertEqual([e["event"] for e in self.ledger()].count("plan_stale"), 1)
+        self.tick()
+        self.assertEqual([e["event"] for e in self.ledger()].count("plan_start"), 1)
+
+    def test_planner_day_cap_waits(self):
+        cap = self.p.pol["planner"]
+        self.p.state["plan_spend"] = [[self.deps.t, cap["day_cap"] - cap["est_tokens"] + 1]]
+        self.claim(mkcard(5, goal=""))
+        self.tick()
+        self.assertEqual(self.board.card(5)["status"], "Planning")
+        self.assertFalse(os.path.exists(os.path.join(self.cfg["job_dir"], "card-5-planner.job.json")))
+        self.assertIn(("I5", "Waiting: planner day cap"), self.board.whys)
+        self.assertNotIn("plan_start", [e["event"] for e in self.ledger()])
+        self.tick(dt=86400)  # the window rolls off: the planner starts
+        self.assertTrue(os.path.exists(os.path.join(self.cfg["job_dir"], "card-5-planner.job.json")))
 
     def test_max_parallel_caps_claims(self):
         self.claim(mkcard(1), mkcard(2), mkcard(3))

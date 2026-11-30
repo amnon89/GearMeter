@@ -36,7 +36,7 @@ import board as boardmod  # noqa: E402
 import policy as P  # noqa: E402
 import worker as W  # noqa: E402
 from poller_comments import MARKER, GIT_NOHOOKS, iso, CommentsMixin  # noqa: E402,F401
-from poller_claim import slugify, ClaimMixin  # noqa: E402,F401
+from poller_claim import slugify, ClaimMixin, PlanMixin  # noqa: E402,F401
 from poller_lifecycle import LifecycleMixin  # noqa: E402
 from poller_merge import MergeMixin  # noqa: E402
 from poller_progress import PROGRESS_MAX, ProgressMixin  # noqa: E402,F401
@@ -75,7 +75,8 @@ def load_cfg(path=None):
     return cfg
 
 
-class Poller(CommentsMixin, MergeMixin, LifecycleMixin, StagesMixin, ClaimMixin, ProgressMixin, SessionsMixin, AgeMixin):
+class Poller(CommentsMixin, MergeMixin, LifecycleMixin, StagesMixin, ClaimMixin, PlanMixin, ProgressMixin,
+             SessionsMixin, AgeMixin):
     def __init__(self, board, cfg, deps, pol=None):
         self.board, self.deps = board, deps
         self.cfg = dict(DEFAULTS)
@@ -228,6 +229,7 @@ class Poller(CommentsMixin, MergeMixin, LifecycleMixin, StagesMixin, ClaimMixin,
             if not self._paused(flags):
                 self.annotate_bot_cards(cards)
                 self._claim(cards)
+                self._plan_stage(cards)  # Planning cards: planner run, plan_apply, /approve gate (card #14)
             self._column_ages(cards)
             self._progress(by_num, before)
             if self._desktop():
