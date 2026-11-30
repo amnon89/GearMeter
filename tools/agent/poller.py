@@ -22,6 +22,7 @@ Every side effect goes through `deps`:
                           summarize_stream, stage_line, is_stalled, session_id_from_stream
 Persistent state is JSON at cfg["state_path"]; the ledger is append-only JSONL.
 """
+import hashlib
 import json
 import os
 import subprocess
@@ -37,12 +38,14 @@ import worker as W  # noqa: E402
 from poller_comments import MARKER, GIT_NOHOOKS, iso, CommentsMixin  # noqa: E402,F401
 from poller_claim import slugify, ClaimMixin  # noqa: E402,F401
 from poller_lifecycle import LifecycleMixin  # noqa: E402
+from poller_merge import MergeMixin  # noqa: E402
 from poller_progress import PROGRESS_MAX, ProgressMixin  # noqa: E402,F401
 from poller_stages import AGENT, StagesMixin  # noqa: E402,F401
 from poller_sessions import SessionsMixin  # noqa: E402
+from poller_age import AgeMixin  # noqa: E402
 
 DEFAULTS = {
-    "owner": "amnon89", "repo": "amnon89/GearMeter", "project": 2,
+    "owner": "amnon89", "bot": "gearmeterbot", "repo": "amnon89/GearMeter", "project": 2,
     "job_dir": r"C:\agent\jobs", "agent_repo": r"C:\agent\GearMeter",
     "source_repo": r"C:\Users\Amnon\GearMeter",
     "state_path": r"C:\agent\state\poller-state.json",
@@ -57,6 +60,7 @@ DEFAULTS = {
     "wont_do_status": "Won't do",
     "gate_repo": None,  # checkout whose tools/ci/cli.py runs the gate; None = the checkout this poller runs from
     "merge_on_done": False,  # own kill switch: Done drag merges the card's PR (independent of AUTOMATION_ENABLED)
+    "merge_queue": False,  # Done merges go through the serial rebase + full-suite queue (poller_merge.py)
     "done_status": "Done", "blocked_status": "Blocked",
     "session_mode": "worker",  # "worker" = claude -p stage jobs; "desktop" = unattended Desktop sessions
     "desktop_user": "amnon",  # desktop mode refuses to start as anyone else
@@ -71,7 +75,7 @@ def load_cfg(path=None):
     return cfg
 
 
-class Poller(CommentsMixin, LifecycleMixin, StagesMixin, ClaimMixin, ProgressMixin, SessionsMixin):
+class Poller(CommentsMixin, MergeMixin, LifecycleMixin, StagesMixin, ClaimMixin, ProgressMixin, SessionsMixin, AgeMixin):
     def __init__(self, board, cfg, deps, pol=None):
         self.board, self.deps = board, deps
         self.cfg = dict(DEFAULTS)
@@ -134,9 +138,75 @@ class Poller(CommentsMixin, LifecycleMixin, StagesMixin, ClaimMixin, ProgressMix
     def _stream(self, n, stage):
         return os.path.join(self.cfg["job_dir"], "card-%s-%s.stream.jsonl" % (n, stage))
 
+    # ---- self-restart on code change ----
+    def code_hash(self, code_dir=None):
+        """SHA-256 over tools/agent/*.py, sorted by name (names and contents)."""
+        d = code_dir or HERE
+        h = hashlib.sha256()
+        for name in sorted(n for n in os.listdir(d) if n.endswith(".py")):
+            h.update(name.encode("utf-8") + b"\0")
+            with open(os.path.join(d, name), "rb") as f:
+                h.update(f.read() + b"\0")
+        return h.hexdigest()
+
+    def restart_due(self, code_dir=None):
+        """True when our own code changed on disk and no card is mid-run (never exit mid-card).
+        Logs the event to the ledger when it returns True."""
+        start = getattr(self, "code_hash_start", None)
+        if start is None:
+            return False
+        now = self.code_hash(code_dir)
+        if now == start or self.active(desktop=True):
+            return False
+        self.ledger("code_changed_restart", old=start[:12], new=now[:12])
+        return True
+
+    # ---- launcher file sync (tools/agent/install_launcher.ps1 copies these into C:\agent\bin\launcher) ----
+    LAUNCHER_FILES = ("worker.py", "policy.py", "policy.json", "empty-mcp.json")  # keep in step with the script
+
+    def launcher_hash(self, src_dir=None):
+        d = src_dir or HERE
+        h = hashlib.sha256()
+        for name in self.LAUNCHER_FILES:
+            h.update(name.encode("utf-8") + b"\0")
+            with open(os.path.join(d, name), "rb") as f:
+                h.update(f.read() + b"\0")
+        return h.hexdigest()
+
+    def sync_launcher(self, src_dir=None):
+        """Run install_launcher.ps1 when the launcher files changed since the last good install.
+        Never raises (card processing goes on). A failed or MISMATCH install is ledgered and posted to the
+        control issue once per distinct content; the poller does not restart for it."""
+        try:
+            d = src_dir or HERE
+            now = self.launcher_hash(d)
+            if now == self.state.get("launcher_hash") or now == self.state.get("launcher_failed_hash"):
+                return
+            rc, out = self.deps.install_launcher(os.path.join(d, "install_launcher.ps1"))
+            ok = rc == 0 and "MISMATCH" not in out
+            if ok:
+                self.state["launcher_hash"] = now
+                self.state.pop("launcher_failed_hash", None)
+                self.ledger("launcher_sync", hash=now[:12], result="ok", output=out[-400:])
+                self._save_state()
+                return
+            self.state["launcher_failed_hash"] = now
+            self._save_state()
+            self.ledger("launcher_sync_failed", hash=now[:12], rc=rc, output=out[-400:])
+            if self.cfg.get("control_issue"):
+                self.say(self.cfg["control_issue"], "launcher sync failed (rc=%s), not restarting:\n```\n%s\n```"
+                         % (rc, out[-800:]), mention=True)
+        except Exception as e:
+            try:
+                self.ledger("launcher_sync_failed", error=repr(e)[:300])
+            except Exception:
+                pass
+
     # ---- tick ----
     def tick(self):
         self.now = self.deps.clock()
+        if not self.identity_ok():
+            return
         before = set(self.active())  # cards that deactivate this tick get one final progress write
         try:
             cards = self.board.read()
@@ -145,13 +215,20 @@ class Poller(CommentsMixin, LifecycleMixin, StagesMixin, ClaimMixin, ProgressMix
             self._orphans(cards)
             self._handle_dragged(by_num, flags)
             self._reap(by_num)
+            self._note_verified()  # before _collect: advancing the stage replaces the attempt id it matches
             self._collect(by_num, flags)
             self._resume(by_num)
+            self._plan_gate(by_num, flags)  # held plan-approval cards resume once the owner approves
             self._wont_do(cards)
             if self.cfg["merge_on_done"] and not flags.get("stop_all"):
-                self._merge_done(cards)
+                if self.cfg["merge_queue"]:
+                    self._merge_queue(cards)
+                else:
+                    self._merge_done(cards)
             if not self._paused(flags):
+                self.annotate_bot_cards(cards)
                 self._claim(cards)
+            self._column_ages(cards)
             self._progress(by_num, before)
             if self._desktop():
                 self._desktop_events()
@@ -182,6 +259,26 @@ class RealDeps:
         """Trusted merge gate: cli.py from the poller's own checkout, never the PR's copy."""
         return self._run([sys.executable, os.path.join(cwd, "tools", "ci", "cli.py"), "merge-gate", str(pr), "--done"], cwd)
 
+    @staticmethod
+    def lock_check_cmd(lock_path=None):
+        """Read-only lock probe: exit 2 = held. A Stale lock (unreadable file older than the deploy's
+        stale window, which the next deploy replaces) is not held, so it can't stall the queue."""
+        lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ValidationLock.ps1")
+        arg = (" -LockPath '%s'" % lock_path.replace("'", "''")) if lock_path else ""
+        return ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                ". '%s'; $l = Get-ValidationLock%s; if ($l -and -not $l.Stale) { exit 2 } else { exit 0 }"
+                % (lib.replace("'", "''"), arg)]
+
+    def suite(self, cwd):
+        """Full suite in the card's worktree; exit code 2 means the validation lock is held."""
+        rc, out = self._run(self.lock_check_cmd(), cwd)
+        if rc == 2:  # read-only check: held by a deploy; never take or delete the lock here
+            return 2, "validation lock held"
+        return self._run([sys.executable, os.path.join("tests", "run_all.py")], cwd)
+
+    def install_launcher(self, script):
+        return self._run(["powershell", "-NoProfile", "-NonInteractive", "-File", script])
+
     def clock(self):
         return time.time()
 
@@ -196,15 +293,27 @@ def main(argv=None):
     import progress  # noqa: E402  (written by a parallel card)
     bcfg = boardmod.load_config()
     bcfg.update(owner=cfg["owner"], repo=cfg["repo"], project_number=cfg["project"])
-    board = boardmod.Board(boardmod.gh_transport(), bcfg, rest=boardmod.gh_rest())
+    board = boardmod.Board(boardmod.gh_transport(), bcfg, rest=boardmod.gh_rest(), api=boardmod.gh_api())
     poller = Poller(board, cfg, RealDeps(progress))
+    poller.now = time.time()
+    poller.code_hash_start = poller.code_hash()
+    if not poller.identity_ok(startup=True):
+        print("poller refuses to start: gh identity is neither owner nor bot", file=sys.stderr)
+        return 1
     while True:
         try:
             poller.tick()
         except Exception as e:  # keep the loop alive
             print("poller error: %r" % e, file=sys.stderr)
+        poller.sync_launcher()  # never raises
         if a.once:
             return 0
+        try:
+            if poller.restart_due():
+                print("poller code changed; exiting so run-poller.ps1 restarts it", file=sys.stderr)
+                return 0  # the wrapper restarts after any exit
+        except Exception as e:
+            print("poller restart check error: %r" % e, file=sys.stderr)
         time.sleep(cfg["poll_s"])
 
 

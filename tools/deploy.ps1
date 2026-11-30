@@ -428,6 +428,7 @@ try {
     }
     foreach ($f in $Files) {
         $dst = Join-Path $Destination $f
+        $null = New-Item -ItemType Directory -Force (Split-Path -Parent $dst)
         if ($stampedToc -and $f -eq 'UpgradeScout.toc') {
             [IO.File]::WriteAllBytes($dst, $stampedToc)
         } else {

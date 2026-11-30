@@ -21,3 +21,9 @@ Thumbs.db
 
 # Python bytecode from tools/ scripts
 __pycache__/
+
+# Claude session/worktree state
+.claude/card-sessions.txt
+.claude/handoff.used.md
+.claude/tmp/
+.claude/worktrees/

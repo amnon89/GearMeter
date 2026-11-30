@@ -9,7 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "tools", "agent"))
 import policy as P  # noqa: E402
 
-POL = dict(P.load_policy(), max_parallel=2)  # tests pin the cap; the live value may differ
+POL = dict(P.load_policy(), max_parallel=2, day_cap=1_800_000, week_cap=6_000_000, week_warn_frac=0.8, reserve_mult=1.2)  # tests pin the caps; live values may differ
 PY = "C:/Users/gearmeter-agent/AppData/Local/Programs/Python/Python312/python.exe"
 
 
@@ -43,6 +43,14 @@ class Lint(unittest.TestCase):
     def test_lint_owner_only(self):
         self.assertTrue(L(card(author="stranger")))
 
+    def test_lint_bot_author_needs_owner_ok(self):
+        b = dict(author="gearmeterbot", _bot="gearmeterbot")
+        self.assertTrue(L(card(**b)))
+        self.assertTrue(L(card(_owner_ok=False, **b)))
+        self.assertEqual(L(card(_owner_ok=True, **b)), [])
+        self.assertTrue(L(card(author="stranger", _bot="gearmeterbot", _owner_ok=True)))
+        self.assertTrue(L(card(author="gearmeterbot")))  # no poller annotation: not the bot path
+
     def test_lint_poison(self):
         self.assertTrue(L(card(poison=True)))
 
@@ -70,6 +78,33 @@ class Lint(unittest.TestCase):
         self.assertEqual(L(card(effort="high", type="debug")), [])
         self.assertEqual(L(card(effort="high", type="profile")), [])
 
+    def test_lint_haiku_easy_docs(self):
+        self.assertEqual(L(card(model="haiku", tier="easy", type="docs", est_tokens=1000)), [])
+        self.assertTrue(L(card(model="haiku", tier="medium", type="docs", est_tokens=1000)))
+
+    def test_lint_effort_high_bug(self):
+        self.assertEqual(L(card(effort="high", type="bug")), [])
+        self.assertTrue(L(card(effort="high", type="chore")))
+
+    def test_lint_gate_merge_policy_scope_needs_hard(self):
+        for s in ("tools/ci/gates.py", "tools/ci/cli.py", "tools/agent/policy.py", "tools/agent/poller_lifecycle.py"):
+            errs = L(card(scope=["README.md", s]))
+            self.assertTrue(errs, s)
+            self.assertIn("tier hard", " ".join(errs), s)
+            self.assertEqual(L(card(scope=["README.md", s], tier="hard", model="opus", est_tokens=1000)), [], s)
+            self.assertTrue(L(card(scope=[s], tier="hard", model="sonnet", est_tokens=1000)), s)
+
+    def test_lint_hard_scope_alone_fails_on_that_rule(self):
+        errs = L(card(scope=["tools/ci/gates.py"]))
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("tier hard", errs[0])
+
+    def test_lint_hard_scope_not_dodged_by_unnormalised_path(self):
+        for s in ("./tools/ci/gates.py", "tools/ci//gates.py", "tools/./agent/policy.py"):
+            errs = L(card(scope=[s]))
+            self.assertTrue(any("tier hard" in e for e in errs), (s, errs))
+            self.assertEqual(L(card(scope=[s], tier="hard", model="opus", est_tokens=1000)), [], s)
+
     def test_lint_acceptance_regex_accepts(self):
         self.assertEqual(L(card(acceptance=PY + " tests/run_all.py")), [])
         self.assertEqual(L(card(acceptance="python3 tests/test_x.py -k=a.b")), [])
@@ -91,13 +126,14 @@ class Lint(unittest.TestCase):
         self.assertEqual(L(card(scope=["tools/agent/poller.py", ".claude/settings.json", "README.md"])), [])
 
     def test_lint_scope_rejects_bad_entries(self):
-        for s in ("UpgradeScout.toc", "UpgradeScout.lua:Nope", "UpgradeScout.lua:", "UpgradeScout.lua:cal",
+        for s in ("UpgradeScout.lua:Nope", "UpgradeScout.lua:", "UpgradeScout.lua:cal",
                   "tests/*.lua", "tests/*", "tools/a?.py", "/etc/passwd", "C:/x/y.py", "tools\\a.py",
                   "../x.py", "tools/../x.py", "tests/run55-45", ""):
             self.assertTrue(L(card(scope=["tools/a.py", s])), s)
 
-    def test_lint_scope_toc_message_names_poller(self):
-        self.assertIn("poller", " ".join(L(card(scope=["UpgradeScout.toc"]))))
+    def test_lint_scope_toc_allowed(self):
+        # a card may edit non-version .toc lines (IconTexture, Notes); the poller still owns the Version bump
+        self.assertEqual(L(card(scope=["UpgradeScout.toc", "Media/UpgradeScout-icon.tga"])), [])
 
     def test_lint_scope_distinct_lua_units_parallel(self):
         def run(a, b):

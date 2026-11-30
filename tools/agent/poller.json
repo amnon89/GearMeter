@@ -1,5 +1,6 @@
 {
   "owner": "amnon89",
+  "bot": "gearmeterbot",
   "repo": "amnon89/GearMeter",
   "project": 2,
   "job_dir": "C:\\agent\\jobs",
@@ -13,5 +14,7 @@
   "quota_pause_min": 60,
   "wont_do_status": "Won't do",
   "merge_on_done": false,
+  "merge_queue": false,
+  "auto_merge": true,
   "session_mode": "worker"
 }

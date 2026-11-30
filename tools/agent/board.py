@@ -15,6 +15,9 @@ import json
 import os
 import re
 import subprocess
+from urllib.parse import quote
+
+from age import parse_iso
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -23,7 +26,9 @@ DEFAULT_FIELDS = {
     "tier": "Tier", "level": "Level", "model": "Model", "effort": "Effort",
     "type": "Card type", "est_tokens": "Est. tokens", "priority": "Priority",
     "depends_on": "Depends on", "session": "Session",
+    "why": "Why", "in_column": "In column",
 }
+WHY_MAX = 120
 LOWER_KEYS = ("tier", "level", "model", "effort", "type")
 
 
@@ -70,6 +75,36 @@ def gh_rest():
     return rest
 
 
+def _json_seq(text):
+    """gh --paginate prints one JSON array per page back to back; flatten them."""
+    dec, i, items, text = json.JSONDecoder(), 0, [], text or ""
+    while True:
+        while i < len(text) and text[i].isspace():
+            i += 1
+        if i >= len(text):
+            return items
+        val, i = dec.raw_decode(text, i)
+        items.extend(val if isinstance(val, list) else [val])
+
+
+def gh_api():
+    """Real REST transport for GET (paginated) and DELETE: api(method, path) -> parsed JSON."""
+    def api(method, path):
+        argv = ["gh", "api", "-X", method, path] + (["--paginate"] if method == "GET" else [])
+        try:
+            r = subprocess.run(argv, capture_output=True, encoding="utf-8", timeout=60)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError("gh api %s timed out after 60s" % path)
+        if r.returncode != 0:
+            raise RuntimeError("gh api %s failed (exit %s): %s"
+                               % (path, r.returncode, (r.stderr or r.stdout or "").strip()[-500:]))
+        try:
+            return _json_seq(r.stdout)
+        except ValueError:
+            raise RuntimeError("gh api %s returned invalid JSON: %s" % (path, (r.stdout or "")[-200:]))
+    return api
+
+
 _PROJECT_BODY = """
 id
 fields(first: 50) { nodes {
@@ -81,7 +116,7 @@ items(first: 100, after: $cursor) {
   pageInfo { hasNextPage endCursor }
   nodes {
     id isArchived updatedAt
-    content { __typename ... on Issue { number title body state author { login } } }
+    content { __typename ... on Issue { number title body state author { login } labels(first: 50) { nodes { name } } } }
     fieldValues(first: 40) { nodes {
       __typename
       ... on ProjectV2ItemFieldTextValue { text updatedAt field { ... on ProjectV2FieldCommon { name } } }
@@ -118,15 +153,37 @@ def parse_session(value):
     return parts[0], path
 
 
-def _split_list(text):
-    return [p.strip() for p in re.split(r"[,\n]", text or "") if p.strip()]
+def _split_list(text, seps=",\n"):
+    """Split on separators that sit outside (...) and [...]."""
+    out, cur, depth = [], [], 0
+    for ch in text or "":
+        if ch in "([":
+            depth += 1
+        elif ch in ")]" and depth:
+            depth -= 1
+        if depth == 0 and ch in seps:
+            out.append("".join(cur))
+            cur = []
+        else:
+            cur.append(ch)
+    out.append("".join(cur))
+    return [p.strip() for p in out if p.strip()]
+
+
+def _scope_paths(text):
+    """Scope entries with a trailing parenthetical note dropped: 'a.lua (x block)' -> 'a.lua'."""
+    out = []
+    for e in _split_list(text):
+        m = re.match(r"^(\S+?)\s*\(.*\)$", e)
+        out.append(m.group(1) if m else e)
+    return out
 
 
 def _deps(text):
     """'#12', '12' -> int 12. Any other non-empty token (e.g. 'org/repo#3') stays
     a raw string so lint reports it as an unclosed dependency (fails safe)."""
     out = []
-    for tok in _split_list(text):
+    for tok in _split_list(text, ",;\n"):
         m = re.fullmatch(r"#?(\d+)", tok)
         out.append(int(m.group(1)) if m else tok)
     return out
@@ -161,12 +218,13 @@ def _pos_int(v):
 
 
 class Board:
-    def __init__(self, transport, cfg, rest=None):
+    def __init__(self, transport, cfg, rest=None, api=None):
         if cfg.get("project_number") is None:
             raise ValueError("board.json: project_number is not set (null); set it to the Projects v2 number")
         self.transport = transport
         self.cfg = cfg
         self.rest = rest
+        self.api = api  # api(method, path) for GET/DELETE; label_events() and remove_label() need it
         self.fields = dict(DEFAULT_FIELDS)
         self.fields.update(cfg.get("fields") or {})
         self.project_id = None
@@ -190,6 +248,12 @@ class Board:
                 if c:
                     cards.append(c)
             if not items["pageInfo"]["hasNextPage"]:
+                by_title = {}
+                for c in cards:
+                    by_title.setdefault(c["title"].strip().lower(), c["number"])
+                for c in cards:
+                    c["depends_on"] = [by_title.get(d.strip().lower(), d) if isinstance(d, str) else d
+                                       for d in c["depends_on"]]
                 return cards
             cursor = items["pageInfo"]["endCursor"]
 
@@ -230,19 +294,24 @@ class Board:
             "state": (content.get("state") or "").lower(),
             "archived": bool(node.get("isArchived")),
             "author": (content.get("author") or {}).get("login"),
+            "labels": [l["name"] for l in ((content.get("labels") or {}).get("nodes") or []) if l and l.get("name")],
             "status": raw("status"), "item_id": node["id"],
             "goal": raw("goal") or "", "acceptance": raw("acceptance") or "",
-            "scope": _split_list(raw("scope")),
+            "scope": _scope_paths(raw("scope")),
             "est_tokens": _pos_int(raw("est_tokens")),
             "priority": _priority(raw("priority")),
             "depends_on": _deps(raw("depends_on")),
             "session": (raw("session") or "").strip() if isinstance(raw("session"), str) else "",
             "session_ref": parse_session(raw("session") if isinstance(raw("session"), str) else ""),
             "ready_since": stamps.get(self.fields["status"]) or node.get("updatedAt"),
+            "status_ts": parse_iso(stamps.get(self.fields["status"])),
         }
         for k in LOWER_KEYS:
             v = raw(k)
             card[k] = v.lower() if isinstance(v, str) else v
+        why = raw("why")
+        card["why"] = why if isinstance(why, str) else ""
+        self.__dict__.setdefault("_why_seen", {})[node["id"]] = card["why"]
         return card
 
     # ---- writes ----
@@ -259,8 +328,24 @@ class Board:
         self.transport(MUTATION, {"project": self.project_id, "item": item_id,
                                   "field": f["id"], "value": value})
 
-    def set_status(self, item_id, column_name):
+    def set_status(self, item_id, column_name, why=None):
         self.set_field(item_id, "status", column_name)
+        if why is not None:
+            self.set_why(item_id, why)
+
+    def set_why(self, item_id, text):
+        """One-line reason for the card's column. Skipped (no API call) when unchanged."""
+        text = " ".join(str(text).split())
+        if len(text) > WHY_MAX:
+            text = text[:WHY_MAX - 1] + "…"
+        seen = self.__dict__.setdefault("_why_seen", {})
+        if seen.get(item_id) == text:
+            return
+        try:  # Why is cosmetic: a failed write must never break a status decision or the tick
+            self.set_field(item_id, "why", text)
+        except Exception:
+            return  # not recorded as seen, so the next call retries
+        seen[item_id] = text
 
     def set_field(self, item_id, field, value):
         f = self._field(field)
@@ -285,3 +370,76 @@ class Board:
         if self.rest is None:
             raise ValueError("Board has no rest callable; pass rest=gh_rest()")
         self.rest("repos/%s/issues/%d/comments" % (self.cfg["repo"], issue_number), {"body": body})
+
+    def _api(self):
+        if self.api is None:
+            raise ValueError("Board has no api callable; pass api=gh_api()")
+        return self.api
+
+    def label_events(self, issue_number):
+        """labeled/unlabeled events from the issue events API, oldest first: each has event, label{name},
+        actor{login}, created_at (who added a label is only known here, not on the card query)."""
+        evs = self._api()("GET", "repos/%s/issues/%d/events" % (self.cfg["repo"], issue_number)) or []
+        return [e for e in evs if isinstance(e, dict) and e.get("event") in ("labeled", "unlabeled")]
+
+    def remove_label(self, issue_number, name):
+        self._api()("DELETE", "repos/%s/issues/%d/labels/%s" % (self.cfg["repo"], issue_number, quote(name, safe="")))
+
+
+def check_cards(board, closed_issues, owner, open_agent_prs, wont="Won't do"):
+    """Read-only lint of every card not Done/Won't do. Returns ['#n title: error', ...]."""
+    import policy
+    pol = policy.load_policy()
+    cards = board.read()
+    nums = {c["number"] for c in cards}
+    closed = set(closed_issues) | {c["number"] for c in cards if c.get("status") == "Done"}
+    problems = []
+    for c in cards:
+        if c.get("status") in ("Done", wont):
+            continue
+        c = dict(c)
+        c.setdefault("poison", False)
+        ctx = {"owner": owner, "closed_issues": closed, "inflight": [],
+               "open_agent_prs": set(open_agent_prs) - {c["number"]}}
+        for e in policy.lint(c, ctx, pol):
+            m = re.match(r"dependency #(\d+) is not closed", e)
+            if m and int(m.group(1)) in nums:
+                continue  # waiting on a known open card is legitimate
+            problems.append("#%s %s: %s" % (c["number"], c["title"], e))
+    return problems
+
+
+def _gh_json(argv, default):
+    try:
+        r = subprocess.run(["gh"] + argv, capture_output=True, encoding="utf-8", timeout=60)
+        return json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else default
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return default
+
+
+def main(argv=None, transport=None, gh_json=None, cfg=None):
+    import argparse
+    ap = argparse.ArgumentParser(prog="board.py")
+    ap.add_subparsers(dest="cmd", required=True).add_parser(
+        "check-cards", help="lint every open card the way the poller will (read-only)")
+    ap.parse_args(argv)
+    cfg = cfg or load_config()
+    gh_json = gh_json or _gh_json
+    closed = {i["number"] for i in gh_json(["issue", "list", "--repo", cfg["repo"], "--state", "closed",
+                                            "--json", "number,stateReason", "--limit", "500"], [])
+              if i.get("stateReason") != "NOT_PLANNED"}
+    prs = set()
+    for pr in gh_json(["pr", "list", "--repo", cfg["repo"], "--state", "open", "--json",
+                       "headRefName", "--limit", "200"], []):
+        m = re.match(r"agent/(\d+)-", pr.get("headRefName") or "")
+        if m:
+            prs.add(int(m.group(1)))
+    board = Board(transport or gh_transport(), cfg)
+    problems = check_cards(board, closed, cfg["owner"], prs, cfg.get("wont_do_status", "Won't do"))
+    print("\n".join(problems) if problems else "all cards ok")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    import sys
+    sys.exit(main(sys.argv[1:]))

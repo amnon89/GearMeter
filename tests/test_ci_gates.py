@@ -128,6 +128,16 @@ class MergeGateDone(unittest.TestCase):
         src = open(cli.__file__, encoding="utf-8").read()
         self.assertIn('merge_gate(a[0], "--done" in a[1:])', src)
 
+    def test_gate_output_reports_ci_state(self):
+        import cli
+        ok = {"status": "COMPLETED", "conclusion": "SUCCESS"}
+        self.assertEqual(cli.ci_state([ok]), "green")
+        self.assertEqual(cli.ci_state([ok, {"status": "COMPLETED", "conclusion": "FAILURE"}]), "red")
+        self.assertEqual(cli.ci_state([ok, {"status": "IN_PROGRESS", "conclusion": None}]), "pending")
+        self.assertEqual(cli.ci_state([]), "pending")
+        _, out = self.run_gate(True)
+        self.assertIn('"ci": "green"', out)
+
 
 class Weights(unittest.TestCase):
     def test_flags_big_move_only(self):
@@ -211,7 +221,8 @@ class Package(unittest.TestCase):
             r = self.run_cli("package", d)
             self.assertEqual(r.returncode, 0, r.stderr)
             names = zipfile.ZipFile(r.stdout.strip()).namelist()
-            self.assertEqual(sorted(names), ["UpgradeScout/UpgradeScout.lua", "UpgradeScout/UpgradeScout.toc"])
+            self.assertEqual(sorted(names), ["UpgradeScout/Media/UpgradeScout-icon.tga", "UpgradeScout/UpgradeScout.lua",
+                                           "UpgradeScout/UpgradeScout.toc"])
 
 
 if __name__ == "__main__":

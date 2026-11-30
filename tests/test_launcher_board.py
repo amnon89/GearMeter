@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Pins tools/agent/board.py against a fake transport (no network)."""
+import contextlib
+import io
 import os
 import sys
 import unittest
@@ -159,6 +161,45 @@ class T(unittest.TestCase):
                              "value": {"singleSelectOptionId": "O_prog"}})
         self.assertEqual(len(f.calls), 2)
 
+    def why_board(self, current=None):
+        fields = FIELDS + [{"__typename": "ProjectV2Field", "id": "F_why", "name": "Why", "dataType": "TEXT"}]
+        vals = [tv("Why", current)] if current is not None else []
+        p = page([issue_item(7, vals)])
+        p["user"]["projectV2"]["fields"]["nodes"] = fields
+        f = Fake(p)
+        b = B.Board(f, CFG)
+        cards = b.read()
+        return b, f, cards
+
+    def test_set_status_with_why_writes_both_and_skips_unchanged(self):
+        b, f, cards = self.why_board()
+        self.assertEqual(cards[0]["why"], "")
+        f.responses.extend([{}, {}, {}, {}])
+        b.set_status("PVTI_7", "Ready", why="Waiting: max_parallel 3 reached")
+        self.assertEqual([c[1]["field"] for c in f.calls[1:]], ["F_status", "F_why"])
+        self.assertEqual(f.calls[-1][1]["value"], {"text": "Waiting: max_parallel 3 reached"})
+        b.set_why("PVTI_7", "Waiting: max_parallel 3 reached")  # unchanged: no API call
+        self.assertEqual(len(f.calls), 3)
+        b.set_why("PVTI_7", "Ready: next tick")
+        self.assertEqual(len(f.calls), 4)
+
+    def test_set_why_skips_value_already_on_board_and_truncates(self):
+        b, f, cards = self.why_board(current="Ready: next tick")
+        self.assertEqual(cards[0]["why"], "Ready: next tick")
+        b.set_why("PVTI_7", "Ready: next tick")
+        self.assertEqual(len(f.calls), 1)
+        f.responses.append({})
+        b.set_why("PVTI_7", "x" * 300)
+        self.assertEqual(len(f.calls[-1][1]["value"]["text"]), B.WHY_MAX)
+
+    def test_why_write_failure_is_swallowed_and_retried(self):
+        b, f, _ = self.why_board()
+        b.set_why("PVTI_7", "Ready: next tick")  # no queued response: the Fake raises IndexError
+        self.assertEqual(len(f.calls), 2)
+        f.responses.append({})
+        b.set_why("PVTI_7", "Ready: next tick")  # not recorded as seen: tried again
+        self.assertEqual(len(f.calls), 3)
+
     def test_set_status_case_insensitive(self):
         b, f, _ = self.read_one()
         f.responses.append({})
@@ -205,6 +246,32 @@ class T(unittest.TestCase):
         b.comment(7, "hi")
         self.assertEqual(calls, [("repos/amnon89/GearMeter/issues/7/comments", {"body": "hi"})])
 
+    def test_labels_read_from_card_query(self):
+        item = issue_item(9, [])
+        item["content"]["labels"] = {"nodes": [{"name": "plan-approval"}, {"name": "approved"}]}
+        _, f, (c,) = self.read_one(item)
+        self.assertIn("labels(first: 50) { nodes { name } }", f.calls[0][0])
+        self.assertEqual(c["labels"], ["plan-approval", "approved"])
+        _, _, (c,) = self.read_one(issue_item(9, []))
+        self.assertEqual(c["labels"], [])
+
+    def test_label_events_and_remove_label(self):
+        calls = []
+        evs = [{"event": "labeled", "label": {"name": "approved"}, "actor": {"login": "amnon89"},
+                "created_at": "2026-01-01T00:00:00Z"}, {"event": "renamed"},
+               {"event": "unlabeled", "label": {"name": "approved"}, "actor": {"login": "x"}}]
+        b = B.Board(Fake(), CFG, api=lambda m, p: calls.append((m, p)) or (evs if m == "GET" else {}))
+        self.assertEqual([e["event"] for e in b.label_events(7)], ["labeled", "unlabeled"])
+        b.remove_label(7, "approved")
+        self.assertEqual(calls, [("GET", "repos/amnon89/GearMeter/issues/7/events"),
+                                 ("DELETE", "repos/amnon89/GearMeter/issues/7/labels/approved")])
+        with self.assertRaises(ValueError):
+            B.Board(Fake(), CFG).label_events(7)
+
+    def test_json_seq_flattens_pages(self):
+        self.assertEqual(B._json_seq('[1,2]\n[3]'), [1, 2, 3])
+        self.assertEqual(B._json_seq(''), [])
+
     def test_unset_project_number(self):
         with self.assertRaises(ValueError):
             B.Board(Fake(), dict(CFG, project_number=None))
@@ -214,7 +281,7 @@ class T(unittest.TestCase):
         self.assertEqual((cfg["owner"], cfg["owner_type"]), ("amnon89", "user"))
         self.assertEqual(cfg["project_number"], 2)  # "Addon Implementation", checked live 2026-11-28
         self.assertEqual(cfg["fields"]["est_tokens"], "Est. tokens")  # real board spelling
-        self.assertEqual(len(cfg["fields"]), 13)  # + Session (poller-written map)
+        self.assertEqual(len(cfg["fields"]), 15)  # + Session (poller-written map), + Why, + In column
 
     def test_card_feeds_policy_lint(self):
         _, _, (c,) = self.read_one()
@@ -303,6 +370,72 @@ class R(unittest.TestCase):
             with self.assertRaises(RuntimeError) as cm:
                 B.gh_rest()("p", {})
             self.assertIn("boom", str(cm.exception))
+
+
+def _titled(item, title):
+    item["content"]["title"] = title
+    return item
+
+
+def _with(item, **repl):
+    """Copy of an issue item with field text values replaced (name -> text)."""
+    vals = [v for v in item["fieldValues"]["nodes"] if v["field"]["name"] not in repl]
+    vals += [tv(k, t) for k, t in repl.items()]
+    return dict(item, fieldValues={"nodes": vals})
+
+
+class TestCardAuthoring(unittest.TestCase):
+    def read(self, *items):
+        return B.Board(Fake(page(list(items))), CFG).read()
+
+    def test_split_ignores_commas_in_parens(self):
+        self.assertEqual(B._split_list("UpgradeScout.lua (new Equip do-block, ev OnEvent branch), tests/run76.lua"),
+                         ["UpgradeScout.lua (new Equip do-block, ev OnEvent branch)", "tests/run76.lua"])
+        self.assertEqual(B._split_list("a, b\nc [x, y]"), ["a", "b", "c [x, y]"])
+
+    def test_scope_parenthetical_stripped(self):
+        item = _with(FULL, Scope="UpgradeScout.lua (new Equip do-block, ev OnEvent branch), tests/run76.lua")
+        (c,) = self.read(item)
+        self.assertEqual(c["scope"], ["UpgradeScout.lua", "tests/run76.lua"])
+
+    def test_deps_by_title_resolved(self):
+        a = _titled(_with(FULL, **{"Depends on": ""}), "Equip diff 1/6: snapshot + diff engine (no UI)")
+        b = _titled(issue_item(8, [tv("Depends on", " equip DIFF 1/6: snapshot + diff engine (no UI) ; #3")]), "other")
+        cards = {c["number"]: c for c in self.read(a, b)}
+        self.assertEqual(cards[8]["depends_on"], [7, 3])
+
+    def test_unresolved_title_stays_string(self):
+        (c,) = self.read(_with(FULL, **{"Depends on": "No such card, #4"}))
+        self.assertEqual(c["depends_on"], ["No such card", 4])
+
+    def test_semicolon_deps(self):
+        self.assertEqual(B._deps("#1; 2;#3, #4"), [1, 2, 3, 4])
+
+    def _check(self, *items, closed=()):
+        items = [_with(i, Scope="tools/a.py, src/x") if i is FULL else i for i in items]
+        gh = lambda argv, default: ([{"number": n} for n in closed] if argv[0] == "issue" else default)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = B.main(["check-cards"], transport=Fake(page(list(items))), gh_json=gh, cfg=CFG)
+        return rc, out.getvalue()
+
+    def test_check_cards_flags_missing_est_tokens(self):
+        bad = _with(FULL, Scope="tools/a.py")
+        bad["fieldValues"]["nodes"] = [v for v in bad["fieldValues"]["nodes"] if v["field"]["name"] != "Est. tokens"]
+        rc, out = self._check(bad, closed=(12, 15))
+        self.assertEqual(rc, 1)
+        self.assertIn("#7 t7: est_tokens must be a positive int", out)
+
+    def test_check_cards_all_ok(self):
+        rc, out = self._check(FULL, closed=(12, 15))
+        self.assertEqual((rc, out.strip()), (0, "all cards ok"))
+
+    def test_check_cards_waiting_on_open_card_ok_unknown_dep_not(self):
+        rc, out = self._check(FULL, issue_item(12, [sv("Status", "In progress")]), closed=(15,))
+        self.assertNotIn("dependency #12", out)
+        rc, out = self._check(FULL, closed=(15,))
+        self.assertEqual(rc, 1)
+        self.assertIn("dependency #12 is not closed", out)
 
 
 class TestParseSession(unittest.TestCase):

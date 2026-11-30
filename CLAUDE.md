@@ -209,13 +209,22 @@ stops and reports instead of changing them:
   `-Task <id>`, no `.toc` bump there. Exit code 2 = another task holds the
   validation lock: report and stop, never delete the lock. On a deploy
   failure or hash MISMATCH, report verbatim and stop.
+- **Bot identity:** the poller acts as `gearmeterbot`, so agent PRs and comments come from it and
+  Amnon can formally approve them. Owner-authored cards are claimable; a bot-authored card only
+  with label `owner-ok` applied by the owner (checked on the issue timeline).
 - **Merging:** dragging a card to Done is the merge approval. With `merge_on_done: true` in
   `tools/agent/poller.json`, the poller runs `tools/ci/cli.py merge-gate <pr> --done` from its own
   checkout and squash-merges on `merge`; protected paths, weight, schema and CI rules still block
   (card -> Blocked + PR comment). `merge.yml` stays the shift:auto + review-APPROVE path.
 - Never commit or push without the user's explicit approval. One exception:
   the board poller may push `agent/<n>-<slug>` branches and open PRs without
-  asking. Merging still needs Amnon's drag of the card to Done.
+  asking, and it merges (merge commit) an agent PR that passes all gates:
+  reviewer APPROVE, runner proof, CI green. It escalates to Amnon (Awaiting
+  approval, one comment with the reason) instead when: the card is tier hard
+  or labeled `risk:high`/`plan-approval`; the diff touches `UpgradeScout.lua`,
+  `UpgradeScout.toc` or deploy scripts, or files outside the card's Scope; the
+  reviewer wrote an `ESCALATE: <reason>` line; or CI or the merge fails twice.
+  Dragging an escalated card to Done stays the manual merge override.
 
 ## Communication
 - Talk to me like a peer engineer. Plain words, no pleasantries, no apologies.
