@@ -47,6 +47,16 @@ class FakeBoard:
     def comment(self, n, body):
         self.calls.append(("comment", n, body))
 
+    def add_label(self, n, name):
+        self.calls.append(("add_label", n, name))
+        c = self.card(n)
+        c["labels"] = list(c.get("labels") or []) + [name]
+
+    def remove_label(self, n, name):
+        self.calls.append(("remove_label", n, name))
+        c = self.card(n)
+        c["labels"] = [x for x in (c.get("labels") or []) if x != name]
+
     def comments(self, n):
         return [c[2] for c in self.calls if c[0] == "comment" and c[1] == n]
 
@@ -65,6 +75,13 @@ class FakeDeps:
         self.next_id = 100
         self.gate_calls, self.gate_out = [], {"action": "merge", "reasons": []}
         self.login, self.timeline = "gearmeterbot", []
+        self.texts, self.hashes, self.git_diff_rc = {}, {}, None  # fake files: path -> text / sha256; diff rc override
+
+    def read_text(self, path):
+        return self.texts.get(path)
+
+    def file_sha256(self, path):
+        return self.hashes.get(path)
 
     def gate(self, pr, cwd):
         self.gate_calls.append((pr, cwd))
@@ -77,6 +94,8 @@ class FakeDeps:
         self.git_calls.append((list(argv), cwd))
         if self.git_fail and self.git_fail in argv:
             return 1, "boom"
+        if argv and argv[0] == "diff" and self.git_diff_rc is not None:
+            return self.git_diff_rc, ""
         return 0, ""
 
     def gh(self, argv):
@@ -280,7 +299,7 @@ class TestPipeline(Base):
 
 class TestClaiming(Base):
     def test_lint_failure_blocks_with_one_comment(self):
-        self.claim(mkcard(5, goal="", est_tokens=None))
+        self.claim(mkcard(5, goal="", est_tokens=None, author="someone"))  # a real blocker plus missing fields
         self.assertEqual(self.board.card(5)["status"], "Blocked")
         cm = self.board.comments(5)
         self.assertEqual(len(cm), 1)
@@ -289,6 +308,195 @@ class TestClaiming(Base):
         self.assertFalse(self.p.active())
         self.tick()
         self.assertEqual(len(self.board.comments(5)), 1)  # Blocked cards are not re-linted
+
+    # ---- planner stage (#14) ----
+    def test_missing_only_fields_goes_to_planning_not_blocked(self):
+        self.claim(mkcard(5, goal="", est_tokens=None))
+        self.assertEqual(self.board.card(5)["status"], "Planning")
+        self.assertNotIn("Blocked", self.board.statuses(5))
+        cm = self.board.comments(5)
+        self.assertEqual(len(cm), 1)
+        self.assertIn("missing field 'goal'", cm[0])
+        self.assertFalse(self.p.active())
+        self.assertEqual([e["event"] for e in self.ledger()].count("to_planning"), 1)
+
+    def test_not_owner_card_with_missing_fields_stays_blocked(self):
+        self.claim(mkcard(5, goal="", author="stranger"))
+        self.assertEqual(self.board.card(5)["status"], "Blocked")
+        self.assertNotIn("Planning", self.board.statuses(5))
+
+    def test_planner_runs_once_per_issue_edit(self):
+        self.claim(mkcard(5, goal=""))
+        self.tick()  # Planning -> planner job
+        job = self.job(5, "planner")
+        self.assertEqual((job["model"], job["effort"], job["agent"]), ("opus", "medium", "architect"))
+        self.assertNotIn("json_schema", job)  # worker.build_cmd never passes --json-schema: no false claim
+        self.finish(5, "planner", line="RESULT: BLOCKED which file?", text="RESULT: BLOCKED which file?")
+        self.tick()
+        self.assertEqual(self.board.card(5)["status"], "Blocked")
+        self.assertIn("planner failed", self.board.comments(5)[-1])
+        self.board.card(5)["status"] = "Planning"  # dragged back without editing the issue
+        for ext in ("result", "job"):
+            os.remove(os.path.join(self.cfg["job_dir"], "card-5-planner.%s.json" % ext))
+        self.tick()
+        self.assertFalse(os.path.exists(os.path.join(self.cfg["job_dir"], "card-5-planner.job.json")))
+        self.assertEqual([e["event"] for e in self.ledger()].count("plan_start"), 1)
+        self.board.card(5)["body"] = "edited: goal is X"  # an issue edit re-plans
+        self.tick()
+        self.assertEqual([e["event"] for e in self.ledger()].count("plan_start"), 2)
+
+    def test_profile_card_planner_is_opus_high_researcher(self):
+        self.claim(mkcard(5, goal="", type="profile"))
+        self.tick()
+        job = self.job(5, "planner")
+        self.assertEqual((job["model"], job["effort"], job["agent"]), ("opus", "high", "researcher"))
+
+    def _plan(self, **fields):
+        t = {"title": "t", "goal": "g", "scope": ["tools/agent/f5.py"], "anchors": [], "tier": "easy",
+             "acceptance": "python tests/test_x.py", "type": "impl", "level": "light", "model": "sonnet",
+             "effort": "medium", "est_tokens": 40000, "depends_on": [], "routing_reason": "small impl",
+             "baseline_passes": False}
+        t.update(fields)
+        return t
+
+    def _finish_plan(self, n, plan):
+        text = "plan\n```json\n%s\n```\nRESULT: DONE" % json.dumps(plan)
+        self.finish(n, "planner", text=text)
+
+    def test_easy_single_self_plan_goes_back_to_ready(self):
+        self.cfg["plan_root"] = os.path.join(self.tmp, "norepo")  # no repo: skip the re-search
+        self.p.cfg["plan_root"] = self.cfg["plan_root"]
+        self.claim(mkcard(5, goal=""))
+        self.tick()
+        self._finish_plan(5, {"kind": "self", "changes": [], "impact": [], "excluded": [], "questions": [],
+                              "routing_reason": "easy impl", "fields": self._plan()})
+        self.tick()
+        self.assertIn("Ready", self.board.statuses(5))
+        self.assertIn(("field", "I5", "goal", "g"), self.board.calls)
+        self.assertIn("**Plan**", self.board.comments(5)[-1])
+
+    def test_children_wait_for_owner_approve(self):
+        self.p.cfg["plan_root"] = os.path.join(self.tmp, "norepo")
+        made = []
+
+        def gh(argv, orig=self.deps.gh):
+            if argv[:2] == ["issue", "create"]:
+                made.append(argv)
+                return 0, "https://github.com/amnon89/GearMeter/issues/%d\n" % (60 + len(made))
+            if argv[:2] == ["project", "item-add"]:
+                return 0, json.dumps({"id": "C%d" % (60 + len(made))})
+            if argv[:2] == ["issue", "edit"]:
+                return 0, ""
+            return orig(argv)
+        self.deps.gh = gh
+        self.claim(mkcard(5, goal=""))
+        self.tick()
+        kids = [self._plan(title="a", tier="medium"), self._plan(title="b", tier="medium", after=[0])]
+        self._finish_plan(5, {"kind": "children", "changes": [], "impact": [], "excluded": [], "questions": [],
+                              "routing_reason": "two steps", "children": kids})
+        self.tick()
+        self.assertEqual(len(made), 2)
+        self.assertEqual(self.board.card(5)["status"], "Blocked")
+        self.assertIn(("field", "C61", "status", "Backlog"), self.board.calls)
+        self.assertIn(("field", "C62", "depends_on", "#61"), self.board.calls)
+        self.tick()
+        self.assertNotIn(("status", "C61", "Ready"), self.board.calls)  # no approval yet
+        self.deps.comments.append({"id": 1, "body": "looks good\n/approve", "user": {"login": "amnon89"},
+                                   "created_at": "2099-01-01T00:00:00Z"})
+        self.tick()
+        self.assertIn(("status", "C61", "Ready"), self.board.calls)
+        self.assertIn(("status", "C62", "Ready"), self.board.calls)
+
+    def test_planner_job_uses_fenced_json_path(self):
+        # The real worker command line for the planner job: no --json-schema, so the schema must be in the prompt
+        # and the plan comes back as a ```json block that extract_plan reads.
+        import plan_apply as PA
+        self.claim(mkcard(5, goal=""))
+        self.tick()
+        job = self.job(5, "planner")
+        cmd = W.build_cmd(job, ["claude"], "EMPTY")
+        self.assertNotIn("--json-schema", cmd)
+        self.assertEqual(cmd[cmd.index("--model") + 1], "opus")
+        self.assertIn(json.dumps(PA.load_schema(), separators=(",", ":"), sort_keys=True), job["prompt"])
+        self.assertIn("```json", job["prompt"])
+        plan = {"kind": "failed", "changes": [], "impact": [], "excluded": [], "questions": ["q"],
+                "routing_reason": "r"}
+        self.assertEqual(PA.extract_plan({"result": "x\n```json\n%s\n```\nRESULT: DONE" % json.dumps(plan)}), plan)
+
+    def test_failed_plan_posts_planner_questions(self):
+        self.p.cfg["plan_root"] = os.path.join(self.tmp, "norepo")
+        self.claim(mkcard(5, goal=""))
+        self.tick()
+        self._finish_plan(5, {"kind": "failed", "changes": [], "impact": [], "excluded": [],
+                              "questions": ["Which tooltip line?", "Is bag scanning in scope?"],
+                              "routing_reason": "cannot route"})
+        self.tick()
+        self.assertEqual(self.board.card(5)["status"], "Blocked")
+        cm = self.board.comments(5)[-1]
+        self.assertIn("planner failed, nothing created", cm)
+        self.assertIn("Planner questions:\n- Which tooltip line?\n- Is bag scanning in scope?", cm)
+        self.assertEqual(self.p.state["plans"]["5"]["status"], "failed")
+
+    def test_second_child_create_failure_lists_orphan_and_blocks(self):
+        self.p.cfg["plan_root"] = os.path.join(self.tmp, "norepo")
+        made = []
+
+        def gh(argv, orig=self.deps.gh):
+            if argv[:2] == ["issue", "create"]:
+                made.append(argv)
+                if len(made) == 2:
+                    return 1, "HTTP 502"
+                return 0, "https://github.com/amnon89/GearMeter/issues/61\n"
+            if argv[:2] == ["project", "item-add"]:
+                return 0, json.dumps({"id": "C61"})
+            if argv[:2] == ["issue", "edit"]:
+                return 0, ""
+            return orig(argv)
+        self.deps.gh = gh
+        self.claim(mkcard(5, goal=""))
+        self.tick()
+        kids = [self._plan(title="a", tier="medium"), self._plan(title="b", tier="medium")]
+        self._finish_plan(5, {"kind": "children", "changes": [], "impact": [], "excluded": [], "questions": [],
+                              "routing_reason": "two steps", "children": kids})
+        self.tick()
+        self.assertEqual(len(made), 2)
+        self.assertEqual(self.board.card(5)["status"], "Blocked")
+        cm = self.board.comments(5)[-1]
+        self.assertIn("planner failed part-way", cm)
+        self.assertIn("HTTP 502", cm)
+        self.assertIn("already created, close or adopt: #61", cm)
+        st = self.p.state["plans"]["5"]
+        self.assertEqual((st["status"], st["created"]), ("failed", [61]))
+        self.tick()  # not re-applied, not re-planned without an edit
+        self.assertEqual(len(made), 2)
+
+    def test_stale_planner_without_result_blocks(self):
+        self.claim(mkcard(5, goal=""))
+        self.tick()
+        jp = os.path.join(self.cfg["job_dir"], "card-5-planner.job.json")
+        self.assertTrue(os.path.exists(jp))
+        limit = self.p.cfg["timeout_s"] + self.p.cfg["stall_s"]
+        self.tick(dt=limit - 120)
+        self.assertEqual(self.board.card(5)["status"], "Planning")  # still inside the window
+        self.tick(dt=300)
+        self.assertEqual(self.board.card(5)["status"], "Blocked")
+        self.assertIn("planner produced no result within %ds" % limit, self.board.comments(5)[-1])
+        self.assertFalse(os.path.exists(jp))  # withdrawn: no Opus spend after Blocked
+        self.assertEqual([e["event"] for e in self.ledger()].count("plan_stale"), 1)
+        self.tick()
+        self.assertEqual([e["event"] for e in self.ledger()].count("plan_start"), 1)
+
+    def test_planner_day_cap_waits(self):
+        cap = self.p.pol["planner"]
+        self.p.state["plan_spend"] = [[self.deps.t, cap["day_cap"] - cap["est_tokens"] + 1]]
+        self.claim(mkcard(5, goal=""))
+        self.tick()
+        self.assertEqual(self.board.card(5)["status"], "Planning")
+        self.assertFalse(os.path.exists(os.path.join(self.cfg["job_dir"], "card-5-planner.job.json")))
+        self.assertIn(("I5", "Waiting: planner day cap"), self.board.whys)
+        self.assertNotIn("plan_start", [e["event"] for e in self.ledger()])
+        self.tick(dt=86400)  # the window rolls off: the planner starts
+        self.assertTrue(os.path.exists(os.path.join(self.cfg["job_dir"], "card-5-planner.job.json")))
 
     def test_max_parallel_caps_claims(self):
         self.claim(mkcard(1), mkcard(2), mkcard(3))
@@ -1179,6 +1387,145 @@ class TestBotIdentity(Base):
         self.deps.timeline = [self._ev("labeled", "amnon89")]
         self.claim(mkcard(1, author="gearmeterbot"))
         self.assertIn(1, self.p.active())
+
+
+class TestDeployedLabel(Base):
+    TIP = "-- build A\n"
+    SHA = __import__("hashlib").sha256(TIP.encode()).hexdigest()
+    LOCK, HIST, INST = "L/validation.lock", "H", "I"
+    REC = os.path.join("H", "installed.json")
+    FILE = os.path.join("I", "GearMeter.lua")
+
+    def setUp(self):
+        super().setUp()
+        self.p.cfg.update(validation_lock=self.LOCK, deploy_history_dir=self.HIST, install_dir=self.INST,
+                          deploy_hash_file="GearMeter.lua")
+        self.set_world()
+
+    def set_world(self, task="5", via="validation", rec_sha=None, inst_sha=None, diff_rc=0, dirty=False):
+        d = self.deps
+        d.texts[self.LOCK] = json.dumps({"task": task, "branch": "agent/5-x", "files": {"GearMeter.lua": self.SHA}})
+        d.texts[self.REC] = json.dumps({"version": "1.2.3", "via": via, "commit": "abc1234",
+                                        "shippedFilesDirty": dirty,
+                                        "files": {"GearMeter.lua": rec_sha or self.SHA}})
+        d.hashes[self.FILE] = inst_sha or self.SHA
+        d.git_diff_rc = diff_rc
+
+    def labeled(self):
+        return "deployed" in (self.board.card(5).get("labels") or [])
+
+    def start(self, status="Testing", **kw):
+        self.board.cards.append(mkcard(5, status=status, **kw))
+        self.tick()
+
+    def test_all_hold_adds_label_and_one_comment_across_ticks(self):
+        self.start()
+        self.tick()
+        self.tick()
+        self.assertTrue(self.labeled())
+        cm = self.board.comments(5)
+        self.assertEqual(len(cm), 1)
+        self.assertIn("Deployed for testing: `agent/5-x` installed as `1.2.3`, GearMeter.lua sha256 "
+                      + self.SHA[:12] + " verified.", cm[0])
+        self.assertEqual([e["event"] for e in self.ledger() if e["event"].startswith("deployed")], ["deployed_on"])
+
+    def test_branch_moved_removes_label_with_comment_once(self):
+        self.start()
+        self.set_world(diff_rc=1)
+        self.tick()
+        self.tick()
+        self.assertFalse(self.labeled())
+        cm = self.board.comments(5)
+        self.assertEqual(len(cm), 2)
+        self.assertIn("branch moved", cm[1])
+        self.assertIn("deployed_off", [e["event"] for e in self.ledger()])
+
+    def test_diff_rc0_stays_deployed_when_other_files_changed(self):
+        self.start()  # origin has later commits touching other files: file diff is quiet (rc 0)
+        self.tick()
+        self.assertTrue(self.labeled())
+        diffs = [a for a, _ in self.deps.git_calls if a[0] == "diff"]
+        self.assertEqual(diffs[0], ["diff", "--quiet", "abc1234", "origin/agent/5-x", "--", "GearMeter.lua"])
+        self.assertEqual(len(self.board.comments(5)), 1)
+
+    def test_branch_without_hash_file_not_added(self):
+        self.deps.git_fail = "cat-file"  # e.g. a branch from before a file rename: diff would be quiet
+        self.start()
+        self.assertFalse(self.labeled())
+        self.assertEqual(self.board.comments(5), [])
+
+    def test_dirty_deploy_not_added(self):
+        self.set_world(dirty=True)
+        self.start()
+        self.assertFalse(self.labeled())
+
+    def test_diff_error_rc128_leaves_label_unchanged(self):
+        self.start()
+        self.set_world(diff_rc=128)
+        self.tick()
+        self.assertTrue(self.labeled())
+        self.assertEqual(len(self.board.comments(5)), 1)
+
+    def test_other_task_holds_lock_removes(self):
+        self.start()
+        self.set_world(task="6")
+        self.tick()
+        self.assertFalse(self.labeled())
+        self.assertIn("another task", self.board.comments(5)[-1])
+
+    def test_not_added_when_record_via_wrong_or_file_differs(self):
+        self.set_world(via="manual")
+        self.start()
+        self.assertFalse(self.labeled())
+        self.set_world(inst_sha="0" * 64)
+        self.tick()
+        self.assertFalse(self.labeled())
+        self.set_world(rec_sha="1" * 64)
+        self.tick()
+        self.assertFalse(self.labeled())
+        self.assertEqual(self.board.comments(5), [])
+
+    def test_missing_or_corrupt_lock_means_not_deployed(self):
+        self.deps.texts[self.LOCK] = "{not json"
+        self.start()
+        self.assertFalse(self.labeled())
+        del self.deps.texts[self.LOCK]
+        self.tick()
+        self.assertFalse(self.labeled())
+
+    def test_not_testing_not_added_and_removed_when_leaving(self):
+        self.start(status="In progress")
+        self.assertFalse(self.labeled())
+        self.board.card(5)["status"] = "Testing"
+        self.tick()
+        self.assertTrue(self.labeled())
+        n = len(self.board.comments(5))
+        self.board.card(5)["status"] = "Ready"
+        self.tick()
+        self.assertFalse(self.labeled())
+        self.assertEqual(len(self.board.comments(5)), n)
+
+    def test_git_error_leaves_label_unchanged_and_ledgers_once(self):
+        self.start()
+        self.assertTrue(self.labeled())
+        self.deps.git_fail = "fetch"
+        self.tick()
+        self.tick()
+        self.assertTrue(self.labeled())
+        self.assertEqual(len([e for e in self.ledger() if e["event"] == "deployed_check_failed"]), 1)
+        self.deps.git_fail = None
+        self.board.card(5)["labels"] = []
+        self.deps.git_fail = "fetch"
+        self.tick()
+        self.assertFalse(self.labeled())
+
+    def test_noop_when_config_absent(self):
+        for k in ("validation_lock", "install_dir"):
+            self.p.cfg[k] = None
+        self.start()
+        self.assertFalse(self.labeled())
+        self.assertEqual(self.board.comments(5), [])
+        self.assertFalse([c for c in self.board.calls if c[0] in ("add_label", "remove_label")])
 
 
 if __name__ == "__main__":

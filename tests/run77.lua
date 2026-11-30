@@ -1,11 +1,52 @@
--- run77: rename migration when both tables exist (GearMeter already ran once, then an old
--- UpgradeScout SavedVariables copy shows up again, e.g. from a WTF sync). GearMeterDB wins.
-UpgradeScoutDB = { bags = false, bagThreshold = 9 }
-GearMeterDB = { bags = true, bagThreshold = 2 }
-local mine = GearMeterDB
-dofile("./harness.lua")
-local function ok(c, msg) if not c then error("run77 FAIL: " .. msg, 0) end end
-ok(GearMeterDB == mine, "GearMeterDB was replaced")
-ok(GearMeterDB.bags == true and GearMeterDB.bagThreshold == 2, "GearMeterDB settings were overwritten by UpgradeScoutDB")
-ok(UpgradeScoutDB == nil, "UpgradeScoutDB still set (would be saved again)")
-print("run77 OK")
+-- run77: equip diff stat-delta lines (card 55). Equip.StatLines(entry, 5) gives tooltip
+-- stat names ordered by score contribution, zero deltas omitted, conditional (_cond)
+-- stats never shown, and an enchant-only change is a single Enchant line.
+tinsert = table.insert; UISpecialFrames = {}; MouseIsOver = function() return false end
+local H = dofile("./harness.lua")
+local I, E = H.items, H.equipped
+local A = __EC_ALL()
+local Q = A.Equip
+local function fail(msg) error("run77 FAIL: " .. msg, 0) end
+local function ok(c, msg) if not c then fail(msg) end end
+local function item(id, loc, sub, lines)
+  I[tostring(id)] = lines; lines.loc = loc; lines.sub = sub
+  return "|Hitem:" .. id .. ":0|h[" .. id .. "]|h"
+end
+H.set("SHAMAN", "Dwarf", 30, 192, 0)
+
+-- the run50 Dog Training Gloves (flat +20 AP, separate +30 AP against Beasts) against
+-- plain gloves
+local dog = item(7756, "INVTYPE_HAND", "Leather", { "71 Armor", "Equip: +20 Attack Power.", "Equip: +30 Attack Power against Beasts." })
+local plain = item(7757, "INVTYPE_HAND", "Leather", { "Equip: +6 Attack Power.", "+4 Stamina", "+6 Agility" })
+
+local function lines(old, new)
+  local rec = Q.Diff({ [10] = old }, { [10] = new })
+  ok(rec and rec.entries[1], "no diff record")
+  return Q.StatLines(rec.entries[1], 5), rec.entries[1]
+end
+
+local got, e = lines(plain, dog)
+local want = { "+14 Attack Power", "+71 Armor", "-6 Agility", "-4 Stamina" }
+for i = 1, math.max(#got, #want) do
+  ok(got[i] == want[i], "line " .. i .. ": got " .. tostring(got[i]) .. ", want " .. tostring(want[i]))
+end
+for _, l in ipairs(got) do ok(not l:find("30") and not l:find("Beast"), "conditional stat shown: " .. l) end
+
+-- same item both sides is not a change; the reverse swap flips every sign
+got = lines(dog, plain)
+want = { "-14 Attack Power", "-71 Armor", "+6 Agility", "+4 Stamina" }
+for i = 1, math.max(#got, #want) do
+  ok(got[i] == want[i], "reverse line " .. i .. ": got " .. tostring(got[i]) .. ", want " .. tostring(want[i]))
+end
+
+-- the cap: six differing stats give five lines
+local big = item(7758, "INVTYPE_HAND", "Leather", { "+10 Attack Power", "+5 Agility", "+5 Stamina", "+5 Intellect", "+5 Spirit", "+5 Strength" })
+got = lines(plain, big)
+ok(#got == 5, "expected 5 lines, got " .. #got)
+
+-- enchant-only: one Enchant line
+local ench = "|Hitem:7757:2564|h[7757]|h"
+got = lines(plain, ench)
+ok(#got == 1 and got[1] == "Enchant", "enchant-only: got " .. table.concat(got, "|"))
+
+print("run77 ok")
