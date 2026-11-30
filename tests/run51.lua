@@ -20,7 +20,7 @@ for k,v in pairs({["Mental Dexterity"]=3,["Flurry"]=2,["Thundering Strikes"]=5})
 local slotTags = {CharacterHeadSlot="Head",CharacterNeckSlot="Neck",CharacterShoulderSlot="Shoulder",CharacterBackSlot="Back",CharacterChestSlot="Chest",CharacterWristSlot="Wrist",CharacterHandsSlot="Hands",CharacterWaistSlot="Waist",CharacterLegsSlot="Legs",CharacterFeetSlot="Feet",CharacterFinger0Slot="Ring1",CharacterFinger1Slot="Ring2",CharacterTrinket0Slot="Trinket1",CharacterTrinket1Slot="Trinket2",CharacterMainHandSlot="MH",CharacterSecondaryHandSlot="OH",CharacterRangedSlot="Ranged"}
 for n, tag in pairs(slotTags) do _G[n] = Proxy(tag) end
 local panel
-CreateFrame = function(_, name, parent) local p = Proxy(parent and rawget(parent, "__tag") or "panel"); if name == "UpgradeScoutDollPanel" then panel = p end; return p end
+CreateFrame = function(_, name, parent) local p = Proxy(parent and rawget(parent, "__tag") or "panel"); if name == "GearMeterDollPanel" then panel = p end; return p end
 PaperDollFrame = Proxy("pdf"); CharacterFrame = Proxy("cf")
 GameFontNormal, GameFontDisableSmall, GameFontHighlightSmall = {}, {}, {}
 C_Timer = { After = function(_, fn) fn() end }
@@ -61,7 +61,7 @@ local function hov(s) local t = newtip(); A.AddCompare(t, d.rows[s].link); dump(
 -- criteria 1 and 2
 if panel then rawset(panel, "h", nil) end
 A.RefreshDoll()
-assert(panel, "panel UpgradeScoutDollPanel was never created")
+assert(panel, "panel GearMeterDollPanel was never created")
 for _, l in ipairs(log) do assert(not l:find("Number = % lost", 1, true), "legend still shown: " .. l) end
 local rowCount = math.max(math.min(#d.upList, 4), 1)
 local want = 46 + rowCount * 30 + 16

@@ -24,7 +24,7 @@ Status: proposed 2026-11-28 (architect). Replaces `launcher-design.md` (v1), whi
 | In progress | — | poller |
 | Blocked | no | poller (question in a comment) |
 | Awaiting approval | no | poller |
-| Testing | deploys the card's branch | Amnon |
+| Testing | deploys the card's branch; the poller labels it `deployed` while that build is installed and verified | Amnon |
 | Done | merges | Amnon |
 
 Rules: Backlog → Ready directly is fine. A card with missing fields gets an architect **plan stage** first (tier, verification level, model, effort, scope, acceptance test), then runs. Answering a Blocked card = comment, then drag to Ready. Rework = comment on the card, drag it from Awaiting approval or Testing back to Ready; the next run gets the comment. Dragging a card out of In progress **stops its run** (the worker kills the process) and keeps the branch. An open PR holds its card's scope lock only while the card's Status is not in `lock_release_statuses` (default Blocked, Backlog, Triage), so a parked card does not stall others.
@@ -51,7 +51,7 @@ End state: Awaiting approval, with the PR link, the in-game plan (Full/Hard) and
 
 1. Ready cards: lint (as v1 §4.2 minus labels and shifts), order, check caps and scope locks, claim (Status → In progress, ledger line), write a job for the worker.
 2. In progress: collect finished stages, push the branch, start the next stage or move the card. A card dragged elsewhere → tell the worker to stop it.
-3. Testing: deploy that card's branch with `tools/deploy.ps1 -Task <id>` (no `.toc` bump). One card at a time; a second one waits with a comment (deploy.ps1's validation lock, exit 2).
+3. Testing: deploy that card's branch with `tools/deploy.ps1 -Task <id>` (no `.toc` bump). One card at a time; a second one waits with a comment (deploy.ps1's validation lock, exit 2). The poller (read-only on the lock and the install) puts a `deployed` label on the card while the lock names it, the deploy record, the installed file and the branch tip on origin all carry the same hash, and removes it with one comment naming the failed condition when that stops being true.
 4. Done (newly dropped): update the branch if behind, re-run the suite, merge, bump the `.toc` patch on main in one commit, close the issue.
 5. Render the pinned status issue; once a day, the digest.
 
@@ -68,7 +68,7 @@ As v1 §4.4, with these changes:
 
 ## 5. Safety carried over from v1
 
-Protected paths and "agents never edit their own gates" (§4.5), the test-deletion rule, owner-only input, the connectors guard (G24), per-card/day/week caps (D7 values), the 200k context stop and the whole-file read guard for `UpgradeScout.lua` (T12). Dropped: hosted-minutes caps, shifts, kill-switch repo variables. The kill switch is now a `pause` file the poller checks each tick, plus a pinned Control issue label for the phone.
+Protected paths and "agents never edit their own gates" (§4.5), the test-deletion rule, owner-only input, the connectors guard (G24), per-card/day/week caps (D7 values), the 200k context stop and the whole-file read guard for `GearMeter.lua` (T12). Dropped: hosted-minutes caps, shifts, kill-switch repo variables. The kill switch is now a `pause` file the poller checks each tick, plus a pinned Control issue label for the phone.
 
 ## 6. Naming
 
