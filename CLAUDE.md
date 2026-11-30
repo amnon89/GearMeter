@@ -220,6 +220,10 @@ paths and names in `tools/agent/`.
   `-Task <id>`, no `.toc` bump there. Exit code 2 = another task holds the
   validation lock: report and stop, never delete the lock. On a deploy
   failure or hash MISMATCH, report verbatim and stop.
+- **PR description:** every PR, human or agent, says *what* changed (player-visible effect or
+  "none: dark slice"), *how* (the approach and the files that matter), and *why* (the card,
+  bug or decision behind it). Add the verification level, the count line, and anything a
+  reviewer should look at first. A PR that only says "Closes #N" isn't ready for review.
 - **Bot identity:** the poller acts as `gearmeterbot`, so agent PRs and comments come from it and
   Amnon can formally approve them. Owner-authored cards are claimable; a bot-authored card only
   with label `owner-ok` applied by the owner (checked on the issue timeline).
