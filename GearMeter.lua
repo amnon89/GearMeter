@@ -1,11 +1,11 @@
--- UpgradeScout: gear comparison on item tooltips for WoW Forever.
+-- GearMeter: gear comparison on item tooltips for WoW Forever.
 -- Every stat is converted into a "score" for your current character (level,
 -- talents, gear, hit). Higher score = better item; the % is the estimated
 -- change. A profile per spec holds the formulas; your live character fills
 -- them in.
 
 local ADDON = ...
-local PREFIX = "|cffe6c36aUpgradeScout|r"
+local PREFIX = "|cffe6c36aGearMeter|r"
 
 ------------------------------------------------------------------------
 -- Settings
@@ -16,7 +16,7 @@ do -- scoped: only InitDB reads these (main chunk's 200-local cap, see CLAUDE.md
   local DEFAULTS = {
     enabled   = true,
     manaCare  = 0.03,   -- score per point of mana: 0.005 low, 0.015 med, 0.03 high
-    manaAuto  = true,   -- measure it from your own play instead (/us mana auto|low|med|high)
+    manaAuto  = true,   -- measure it from your own play instead (/gm mana auto|low|med|high)
     scale     = true,   -- ratings worth more below 60 (TBC-style, unverified)
     debug     = false,  -- show parsed item stats in tooltips
     overrides = {},     -- overrides[profile][stat] = weight
@@ -33,19 +33,26 @@ do -- scoped: only InitDB reads these (main chunk's 200-local cap, see CLAUDE.md
   }
 
   function InitDB()
-    UpgradeScoutDB = UpgradeScoutDB or {}
+    -- Rename migration (0.29): the addon was UpgradeScout. The client only loads a
+    -- SavedVariables file named after the addon folder (SavedVariables/GearMeter.lua),
+    -- and only the globals the .toc lists, so deploy copies the old UpgradeScout.lua
+    -- there and the .toc lists UpgradeScoutDB as a second entry so that copy's
+    -- table is read. Adopt it once; clearing it keeps it out of the next save.
+    if GearMeterDB == nil and type(UpgradeScoutDB) == "table" then GearMeterDB = UpgradeScoutDB end
+    UpgradeScoutDB = nil
+    GearMeterDB = GearMeterDB or {}
     for k, v in pairs(DEFAULTS) do
-      if UpgradeScoutDB[k] == nil then
-        if type(v) == "table" then UpgradeScoutDB[k] = {} else UpgradeScoutDB[k] = v end
+      if GearMeterDB[k] == nil then
+        if type(v) == "table" then GearMeterDB[k] = {} else GearMeterDB[k] = v end
       end
     end
-    UpgradeScoutDB.plan, UpgradeScoutDB.planRespec = nil, nil   -- the talent planner was removed in 0.17
+    GearMeterDB.plan, GearMeterDB.planRespec = nil, nil   -- the talent planner was removed in 0.17
     -- older versions stored flat overrides / hitCap: drop them
-    for k, v in pairs(UpgradeScoutDB.overrides) do
-      if type(v) ~= "table" then UpgradeScoutDB.overrides[k] = nil end
+    for k, v in pairs(GearMeterDB.overrides) do
+      if type(v) ~= "table" then GearMeterDB.overrides[k] = nil end
     end
-    UpgradeScoutDB.hitCap, UpgradeScoutDB.expCap = nil, nil
-    DB = UpgradeScoutDB
+    GearMeterDB.hitCap, GearMeterDB.expCap = nil, nil
+    DB = GearMeterDB
   end
 end
 
@@ -61,7 +68,7 @@ end
 
 local ParseItem
 do -- scoped: only ParseItem reads these (main chunk's 200-local cap, see CLAUDE.md)
-  local scan = CreateFrame("GameTooltip", "UpgradeScoutScanTip", nil, "GameTooltipTemplate")
+  local scan = CreateFrame("GameTooltip", "GearMeterScanTip", nil, "GameTooltipTemplate")
   scan:SetOwner(WorldFrame, "ANCHOR_NONE")
 
   local PRIMARY = {
@@ -70,7 +77,7 @@ do -- scoped: only ParseItem reads these (main chunk's 200-local cap, see CLAUDE
   }
 
   -- Patterns are tried in order on each line; first match wins.
-  -- Add new ones here if /us debug shows a stat being missed.
+  -- Add new ones here if /gm debug shows a stat being missed.
   -- real schools, for telling "damage done by Frost spells" from "by magical spells"
   local SCHOOL_WORD = {
     Nature = true, Fire = true, Frost = true, Shadow = true, Arcane = true, Holy = true,
@@ -164,7 +171,7 @@ do -- scoped: only ParseItem reads these (main chunk's 200-local cap, see CLAUDE
       scan:SetOwner(WorldFrame, "ANCHOR_NONE")
       scan:SetHyperlink(key)
       for i = 2, (scan:NumLines() or 0) do
-        local fs = _G["UpgradeScoutScanTipTextLeft" .. i]
+        local fs = _G["GearMeterScanTipTextLeft" .. i]
         texts[#texts + 1] = fs and fs:GetText()
       end
     end
@@ -626,7 +633,7 @@ end
 
 -- Caps. Leveling: mobs your level miss 5% of swings and 4% of spells. Level 60 defaults
 -- are for raid bosses (level 63): 8% melee/ranged hit, 6.5% expertise (their dodge, from
--- behind), 17% spell hit. Change with /us hitcap and /us expcap.
+-- behind), 17% spell hit. Change with /gm hitcap and /gm expcap.
 local function MeleeCaps(level)
   if level >= 60 then return { hit = 8, exp = 6.5 } end
   return { hit = 5, exp = 5 }
@@ -910,7 +917,7 @@ local function TankSurvival(c)
 end
 
 -- Tank score = threat share x (% more threat) + survival share x (% more effective
--- health), x 1000. So 10 score = 1% overall. /us tank <survival %> sets the mix.
+-- health), x 1000. So 10 score = 1% overall. /gm tank <survival %> sets the mix.
 PROFILES.enhtank = {
   name = "Enhancement Tank", class = "SHAMAN", tree = 2, unit = "Attack Power",
   weapons = "tank", tank = true, icon = "Spell_Nature_RockBiter", pctLabel = "overall",
@@ -1956,7 +1963,7 @@ do -- scoped: only IconOf reads these (main chunk's 200-local cap, see CLAUDE.md
 end
 local function Header(tt, prof)
   tt:AddLine(" ")
-  tt:AddLine(IconOf(prof) .. " |cffe6c36aUpgradeScout|r |cff999999(" .. prof.name .. ")|r")
+  tt:AddLine(IconOf(prof) .. " |cffe6c36aGearMeter|r |cff999999(" .. prof.name .. ")|r")
 end
 
 -- Every profile this class has, in display order
@@ -1971,7 +1978,7 @@ local function ClassProfiles()
 end
 
 -- Breakdown panel: a small tooltip under the hovered one, shown while Shift is held
-local bd = CreateFrame("GameTooltip", "UpgradeScoutBreakdownTip", UIParent, "GameTooltipTemplate")
+local bd = CreateFrame("GameTooltip", "GearMeterBreakdownTip", UIParent, "GameTooltipTemplate")
 -- At the default strata an ordinary window - the quest log, the map - draws straight
 -- through this panel and leaves it a washed-out ghost. Tooltips belong on top.
 pcall(bd.SetFrameStrata, bd, "TOOLTIP")
@@ -2012,7 +2019,7 @@ local function BuildBreakdown()
     if bd.SetMinimumWidth then bd:SetMinimumWidth(width) end
     bd:SetWidth(width)
   end
-  bd:AddLine(IconOf(bdProf) .. " |cffe6c36aUpgradeScout breakdown|r", 1, 1, 1, true)
+  bd:AddLine(IconOf(bdProf) .. " |cffe6c36aGearMeter breakdown|r", 1, 1, 1, true)
   if #bdRows == 0 then bd:AddLine("|cff999999no stat differences|r", 1, 1, 1, true) end
   for _, r in ipairs(bdRows) do
     bd:AddDoubleLine(r[3], string.format("%s%+.1f|r", color(r[2]), r[2]), .9, .9, .9)
@@ -2049,7 +2056,7 @@ local function BuildBreakdown()
     -- two-column rows can't wrap through AddDoubleLine: let the left text wrap in the room the
     -- right text leaves, then pin the width again (Show re-fits it to the longest line)
     for i = 1, bd:NumLines() or 0 do
-      local L, R = _G["UpgradeScoutBreakdownTipTextLeft" .. i], _G["UpgradeScoutBreakdownTipTextRight" .. i]
+      local L, R = _G["GearMeterBreakdownTipTextLeft" .. i], _G["GearMeterBreakdownTipTextRight" .. i]
       if L and R and R:GetText() and R:GetText() ~= "" then
         local rw = R:GetWidth() or 0
         -- 24 = the tooltip's 10px side padding twice plus a 4px gap between the columns;
@@ -2475,7 +2482,7 @@ local function SafeCall(where, fn, ...)
     if #errLog > 10 then errLog[11] = nil end
     if not errShown[where] then
       errShown[where] = true
-      DEFAULT_CHAT_FRAME:AddMessage(PREFIX .. " |cffe3725ferror in " .. where .. ":|r " .. tostring(err) .. " |cff999999(/us errors for details)|r")
+      DEFAULT_CHAT_FRAME:AddMessage(PREFIX .. " |cffe3725ferror in " .. where .. ":|r " .. tostring(err) .. " |cff999999(/gm errors for details)|r")
     end
   end
 end
@@ -2523,10 +2530,10 @@ local function HookBaganator()
   local api = Baganator and Baganator.API
   if not api then return false end
   if api.RegisterUpgradePlugin then
-    pcall(api.RegisterUpgradePlugin, "UpgradeScout", "upgradescout", function(link) return IsBagUpgrade(link) end)
+    pcall(api.RegisterUpgradePlugin, "GearMeter", "gearmeter", function(link) return IsBagUpgrade(link) end)
   end
   if api.RegisterCornerWidget then
-    pcall(api.RegisterCornerWidget, "UpgradeScout: upgrade %", "upgradescout_pct",
+    pcall(api.RegisterCornerWidget, "GearMeter: upgrade %", "gearmeter_pct",
       function(corner, details)
         local link = details and details.itemLink
         if not link then return false end
@@ -2553,14 +2560,14 @@ local function MarkButton(button, bag, slot)
   if not button or not bag or not slot then return end
   local link = C_Container and C_Container.GetContainerItemLink and C_Container.GetContainerItemLink(bag, slot)
     or (GetContainerItemLink and GetContainerItemLink(bag, slot))
-  local mark = button.UpgradeScoutMark
+  local mark = button.GearMeterMark
   local v = link and BagUpgradePct(link)
   if v and v >= (DB.bagThreshold or 1) then
     if not mark then
       mark = button:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
       mark:SetPoint("TOPLEFT", 2, -2)
       mark:SetTextColor(0.44, 0.82, 0.48)
-      button.UpgradeScoutMark = mark
+      button.GearMeterMark = mark
     end
     mark:SetText(string.format("+%.0f%%", v)); mark:Show()
   elseif mark then
@@ -2620,7 +2627,7 @@ local function HookTooltips()
 end
 
 ------------------------------------------------------------------------
--- Explanations shown in the /us window (per profile)
+-- Explanations shown in the /gm window (per profile)
 ------------------------------------------------------------------------
 local INFO = {
   beastmastery = {
@@ -2664,7 +2671,7 @@ local INFO = {
       "Damage = melee + spells. Melee base = Attack Power + 14 x weapon DPS; spells (shocks, Maelstrom Weapon Lightning Bolts, Lightning Shield, Flametongue) are 20% of your damage, 35% with Maelstrom Weapon 5/5. The % shown on items is of the total.",
       "Checked against MythicSim's Enhancement weights at 60 (17/31/3). Per 1 Attack Power there: Strength 2.2, spell damage 1.37, Intellect 1.96, Agility 1.43, 1% crit 37, 1% haste 21.5, 1% expertise 40.6.",
       "Hit: up to the melee cap it helps swings and spells; at level 60, between 8% and 17% it still helps your spells (about a third of the value).",
-      "Caps: while leveling 5% hit and 5% expertise (mobs your level). At level 60 the defaults are for raid bosses: 8% hit, 6.5% expertise from behind. Dungeon-only? /us hitcap 6. Past the cap they score 0.",
+      "Caps: while leveling 5% hit and 5% expertise (mobs your level). At level 60 the defaults are for raid bosses: 8% hit, 6.5% expertise from behind. Dungeon-only? /gm hitcap 6. Past the cap they score 0.",
       "Crit is valued with the crit you already have: the more crit, the less each extra 1% adds in %.",
       "Strength = 2 AP. Agility gives shamans no AP, only crit (20 Agility per 1%).",
       "Windfury Weapon, once learned, adds +1.0 to weapon DPS and 8% to crit value (it now stacks with Windfury Totem).",
@@ -2686,11 +2693,11 @@ local INFO = {
       { "Shield Specialization", 5, "flat block chance; little value because Shield Block already covers most hits" },
     },
     notes = {
-      "Chosen automatically with most points in Protection, or any time a warrior has a shield equipped (or /us profile protection). Two-handers and off-hand weapons are skipped. Arms and Fury have no profile yet.",
-      "Score = threat part + survival part. Default 45% survival / 55% threat, which is where the wowsims-based stat weights sit; /us tank <survival %> changes it (more survival for progression, less when you outgear the content). 10 score = 1% overall.",
+      "Chosen automatically with most points in Protection, or any time a warrior has a shield equipped (or /gm profile protection). Two-handers and off-hand weapons are skipped. Arms and Fury have no profile yet.",
+      "Score = threat part + survival part. Default 45% survival / 55% threat, which is where the wowsims-based stat weights sit; /gm tank <survival %> changes it (more survival for progression, less when you outgear the content). 10 score = 1% overall.",
       "Threat: white hits + Revenge (22.5% of Attack Power) + Shield Slam (2x block value every 6 sec) + Sunder Armor / Heroic Strike (scale with Attack Power in Forever) + flat ability threat that gear doesn't change. Checked against MythicSim's threat weights for 0/20/31: per point, expertise > Strength > crit > haste > block value > Agility > Attack Power.",
-      "Hit is worth 1.24% threat per 1% up to the cap, expertise 2.48% per 1% (it removes a dodge and a parry). Caps at 60 vs bosses: 8% hit, 6.5% expertise. While leveling: 5% and 5%. Past the cap they score 0. Change with /us hitcap, /us expcap.",
-      "Defense: at level 60, each point below 440 is worth 15 Stamina (the wowsims weight), because below it bosses can crit you. Past 440 it only counts as avoidance (0.04% dodge, parry, miss, block per point). Tanking 5-man dungeons only? /us defcap 435. Below level 60 there is no cap to chase.",
+      "Hit is worth 1.24% threat per 1% up to the cap, expertise 2.48% per 1% (it removes a dodge and a parry). Caps at 60 vs bosses: 8% hit, 6.5% expertise. While leveling: 5% and 5%. Past the cap they score 0. Change with /gm hitcap, /gm expcap.",
+      "Defense: at level 60, each point below 440 is worth 15 Stamina (the wowsims weight), because below it bosses can crit you. Past 440 it only counts as avoidance (0.04% dodge, parry, miss, block per point). Tanking 5-man dungeons only? /gm defcap 435. Below level 60 there is no cap to chase.",
       "Survival: Stamina and armor at full value (effective health). Dodge and parry count at a quarter of their on-paper value, the way the sims weigh them for a warrior: avoidance is streaky and costs rage. Block value assumes Shield Block is kept up (about 70% of hits blocked).",
       "Not modeled: armor penetration, weapon speed (slow main hands are slightly better for Heroic Strike), Shield Wall / Last Stand, and magic damage.",
     },
@@ -2708,14 +2715,14 @@ local INFO = {
       { "Improved Scorch", 3, "Fire Vulnerability; multiplies everything" },
     },
     notes = {
-      "Chosen automatically with most points in Fire (or /us profile fire). Arcane and Frost have no profile yet.",
+      "Chosen automatically with most points in Fire (or /gm profile fire). Arcane and Frost have no profile yet.",
       "Damage base = spell power + 7 x level (an estimate of your spells' base damage, in spell power).",
       "Crit: a Fire crit hits for 150% and Ignite adds 40% of that, so a crit is about 2.1 normal hits.",
       "Hit: a miss also loses its Ignite and its Heating Up stack, so 1% hit is worth about 20% more than 1% of your damage.",
       "Haste counts 0.7% damage per 1%: faster casts, but your mana runs out sooner. The two sims disagree here (SixtySim 8-10 spell damage per 1%, MythicSim about 0).",
       "School damage: Fire 92%, Arcane 8% with Arcane Blast (2% without), Frost 0.",
-      "Checked against MythicSim (16/32/3) and SixtySim at 60: per 1 spell damage, 1% hit 12.8-15.3, 1% crit 10.6-11.7, Intellect 0.29-0.47, Fire damage 0.88-0.96, spell piercing 2.2-3.9. Sims assume short raid fights; /us mana low matches that.",
-      "Hit cap: 4% while leveling (mobs your level). At level 60 the default is 17% for raid bosses (level 63); for level 62 dungeon bosses use /us hitcap 6. Each 1% hit is worth 1 / your chance to land a spell, so it is worth more the further you are from the cap.",
+      "Checked against MythicSim (16/32/3) and SixtySim at 60: per 1 spell damage, 1% hit 12.8-15.3, 1% crit 10.6-11.7, Intellect 0.29-0.47, Fire damage 0.88-0.96, spell piercing 2.2-3.9. Sims assume short raid fights; /gm mana low matches that.",
+      "Hit cap: 4% while leveling (mobs your level). At level 60 the default is 17% for raid bosses (level 63); for level 62 dungeon bosses use /gm hitcap 6. Each 1% hit is worth 1 / your chance to land a spell, so it is worth more the further you are from the cap.",
       "Not modeled: Combustion, Frostfire Bolt hybrids, AoE (Flamestrike) fights.",
     },
   },
@@ -2732,12 +2739,12 @@ local INFO = {
       { "Healing Way", 3, "+6% Healing Wave per stack on the target" },
     },
     notes = {
-      "Pick it by hand with /us profile healing; it is chosen automatically only with most points in Restoration. Your damage talents stay where they are, so this is the profile for healing on a damage build.",
+      "Pick it by hand with /gm profile healing; it is chosen automatically only with most points in Restoration. Your damage talents stay where they are, so this is the profile for healing on a damage build.",
       "Score = healing. 10 score = 1% more healing. Heals never miss, so hit and expertise score 0 and the hit cap is ignored.",
       "One cast heals for the spell's own base plus your healing power times the spell's share of it. Healing Wave's share is about 86% (3 second cast / 3.5, Forever keeps the Classic formula), and the addon uses the highest rank your level allows.",
       "+healing and +spell power both count. An item that reads 'healing by up to 48 and damage by up to 16' scores the 48; an item with spell damage only scores nothing here.",
       "Intellect is worth more than it looks: mana, spell crit, and with Mental Quickness 2/2 another 30% of it straight into healing power.",
-      "Mana weights (Intellect, Spirit, mana per 5) are a judgment call, not sim output: there is no published Forever resto sim to check them against. /us mana low||med||high moves them - 'low' for short fights where you never run dry, 'high' for long ones.",
+      "Mana weights (Intellect, Spirit, mana per 5) are a judgment call, not sim output: there is no published Forever resto sim to check them against. /gm mana low||med||high moves them - 'low' for short fights where you never run dry, 'high' for long ones.",
       "Stamina and armor count: a healer who dies heals nothing. Crit counts at +50% per crit, diluted by the crit you already have.",
       "Not modeled: Chain Heal and overhealing, Healing Stream Totem, downranking, or which spell you actually cast. The Combat tab can't help here either - the game's meter reports damage, not healing.",
     },
@@ -2756,8 +2763,8 @@ local INFO = {
       { "Stormstrike", 1, "weapon DPS worth +0.3 more" },
     },
     notes = {
-      "Chosen automatically when you're Enhancement with a shield equipped (or /us profile enhtank). Two-handers and off-hand items other than shields are skipped.",
-      "Score = threat part + survival part. Default 50/50; /us tank <survival %> changes it (e.g. /us tank 70 for harder dungeons). 10 score = 1% overall.",
+      "Chosen automatically when you're Enhancement with a shield equipped (or /gm profile enhtank). Two-handers and off-hand items other than shields are skipped.",
+      "Score = threat part + survival part. Default 50/50; /gm tank <survival %> changes it (e.g. /gm tank 70 for harder dungeons). 10 score = 1% overall.",
       "Threat (all of it x1.3 from Spirit Weapons with Rockbiter, which doesn't change what stats are worth): melee with Rockbiter Weapon (no Windfury) + Earth Shock (2x threat, 38.6% of spell power, cast on half its cooldowns) + Fire Nova (14.3% of spell power, 3 targets, half its cooldowns) + Lightning Shield orbs.",
       "Spell power therefore counts for much more than for DPS: your shocks, Fire Nova and Lightning Shield are a big share of your threat. The Character tab shows the split at your level.",
       "Survival = effective health: damage you can take before dying, after armor and avoidance. Uses your live health, armor, dodge, parry and block, against mobs 2 levels above you.",
@@ -2783,8 +2790,8 @@ local INFO = {
     notes = {
       "Damage base = spell power + 7 x level (an estimate of your spells' base damage, in spell power).",
       "School damage: Nature counts 88%, Fire 9%, Frost 3%.",
-      "Checked against MythicSim's Elemental weights at 60 (31/11/9): per 1 spell damage, 1% hit 13.2, 1% haste 9.6, 1% crit 9.7, Nature damage 0.88. Sims assume a 2-minute raid fight where mana hardly matters; /us mana low matches that.",
-      "Hit cap: 4% while leveling (mobs your level). At level 60 the default is 17% for raid bosses (level 63); for level 62 dungeon bosses use /us hitcap 6. Each 1% hit is worth 1 / your chance to land a spell, so it is worth more the further you are from the cap.",
+      "Checked against MythicSim's Elemental weights at 60 (31/11/9): per 1 spell damage, 1% hit 13.2, 1% haste 9.6, 1% crit 9.7, Nature damage 0.88. Sims assume a 2-minute raid fight where mana hardly matters; /gm mana low matches that.",
+      "Hit cap: 4% while leveling (mobs your level). At level 60 the default is 17% for raid bosses (level 63); for level 62 dungeon bosses use /gm hitcap 6. Each 1% hit is worth 1 / your chance to land a spell, so it is worth more the further you are from the cap.",
       "Crit is valued with the crit you already have: the more crit, the less each extra 1% adds in %.",
       "Intellect = 15 mana + spell crit (59.2 Intellect per 1%).",
       "Water Shield returns mana on spell crits, so crit also has a small mana value.",
@@ -2801,7 +2808,7 @@ local INFO = {
       "Assumes Cat Form damage, not Bear tanking.",
       "Damage base = (Attack Power + 14 x weapon DPS) / 0.78: about 22% of a cat's damage (bleeds, ability base damage) doesn't grow with Attack Power. Forever adds weapon DPS to form damage.",
       "Checked against MythicSim's Feral weights at 60 (9/32/10): per 1 Agility, Strength 0.89, 1% crit 10.9, 1% hit 6.9, 1% expertise 6.7, 1% haste 5.5, Attack Power 0.36. Hit and expertise are worth less than for other melee because most of a missed ability's energy comes back.",
-      "Caps: while leveling 5% hit and 5% expertise (mobs your level). At level 60 the defaults are for raid bosses: 8% hit, 6.5% expertise from behind. Dungeon-only? /us hitcap 6. Past the cap they score 0.",
+      "Caps: while leveling 5% hit and 5% expertise (mobs your level). At level 60 the defaults are for raid bosses: 8% hit, 6.5% expertise from behind. Dungeon-only? /gm hitcap 6. Past the cap they score 0.",
       "Crit is valued with the crit you already have: the more crit, the less each extra 1% adds in %.",
       "Strength = 2 AP. Agility = 1 AP + crit (20 Agility per 1%).",
     },
@@ -2819,7 +2826,7 @@ local INFO = {
       "Damage base = spell power + 6 x level (an estimate of your spells' base damage, in spell power).",
       "School damage: Shadow 85%, Fire 15% (Immolate) while leveling; all Shadow at level 60.",
       "Checked against MythicSim's Affliction weights at 60 (35/11/5): per 1 spell damage, 1% crit 9.7, 1% hit 5.2, 1% haste 2.2. Hit counts about half as much as for other casters: a missed DoT is recast and costs one cast, not its whole damage. Haste is low because DoTs don't tick faster.",
-      "Hit cap: 4% while leveling (mobs your level). At level 60 the default is 17% for raid bosses (level 63); for level 62 dungeon bosses use /us hitcap 6. Each 1% hit is worth 1 / your chance to land a spell, so it is worth more the further you are from the cap.",
+      "Hit cap: 4% while leveling (mobs your level). At level 60 the default is 17% for raid bosses (level 63); for level 62 dungeon bosses use /gm hitcap 6. Each 1% hit is worth 1 / your chance to land a spell, so it is worth more the further you are from the cap.",
       "Crit is valued with the crit you already have: the more crit, the less each extra 1% adds in %.",
       "Intellect = 15 mana + spell crit (60.6 Intellect per 1%).",
       "Wand DPS counts while leveling (0.6 per DPS, 0.2 at 60), since the wand is your filler.",
@@ -2837,7 +2844,7 @@ local INFO = {
       "Damage base = spell power + 7 x level (an estimate of your spells' base damage, in spell power).",
       "School damage: Shadow Bolt build Shadow 78%, Fire 22%. With the Incinerate talent (Fire build): Fire 65%, Shadow 35%, and haste is worth more.",
       "Checked against MythicSim's Destruction weights at 60 (20/0/31 Shadow Bolt): per 1 spell damage, 1% hit 11.4, 1% crit 11.8, 1% haste 7.9, Shadow damage 0.77, Fire damage 0.21.",
-      "Hit cap: 4% while leveling (mobs your level). At level 60 the default is 17% for raid bosses (level 63); for level 62 dungeon bosses use /us hitcap 6. Each 1% hit is worth 1 / your chance to land a spell, so it is worth more the further you are from the cap.",
+      "Hit cap: 4% while leveling (mobs your level). At level 60 the default is 17% for raid bosses (level 63); for level 62 dungeon bosses use /gm hitcap 6. Each 1% hit is worth 1 / your chance to land a spell, so it is worth more the further you are from the cap.",
       "Crit is valued with the crit you already have: the more crit, the less each extra 1% adds in %.",
       "Intellect = 15 mana + spell crit (60.6 Intellect per 1%).",
       "Wand DPS counts while leveling (0.6 per DPS, 0.2 at 60).",
@@ -2857,7 +2864,7 @@ local INFO = {
       "Agility = 1 AP + crit (29 Agility per 1%). Strength = 1 AP.",
       "Hit above the cap still counts at 40% (dual-wield auto attacks miss more), up to +19%.",
       "Checked against MythicSim's Combat weights at 60 (21/30/0): per 1 Attack Power, Agility 1.81, 1% expertise 28, 1% hit 22.8, 1% crit 18.8, 1% haste 16.",
-      "Caps: while leveling 5% hit and 5% expertise (mobs your level). At level 60 the defaults are for raid bosses: 8% hit, 6.5% expertise from behind. Dungeon-only? /us hitcap 6. Past the cap they score 0.",
+      "Caps: while leveling 5% hit and 5% expertise (mobs your level). At level 60 the defaults are for raid bosses: 8% hit, 6.5% expertise from behind. Dungeon-only? /gm hitcap 6. Past the cap they score 0.",
       "Crit is valued with the crit you already have: the more crit, the less each extra 1% adds in %.",
       "Two-handers are skipped: the build dual-wields.",
     },
@@ -2865,7 +2872,7 @@ local INFO = {
 }
 
 ------------------------------------------------------------------------
--- The /us window
+-- The /gm window
 
 ------------------------------------------------------------------------
 -- Character pane: what each equipped item is worth, upgrade glow
@@ -3072,7 +3079,7 @@ end
 
 local function BuildDollPanel()
   if Doll.panel or not PaperDollFrame then return end
-  local p = CreateFrame("Frame", "UpgradeScoutDollPanel", PaperDollFrame, BackdropTemplateMixin and "BackdropTemplate" or nil)
+  local p = CreateFrame("Frame", "GearMeterDollPanel", PaperDollFrame, BackdropTemplateMixin and "BackdropTemplate" or nil)
   p:SetSize(230, 10)  -- height set dynamically in RefreshDollPanel
   local anchor = CharacterFrame or PaperDollFrame
   local function place()
@@ -3104,7 +3111,7 @@ local function BuildDollPanel()
   end
   p.title = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   p.title:SetPoint("TOPLEFT", 12, -10)
-  p.title:SetText("UpgradeScout")
+  p.title:SetText("GearMeter")
   -- upgrades section directly below the title
   p.upH = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   p.upH:SetPoint("TOPLEFT", 12, -28); p.upH:SetText("Upgrades in your bags")
@@ -3128,8 +3135,8 @@ RefreshDollPanel = function(d)
   local p = Doll.panel
   if not p then return end
   p:Show()
-  if not d then p.title:SetText("UpgradeScout: no profile"); return end
-  p.title:SetText(IconOf(d.prof) .. " UpgradeScout")
+  if not d then p.title:SetText("GearMeter: no profile"); return end
+  p.title:SetText(IconOf(d.prof) .. " GearMeter")
   local nShown = 0
   for i = 1, 4 do
     local row, u = p.ups[i], d.upList[i]
@@ -3229,21 +3236,21 @@ end
 local function TabOverview(expanded)
   local t = {}
   t[#t + 1] = H("TL;DR")
-  t[#t + 1] = "- Hover any item: UpgradeScout shows whether it's an upgrade for your spec, as a " .. WHITE .. "score|r and an estimated % damage change."
+  t[#t + 1] = "- Hover any item: GearMeter shows whether it's an upgrade for your spec, as a " .. WHITE .. "score|r and an estimated % damage change."
   t[#t + 1] = "- Score = all of an item's stats combined into one number for your character. Higher is better; the % is the estimated change."
   t[#t + 1] = "- Hold " .. WHITE .. "Shift|r on a tooltip for the stat-by-stat breakdown. " .. WHITE .. "Weights|r = your stat priority, " .. WHITE .. "Explain|r = the full math for any item."
   t[#t + 1] = "- Items in your bags that are upgrades of at least " .. (DB.bagThreshold or 1) .. "% damage get an upgrade mark (change the threshold in Settings below)."
   t[#t + 1] = "- Big differences are reliable; a few score either way is a close call."
-  t[#t + 1] = "- Every setting below is also a chat command: type " .. WHITE .. "/us help|r to list them."
+  t[#t + 1] = "- Every setting below is also a chat command: type " .. WHITE .. "/gm help|r to list them."
   if not expanded then return table.concat(t, "\n") end
-  t[#t + 1] = H("What UpgradeScout does")
+  t[#t + 1] = H("What GearMeter does")
   t[#t + 1] = "When you hover an item, it compares it with what you're wearing in that slot and shows whether it's an upgrade for your spec, using your actual level, talents and gear."
   t[#t + 1] = H("Reading the tooltip")
   t[#t + 1] = "  " .. GREEN .. "Upgrade: +12.4 score (+1.3% dmg)|r\n  " .. GRAY .. "vs [your current item]|r"
   t[#t + 1] = "\nEvery stat on both items is converted into one number, the " .. WHITE .. "score|r, so different stats can be added up. Higher is better. The % is the estimated change (damage for damage profiles, overall tank value for the tank profile)."
   t[#t + 1] = "\nHold " .. WHITE .. "Shift|r while hovering to see the breakdown: what each stat difference does and how much score it's worth."
   t[#t + 1] = H("How the profile is chosen")
-  t[#t + 1] = "Your class plus the talent tree with the most points (for example, most points in Affliction = Affliction profile). Talents outside that tree are still counted where they matter. You can force a profile with /us profile <name>."
+  t[#t + 1] = "Your class plus the talent tree with the most points (for example, most points in Affliction = Affliction profile). Talents outside that tree are still counted where they matter. You can force a profile with /gm profile <name>."
   t[#t + 1] = H("What is NOT counted")
   t[#t + 1] = "- Enchants (they stay on your old item), set bonuses, \"Use:\" effects and chance-on-hit procs (the tooltip tells you when an item has one)\n- Items your class can't wear or wield are skipped\n- Hit and expertise above your cap"
   t[#t + 1] = H("How much to trust it")
@@ -3345,7 +3352,7 @@ do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLA
       local sv = (DB.tankSurvival or prof.mix or 50) / 100
       t[#t + 1] = H("Score mix")
       t[#t + 1] = string.format("@@stack~Survival:%.3f:%s;Threat:%.3f:%s", sv, COL.green, 1 - sv, COL.gold)
-      t[#t + 1] = GRAY .. "Change it with /us tank <survival %>.|r"
+      t[#t + 1] = GRAY .. "Change it with /gm tank <survival %>.|r"
     elseif prof.weapons == "hunter" then
       local share = prof.petShare(c)
       t[#t + 1] = H("Where your damage comes from")
@@ -3406,7 +3413,7 @@ do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLA
     t[#t + 1] = H("Racials")
     t[#t + 1] = (c.race or "?") .. ": " .. (RACIALS[c.race or ""] or "none that affect stats")
     t[#t + 1] = H("Settings")
-    t[#t + 1] = string.format("Mana importance: %s\nRatings scale with level: %s\nBag upgrade marks: %s (at least +%s%%)\nCharacter pane numbers: %s (/us doll)\nWeight overrides for this profile: %d",
+    t[#t + 1] = string.format("Mana importance: %s\nRatings scale with level: %s\nBag upgrade marks: %s (at least +%s%%)\nCharacter pane numbers: %s (/gm doll)\nWeight overrides for this profile: %d",
       manaName, DB.scale and "on" or "off", DB.bags and "on" or "off", tostring(DB.bagThreshold or 1),
       DB.doll and "on" or "off", (function() local n = 0; for _ in pairs(DB.overrides[key] or {}) do n = n + 1 end; return n end)())
     return table.concat(t, "\n")
@@ -3470,7 +3477,7 @@ local function TabWeights(key, prof, c, w, hitCap, expCap)
       t[#t + 1] = string.format("%s: model %d%%, measured %s%d%%|r, used %s%d%%|r", n[1], Pct(n[2]), WHITE, Pct(n[3]), GOLD, Pct(n[4]))
     end
     t[#t + 1] = GRAY .. (c.cal.b < 1 and string.format("Measurements count %d%% so far; fully after 30 minutes of combat. ", Pct(c.cal.b)) or "")
-      .. "Crit, hit and haste values stay model-based. /us log apply off for the model only.|r"
+      .. "Crit, hit and haste values stay model-based. /gm log apply off for the model only.|r"
   end
   t[#t + 1] = H("Score per point of each stat")
   t[#t + 1] = GRAY .. "Sorted from most to least valuable. * = your manual override.|r\n"
@@ -3517,7 +3524,7 @@ local function TabMath(key, prof)
   t[#t + 1] = H(prof.name .. " specifics")
   for _, n in ipairs(info.notes) do t[#t + 1] = "- " .. n end
   t[#t + 1] = H("Shared rules")
-  t[#t + 1] = "- Crit: +1% crit = 1% more damage, times your crit damage bonus (talents raise it).\n- Hit: +1% hit = about 1% more damage while under the cap.\n- Ratings: 10 hit, 14 crit, 10 haste, 10 expertise per 1% at level 60" .. (DB.scale and ", fewer below 60 (assumed TBC-style scaling, unverified for Forever)" or "") .. ".\n- Mana stats (Intellect's mana, Spirit, mana per 5) depend on the mana importance setting.\n- Stamina and armor have small survival values; set them to 0 with /us set sta 0 to judge on damage only."
+  t[#t + 1] = "- Crit: +1% crit = 1% more damage, times your crit damage bonus (talents raise it).\n- Hit: +1% hit = about 1% more damage while under the cap.\n- Ratings: 10 hit, 14 crit, 10 haste, 10 expertise per 1% at level 60" .. (DB.scale and ", fewer below 60 (assumed TBC-style scaling, unverified for Forever)" or "") .. ".\n- Mana stats (Intellect's mana, Spirit, mana per 5) depend on the mana importance setting.\n- Stamina and armor have small survival values; set them to 0 with /gm set sta 0 to judge on damage only."
   t[#t + 1] = H("Estimates (least certain)")
   t[#t + 1] = "- The damage base, especially for casters (spell power + a per-level base).\n- How much crit, haste and hit are worth relative to the damage base.\n- School shares (for example how much of Affliction's damage is Fire).\nClose calls of a few score can go either way; trust large differences."
   return table.concat(t, "\n")
@@ -3549,7 +3556,7 @@ local function ExplainItem(link)
   if not prof then return "No profile for your class." end
   local slots, equipLoc, why = CheckItem(link, prof)
   if not slots then
-    return H("Not compared") .. link .. "\n\nUpgradeScout doesn't compare this item for " .. prof.name .. ": " .. (why or "unknown reason") .. ".\nThis is the same check the tooltip uses."
+    return H("Not compared") .. link .. "\n\nGearMeter doesn't compare this item for " .. prof.name .. ": " .. (why or "unknown reason") .. ".\nThis is the same check the tooltip uses."
   end
   local cand = ParseItem(link)
   if not cand then return "The game hasn't loaded this item yet. Hover it once and try again." end
@@ -4039,7 +4046,7 @@ do
   function Cal.TraceSet(on) traceOn = on and true or false; if on then trace = {} end end
   function Cal.TraceOn() return traceOn end
   function Cal.TraceDump()
-    if #trace == 0 then return { "nothing recorded - /us trace on, fight something, then /us trace" } end
+    if #trace == 0 then return { "nothing recorded - /gm trace on, fight something, then /gm trace" } end
     local out, t0 = {}, trace[1].t
     for _, e in ipairs(trace) do
       out[#out + 1] = string.format("%6.2f  %-10s %-10s %-10s %s",
@@ -4151,7 +4158,7 @@ do
     local a = DB.cal and DB.cal[CharKey()]
     return a and a[key] and a[key][ctx]
   end
-  -- the context your scores are for: your choice (/us gear), else where you have fought the most
+  -- the context your scores are for: your choice (/gm gear), else where you have fought the most
   function Cal.GearCtx(key)
     local pick = DB.gearFor and DB.gearFor[CharKey()]
     if pick then return pick, false end
@@ -4236,7 +4243,7 @@ do
     local score, parts = ManaScore(s)
     if score then
       m.manaScore, m.manaParts = score, parts
-      m.care = 0.005 + score * 0.025          -- the same range /us mana low..high covers
+      m.care = 0.005 + score * 0.025          -- the same range /gm mana low..high covers
     end
     return m
   end
@@ -4269,9 +4276,9 @@ do
     local ctx = DB.calView or (Cal.GearCtx and Cal.GearCtx(key)) or Context() or "solo"
     local s = DB.cal and DB.cal[CharKey()] and DB.cal[CharKey()][key] and DB.cal[CharKey()][key][ctx]
     t[#t + 1] = H("Combat measurements (" .. prof.name .. ", " .. ctx .. ")")
-    t[#t + 1] = "UpgradeScout measures how you actually play and adjusts your weights to it (/us log apply off for the model only)."
-    t[#t + 1] = GRAY .. "Damage is read from the game's own damage meter after each fight (addons can't read the combat log in WoW Forever). Solo, dungeon and raid are kept apart: /us log solo, dungeon, raid or auto. /us log off stops recording, /us log reset clears this character.|r"
-    if not DB.calOn then t[#t + 1] = "\n|cfff0a35aRecording is off (/us log on).|r" end
+    t[#t + 1] = "GearMeter measures how you actually play and adjusts your weights to it (/gm log apply off for the model only)."
+    t[#t + 1] = GRAY .. "Damage is read from the game's own damage meter after each fight (addons can't read the combat log in WoW Forever). Solo, dungeon and raid are kept apart: /gm log solo, dungeon, raid or auto. /gm log off stops recording, /gm log reset clears this character.|r"
+    if not DB.calOn then t[#t + 1] = "\n|cfff0a35aRecording is off (/gm log on).|r" end
 
     -- Avoidance, counted rather than read off the character sheet. The sheet's dodge %
     -- says what would happen if something swung at you; this says what actually did.
@@ -4331,7 +4338,7 @@ do
         or "|cff7fe08afully|r"
       t[#t + 1] = string.format("\nItem scores are for: %s%s|r%s. Measurements applied: %s", WHITE, g,
         auto and " (where you have fought the most)" or "", state2)
-      t[#t + 1] = GRAY .. "Pick with the buttons above (or /us gear). Scores don't change with where you are standing. This tab shows the measurements for your pick. The Weights tab lists what was adjusted.|r"
+      t[#t + 1] = GRAY .. "Pick with the buttons above (or /gm gear). Scores don't change with where you are standing. This tab shows the measurements for your pick. The Weights tab lists what was adjusted.|r"
     end
     local status = string.format("%sDamage meter: %s. Reads this session: %d.%s|r", GRAY, state.meter, state.reads,
       state.carry and " Older damage left in the meter at login was ignored." or "")
@@ -4346,7 +4353,7 @@ do
       s.fights > 0 and math.floor(s.time / s.fights + 0.5) or 0)
     t[#t + 1] = "Confidence: " .. conf .. GRAY .. "  (30+ minutes of combat gives stable numbers)|r"
 
-    -- sources recorded before UpgradeScout knew their damage type
+    -- sources recorded before GearMeter knew their damage type
     local renames = {}
     for name, e in pairs(s.src or {}) do
       if e.school == "Other" and SCHOOL_OF[name] then e.school = SCHOOL_OF[name] end
@@ -4400,7 +4407,7 @@ do
         t[#t + 1] = string.format("Spells and totems are %s%d%%|r of your damage %s(this will set how much spell power and Intellect are worth)|r", WHITE, Pct(spell / total), GRAY)
       end
       if groups.Other then
-        t[#t + 1] = GRAY .. "\"Other\" = sources UpgradeScout can't place in a damage type yet. Tell Claude their names from the list below.|r"
+        t[#t + 1] = GRAY .. "\"Other\" = sources GearMeter can't place in a damage type yet. Tell Claude their names from the list below.|r"
       end
       t[#t + 1] = H("Top damage sources")
       table.sort(list, function(a, b) return a.e.d > b.e.d end)
@@ -4477,7 +4484,7 @@ do
         else
           local now = (DB.manaCare <= 0.005 and "low") or (DB.manaCare <= 0.015 and "medium") or "high"
           t[#t + 1] = string.format("This reads as %s%s|r; you have it set to %s%s|r by hand%s", WHITE, name, WHITE, now,
-            name ~= now and " (/us mana auto measures it instead)." or ".")
+            name ~= now and " (/gm mana auto measures it instead)." or ".")
         end
       else
         t[#t + 1] = GRAY .. "Not enough fights yet to judge how much mana limits you.|r"
@@ -4677,7 +4684,7 @@ local function RefreshWindow()
     text = TabOverview(false)
     more = TabOverview(true):sub(#text + 1)
   elseif not prof then
-    text = H("No profile") .. "UpgradeScout doesn't have a profile for your class yet. Supported: Enhancement and Elemental Shaman, Feral Druid, Affliction and Destruction Warlock, Combat Rogue, Beast Mastery Hunter."
+    text = H("No profile") .. "GearMeter doesn't have a profile for your class yet. Supported: Enhancement and Elemental Shaman, Feral Druid, Affliction and Destruction Warlock, Combat Rogue, Beast Mastery Hunter."
   else
     talentCache = nil
     local c, w, D, hitCap, expCap = CharFor(key, prof)
@@ -4807,11 +4814,11 @@ local function BuildWindow()
   end
   local ok, f
   if known("PortraitFrameTemplate") then
-    ok, f = pcall(CreateFrame, "Frame", "UpgradeScoutFrame", UIParent, "PortraitFrameTemplate")
+    ok, f = pcall(CreateFrame, "Frame", "GearMeterFrame", UIParent, "PortraitFrameTemplate")
     if ok and f then
       f.usForever = true
-      if f.SetTitle then f:SetTitle("UpgradeScout") end
-      if f.SetPortraitToAsset then pcall(f.SetPortraitToAsset, f, "Interface\\AddOns\\UpgradeScout\\Media\\UpgradeScout-icon") end
+      if f.SetTitle then f:SetTitle("GearMeter") end
+      if f.SetPortraitToAsset then pcall(f.SetPortraitToAsset, f, "Interface\\AddOns\\GearMeter\\Media\\GearMeter-icon") end
       -- Questie's Forever background (QuestieOptionsWindow.lua): the template's Bg as a dark brown at 85%
       if type(f.Bg) == "table" and f.Bg.SetColorTexture then f.Bg:SetColorTexture(30 / 255, 23 / 255, 18 / 255, 0.85) end
       if type(f.NineSlice) == "table" and f.NineSlice.SetBorderColor then pcall(f.NineSlice.SetBorderColor, f.NineSlice, 1, 0.84, 0.45, 1) end
@@ -4820,10 +4827,10 @@ local function BuildWindow()
     end
   end
   if not (ok and f) then
-    ok, f = pcall(CreateFrame, "Frame", "UpgradeScoutFrame", UIParent, "BasicFrameTemplateWithInset")
+    ok, f = pcall(CreateFrame, "Frame", "GearMeterFrame", UIParent, "BasicFrameTemplateWithInset")
   end
   if not ok or not f then
-    f = CreateFrame("Frame", "UpgradeScoutFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    f = CreateFrame("Frame", "GearMeterFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
     if f.SetBackdrop then
       f:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
         tile = true, tileSize = 32, edgeSize = 32, insets = { left = 8, right = 8, top = 8, bottom = 8 } })
@@ -4838,12 +4845,12 @@ local function BuildWindow()
   f:RegisterForDrag("LeftButton")
   f:SetScript("OnDragStart", f.StartMoving)
   f:SetScript("OnDragStop", f.StopMovingOrSizing)
-  tinsert(UISpecialFrames, "UpgradeScoutFrame") -- Escape closes it
+  tinsert(UISpecialFrames, "GearMeterFrame") -- Escape closes it
 
   if f.usForever ~= true then
     local title = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     title:SetPoint("TOP", 0, -6)
-    title:SetText("UpgradeScout")
+    title:SetText("GearMeter")
   end
   f.profileLabel = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   f.profileLabel:SetPoint("BOTTOMLEFT", 14, 14)
@@ -4910,8 +4917,8 @@ local function BuildWindow()
   local scroll
   if f.usForever == true and known("MinimalScrollBar") and type(ScrollUtil) == "table"
     and type(ScrollUtil.InitScrollFrameWithScrollBar) == "function" then
-    scroll = CreateFrame("ScrollFrame", "UpgradeScoutScroll", f)
-    local okB, bar = pcall(CreateFrame, "EventFrame", "UpgradeScoutScrollBar", f, "MinimalScrollBar")
+    scroll = CreateFrame("ScrollFrame", "GearMeterScroll", f)
+    local okB, bar = pcall(CreateFrame, "EventFrame", "GearMeterScrollBar", f, "MinimalScrollBar")
     if okB and bar and pcall(ScrollUtil.InitScrollFrameWithScrollBar, scroll, bar) then
       bar:SetPoint("TOPLEFT", scroll, "TOPRIGHT", 8, 0)
       bar:SetPoint("BOTTOMLEFT", scroll, "BOTTOMRIGHT", 8, 0)
@@ -4930,7 +4937,7 @@ local function BuildWindow()
     end
   end
   if not scroll then
-    scroll = CreateFrame("ScrollFrame", f.usForever == true and "UpgradeScoutScrollClassic" or "UpgradeScoutScroll", f, "UIPanelScrollFrameTemplate")
+    scroll = CreateFrame("ScrollFrame", f.usForever == true and "GearMeterScrollClassic" or "GearMeterScroll", f, "UIPanelScrollFrameTemplate")
   end
   scroll:SetPoint("TOPLEFT", 14, -60)
   scroll:SetPoint("BOTTOMRIGHT", -32, 32)
@@ -5012,19 +5019,19 @@ local function BuildWindow()
   -- click time because HandleSlash is defined after this function.
   f.Run = function(msg)
     f.quiet = true
-    SlashCmdList.UPGRADESCOUT(msg)
+    SlashCmdList.GEARMETER(msg)
     f.quiet = false
     SafeCall("window", RefreshWindow)
   end
   if StaticPopupDialogs then
-    StaticPopupDialogs["UPGRADESCOUT_CONFIRM"] = {
+    StaticPopupDialogs["GEARMETER_CONFIRM"] = {
       text = "%s", button1 = YES or "Yes", button2 = NO or "No",
       OnAccept = function(_, data) if type(data) == "function" then data() end end,
       timeout = 0, whileDead = 1, hideOnEscape = 1, showAlert = 1, preferredIndex = 3,
     }
   end
   local function Confirm(text, fn)
-    if StaticPopup_Show then StaticPopup_Show("UPGRADESCOUT_CONFIRM", text, nil, fn) end
+    if StaticPopup_Show then StaticPopup_Show("GEARMETER_CONFIRM", text, nil, fn) end
   end
   local function Fmt(n) return type(n) == "number" and string.format("%.10g", n) or "" end -- caps can be nil for some profiles
   local function Trim(t) return ((t or ""):match("^%s*(.-)%s*$")) end
@@ -5088,13 +5095,13 @@ local function BuildWindow()
   end
   local function OnOff(v) return v and "on" or "off" end
   local checks = {
-    Check("UpgradeScoutOptEnabled", "UpgradeScout enabled", function() return DB.enabled end, function(v) f.Run(OnOff(v)) end),
-    Check("UpgradeScoutOptBags", "Upgrade marks on bag items", function() return DB.bags end, function(v) f.Run("bags " .. OnOff(v)) end),
-    Check("UpgradeScoutOptDoll", "Numbers on the character pane", function() return DB.doll end, function(v) f.Run("doll " .. OnOff(v)) end),
-    Check("UpgradeScoutOptMinimap", "Minimap button", function() return DB.minimap ~= false end, function(v) f.Run("minimap " .. OnOff(v)) end),
-    Check("UpgradeScoutOptScale", "Ratings worth more below 60", function() return DB.scale end, function(v) f.Run("scale " .. OnOff(v)) end),
-    Check("UpgradeScoutOptCalOn", "Record combat measurements", function() return DB.calOn end, function(v) f.Run("log " .. OnOff(v)) end),
-    Check("UpgradeScoutOptCalApply", "Adjust weights to measurements", function() return DB.calApply ~= false end, function(v) f.Run("log apply " .. OnOff(v)) end),
+    Check("GearMeterOptEnabled", "GearMeter enabled", function() return DB.enabled end, function(v) f.Run(OnOff(v)) end),
+    Check("GearMeterOptBags", "Upgrade marks on bag items", function() return DB.bags end, function(v) f.Run("bags " .. OnOff(v)) end),
+    Check("GearMeterOptDoll", "Numbers on the character pane", function() return DB.doll end, function(v) f.Run("doll " .. OnOff(v)) end),
+    Check("GearMeterOptMinimap", "Minimap button", function() return DB.minimap ~= false end, function(v) f.Run("minimap " .. OnOff(v)) end),
+    Check("GearMeterOptScale", "Ratings worth more below 60", function() return DB.scale end, function(v) f.Run("scale " .. OnOff(v)) end),
+    Check("GearMeterOptCalOn", "Record combat measurements", function() return DB.calOn end, function(v) f.Run("log " .. OnOff(v)) end),
+    Check("GearMeterOptCalApply", "Adjust weights to measurements", function() return DB.calApply ~= false end, function(v) f.Run("log apply " .. OnOff(v)) end),
   }
 
   local function Row(label, name, w, scoring, get, commit)
@@ -5105,12 +5112,12 @@ local function BuildWindow()
   end
   local setRow
   local rows = {
-    Row("Mark bag upgrades of at least (% damage)", "UpgradeScoutOptThreshold", 70, false,
+    Row("Mark bag upgrades of at least (% damage)", "GearMeterOptThreshold", 70, false,
       function() return Fmt(DB.bagThreshold or 1) end, NumCommit("threshold")),
-    Row("Hit cap (%)", "UpgradeScoutOptHitCap", 70, true, CapGet(1), NumCommit("hitcap")),
-    Row("Expertise cap (%)", "UpgradeScoutOptExpCap", 70, true, CapGet(2), NumCommit("expcap")),
-    Row("Defense cap (Protection Warrior)", "UpgradeScoutOptDefCap", 70, true, CapGet(3), NumCommit("defcap")),
-    Row("Tank score: % survival (rest is threat)", "UpgradeScoutOptTank", 70, true,
+    Row("Hit cap (%)", "GearMeterOptHitCap", 70, true, CapGet(1), NumCommit("hitcap")),
+    Row("Expertise cap (%)", "GearMeterOptExpCap", 70, true, CapGet(2), NumCommit("expcap")),
+    Row("Defense cap (Protection Warrior)", "GearMeterOptDefCap", 70, true, CapGet(3), NumCommit("defcap")),
+    Row("Tank score: % survival (rest is threat)", "GearMeterOptTank", 70, true,
       function() local _, p = ActiveProfile(); return p and Fmt(DB.tankSurvival or p.mix or 50) or "" end, NumCommit("tank")),
   }
   -- the box shows your own choice, else the set picked by name; leaving the picked name
@@ -5119,7 +5126,7 @@ local function BuildWindow()
     local mine = DB.sets and DB.sets[CharKey()]
     return mine and mine[k]
   end
-  setRow = Row("Equipment set", "UpgradeScoutOptGearSet", 200, true,
+  setRow = Row("Equipment set", "GearMeterOptGearSet", 200, true,
     function()
       local k = ActiveProfile()
       if not k then return "" end
@@ -5150,17 +5157,17 @@ local function BuildWindow()
     end
     return g
   end
-  local profSpecs = { { "UpgradeScoutOptProfile_auto", "Auto", "profile auto", "auto" } }
+  local profSpecs = { { "GearMeterOptProfile_auto", "Auto", "profile auto", "auto" } }
   for _, k in ipairs(ClassProfiles()) do
-    profSpecs[#profSpecs + 1] = { "UpgradeScoutOptProfile_" .. k, PROFILES[k].name, "profile " .. k, k }
+    profSpecs[#profSpecs + 1] = { "GearMeterOptProfile_" .. k, PROFILES[k].name, "profile " .. k, k }
   end
   local gProf = Group("Profile (which spec scores your gear)", true, 126, 4, profSpecs)
   local gGear = Group("Score items for", true, 100, 5, {
-    { "UpgradeScoutOptGear_auto", "Auto", "gear auto", "auto" }, { "UpgradeScoutOptGear_solo", "Solo", "gear solo", "solo" },
-    { "UpgradeScoutOptGear_dungeon", "Dungeons", "gear dungeon", "dungeon" }, { "UpgradeScoutOptGear_raid", "Raids", "gear raid", "raid" } })
+    { "GearMeterOptGear_auto", "Auto", "gear auto", "auto" }, { "GearMeterOptGear_solo", "Solo", "gear solo", "solo" },
+    { "GearMeterOptGear_dungeon", "Dungeons", "gear dungeon", "dungeon" }, { "GearMeterOptGear_raid", "Raids", "gear raid", "raid" } })
   local gMana = Group("How much mana matters", false, 100, 5, {
-    { "UpgradeScoutOptMana_auto", "Auto", "mana auto", "auto" }, { "UpgradeScoutOptMana_low", "Low", "mana low", "low" },
-    { "UpgradeScoutOptMana_med", "Medium", "mana med", "med" }, { "UpgradeScoutOptMana_high", "High", "mana high", "high" } })
+    { "GearMeterOptMana_auto", "Auto", "mana auto", "auto" }, { "GearMeterOptMana_low", "Low", "mana low", "low" },
+    { "GearMeterOptMana_med", "Medium", "mana med", "med" }, { "GearMeterOptMana_high", "High", "mana high", "high" } })
   local function PlaceGroup(g, show, y)
     g.lbl:SetShown(show)
     for _, b in ipairs(g.btns) do b:SetShown(show) end
@@ -5173,26 +5180,26 @@ local function BuildWindow()
   end
   local function Light(b, on) if on then b:LockHighlight() else b:UnlockHighlight() end end
 
-  local bagNote = Lbl(s, GRAY .. "Using Baganator: to see the marks, enable UpgradeScout in Baganator's settings - pick it as the upgrade"
-    .. " source for the arrow, and turn on the \"UpgradeScout: upgrade %\" corner icon for the number.|r")
-  local note = Lbl(s, GRAY .. "Diagnostics (debug, trace, probe, errors) and every setting above: /us help|r")
+  local bagNote = Lbl(s, GRAY .. "Using Baganator: to see the marks, enable GearMeter in Baganator's settings - pick it as the upgrade"
+    .. " source for the arrow, and turn on the \"GearMeter: upgrade %\" corner icon for the number.|r")
+  local note = Lbl(s, GRAY .. "Diagnostics (debug, trace, probe, errors) and every setting above: /gm help|r")
 
   -- danger zone: each button only asks; the command runs when the player accepts
   local RED = "|cffe3725f"
   f.dangerOpen = false
-  local dangerToggle = Btn(s, "UpgradeScoutOptDangerToggle", "", 200, function()
+  local dangerToggle = Btn(s, "GearMeterOptDangerToggle", "", 200, function()
     f.dangerOpen = not f.dangerOpen
     SafeCall("window", RefreshWindow)
   end)
   local function ProfName() local _, p = ActiveProfile(); return p and p.name or "this profile" end
   local dangers = {
-    { "UpgradeScoutOptDangerCalChar", "Clear this character's measurements", "log reset", function()
+    { "GearMeterOptDangerCalChar", "Clear this character's measurements", "log reset", function()
       return "Delete all combat measurements recorded for this character? Your weights go back to the model's values until new data is gathered. This can't be undone." end },
-    { "UpgradeScoutOptDangerCalAll", "Clear every character's measurements", "log resetall", function()
+    { "GearMeterOptDangerCalAll", "Clear every character's measurements", "log resetall", function()
       return "Delete the combat measurements of ALL your characters? Their weights go back to the model's values until new data is gathered. This can't be undone." end },
-    { "UpgradeScoutOptDangerOverrides", "Clear manual weights (this profile)", "reset", function()
-      return "Remove every stat weight you set by hand for " .. ProfName() .. "? They go back to UpgradeScout's calculated values. This can't be undone." end },
-    { "UpgradeScoutOptDangerDollPos", "Reset character pane panel position", "doll reset", function()
+    { "GearMeterOptDangerOverrides", "Clear manual weights (this profile)", "reset", function()
+      return "Remove every stat weight you set by hand for " .. ProfName() .. "? They go back to GearMeter's calculated values. This can't be undone." end },
+    { "GearMeterOptDangerDollPos", "Reset character pane panel position", "doll reset", function()
       return "Move the character pane numbers panel back to its default position? Your current position is forgotten and can't be restored." end },
   }
   local dangerBtns = {}
@@ -5269,19 +5276,19 @@ local function BuildWindow()
   f.weightEd = we
   f.weightsUnlocked, f.weightsAll = false, false
   local whead = Lbl(we, GOLD .. "Edit stat weights|r", "GameFontNormal", 300)
-  local wwarn = Lbl(we, GRAY .. "Manual weights replace UpgradeScout's calculated values for this profile until you clear them.|r", nil, WIDTH - 12)
-  local wEdit = Btn(we, "UpgradeScoutWeightsEdit", "Edit weights...", 150, function()
-    Confirm("Manual weights replace UpgradeScout's calculated values for this profile until you clear them, and every item score and upgrade mark follows your numbers. Unlock the editor?",
+  local wwarn = Lbl(we, GRAY .. "Manual weights replace GearMeter's calculated values for this profile until you clear them.|r", nil, WIDTH - 12)
+  local wEdit = Btn(we, "GearMeterWeightsEdit", "Edit weights...", 150, function()
+    Confirm("Manual weights replace GearMeter's calculated values for this profile until you clear them, and every item score and upgrade mark follows your numbers. Unlock the editor?",
       function() f.weightsUnlocked = true; SafeCall("window", RefreshWindow) end)
   end)
-  local wLock = Btn(we, "UpgradeScoutWeightsLock", "Lock", 80, function()
+  local wLock = Btn(we, "GearMeterWeightsLock", "Lock", 80, function()
     f.weightsUnlocked = false; SafeCall("window", RefreshWindow)
   end)
-  local wClearAll = Btn(we, "UpgradeScoutWeightsClearAll", "Clear all manual weights", 190, function()
-    Confirm("Remove every stat weight you set by hand for " .. ProfName() .. "? They go back to UpgradeScout's calculated values. This can't be undone.",
+  local wClearAll = Btn(we, "GearMeterWeightsClearAll", "Clear all manual weights", 190, function()
+    Confirm("Remove every stat weight you set by hand for " .. ProfName() .. "? They go back to GearMeter's calculated values. This can't be undone.",
       function() f.Run("reset") end)
   end)
-  local wAll = CreateFrame("CheckButton", "UpgradeScoutWeightsAll", we, "UICheckButtonTemplate")
+  local wAll = CreateFrame("CheckButton", "GearMeterWeightsAll", we, "UICheckButtonTemplate")
   wAll:SetSize(24, 24); Doll.ForeverCheck(wAll)
   wAll:SetScript("OnClick", function(self) f.weightsAll = self:GetChecked() and true or false; SafeCall("window", RefreshWindow) end)
   local wAllLbl = Lbl(we, "Show every stat", nil, 130)
@@ -5291,7 +5298,7 @@ local function BuildWindow()
     local r = { k = k }
     r.name = Lbl(we, STAT_NAMES[k] or k, nil, 200)
     r.star = Lbl(we, "", "GameFontNormal", 14)
-    r.box = Box(we, "UpgradeScoutWeight_" .. k, 70, function() return r.cur or "" end, function(self, text)
+    r.box = Box(we, "GearMeterWeight_" .. k, 70, function() return r.cur or "" end, function(self, text)
       if not f.weightsUnlocked then return end
       text = Trim(text)
       if text == r.cur then return end -- left the box without changing it: don't pin the calculated value
@@ -5299,7 +5306,7 @@ local function BuildWindow()
       local n = Num(text)
       if n then f.Run("set " .. k .. " " .. Fmt(n)) else self:SetText(r.cur or "") end
     end)
-    r.clear = Btn(we, "UpgradeScoutWeightClear_" .. k, "Default", 70, function()
+    r.clear = Btn(we, "GearMeterWeightClear_" .. k, "Default", 70, function()
       if f.weightsUnlocked then f.Run("unset " .. k) end
     end)
     wrows[#wrows + 1] = r
@@ -5338,7 +5345,7 @@ local function BuildWindow()
     we:SetHeight(f.weightH)
   end
 
-  f:Hide() -- new frames start visible; start hidden so the first /us opens it
+  f:Hide() -- new frames start visible; start hidden so the first /gm opens it
   f:SetScript("OnShow", function()
     f.dangerOpen = false; f.weightsUnlocked = false -- risky controls start closed every time
     SafeCall("window", RefreshWindow)
@@ -5387,15 +5394,15 @@ local MANA = { low = 0.005, med = 0.015, medium = 0.015, high = 0.03 }
 -- Minimap button (uses LibDBIcon when another addon provides it, so minimap
 -- button collectors can gather it; otherwise draws its own)
 ------------------------------------------------------------------------
-local MINIMAP_ICON = "Interface\\AddOns\\UpgradeScout\\Media\\UpgradeScout-icon"
+local MINIMAP_ICON = "Interface\\AddOns\\GearMeter\\Media\\GearMeter-icon"
 local minimapBtn, minimapLib
 
 local function MinimapTooltip(tt)
   local key, prof = ActiveProfile()
-  tt:AddLine("|cffe6c36aUpgradeScout|r " .. ADDON_VERSION)
+  tt:AddLine("|cffe6c36aGearMeter|r " .. ADDON_VERSION)
   if prof then tt:AddLine("Profile: " .. prof.name, 1, 1, 1) end
   tt:AddLine(" ")
-  tt:AddLine("|cff7fe08aLeft-click|r open the UpgradeScout window", 0.8, 0.8, 0.8)
+  tt:AddLine("|cff7fe08aLeft-click|r open the GearMeter window", 0.8, 0.8, 0.8)
   tt:AddLine(string.format("|cff7fe08aRight-click|r character pane numbers: %s", (DB and DB.doll) and "on" or "off"), 0.8, 0.8, 0.8)
   if #ClassProfiles() > 1 then
     tt:AddLine("|cff7fe08aShift-click|r pick which profile scores your gear", 0.8, 0.8, 0.8)
@@ -5416,7 +5423,7 @@ local function SetProfile(k)
 end
 
 local function BuildProfileMenu()
-  local f = CreateFrame("Frame", "UpgradeScoutProfileMenu", UIParent,
+  local f = CreateFrame("Frame", "GearMeterProfileMenu", UIParent,
     BackdropTemplateMixin and "BackdropTemplate" or nil)
   f:SetFrameStrata("DIALOG")
   if f.SetBackdrop then
@@ -5440,7 +5447,7 @@ local function BuildProfileMenu()
       if self.away >= 6 then self:Hide() end
     end
   end)
-  if UISpecialFrames then tinsert(UISpecialFrames, "UpgradeScoutProfileMenu") end
+  if UISpecialFrames then tinsert(UISpecialFrames, "GearMeterProfileMenu") end
   return f
 end
 
@@ -5513,18 +5520,18 @@ local function CreateMinimapButton()
   local LDB = LibStub and LibStub("LibDataBroker-1.1", true)
   local DBI = LibStub and LibStub("LibDBIcon-1.0", true)
   if LDB and DBI then
-    local obj = LDB:NewDataObject("UpgradeScout", {
-      type = "launcher", icon = MINIMAP_ICON, label = "UpgradeScout",
+    local obj = LDB:NewDataObject("GearMeter", {
+      type = "launcher", icon = MINIMAP_ICON, label = "GearMeter",
       OnClick = function(_, button) MinimapClick(button) end,
       OnTooltipShow = function(tt) MinimapTooltip(tt) end,
     })
     DB.minimapLib = DB.minimapLib or { hide = DB.minimap == false }
-    DBI:Register("UpgradeScout", obj, DB.minimapLib)
+    DBI:Register("GearMeter", obj, DB.minimapLib)
     minimapLib = DBI
     return
   end
   if not Minimap then return end
-  local b = CreateFrame("Button", "UpgradeScoutMinimapButton", Minimap)
+  local b = CreateFrame("Button", "GearMeterMinimapButton", Minimap)
   b:SetSize(31, 31)
   b:SetFrameStrata("MEDIUM")
   b:SetFrameLevel(8)
@@ -5569,7 +5576,7 @@ local function SetMinimapShown(show)
   if minimapLib then
     DB.minimapLib = DB.minimapLib or {}
     DB.minimapLib.hide = not show
-    if show then minimapLib:Show("UpgradeScout") else minimapLib:Hide("UpgradeScout") end
+    if show then minimapLib:Show("GearMeter") else minimapLib:Hide("GearMeter") end
   elseif minimapBtn then
     minimapBtn:SetShown(show)
   end
@@ -5580,32 +5587,32 @@ local function HandleSlash(msg)
   local key, prof = ActiveProfile()
   local function PrintHelp()
     Print("commands:")
-    for line in ([[/us  open this window
-/us help  this list
-/us status  print profile and weights in chat
-/us profile auto||]] .. table.concat(ORDER, "||") .. [[
+    for line in ([[/gm  open this window
+/gm help  this list
+/gm status  print profile and weights in chat
+/gm profile auto||]] .. table.concat(ORDER, "||") .. [[
 
-/us probe  what the game's damage meter will tell us
-/us trace on||off  record raw swing and cast events, then /us trace to read them
-/us gearset  which equipment set each profile is judged against
-/us gearset <profile> <set name>||auto  bind one by hand, or back to matching by name
-/us gear solo||dungeon||raid||auto  which kind of play your item scores are for (default: where you have fought the most)
-/us log apply on||off  adjust weights to your combat measurements
-/us hitcap <n>, /us expcap <n>  caps for the current profile
-/us defcap <n>  Protection Warrior: defense needed so bosses can't crit you (default 440 at 60; 435 for dungeons)
-/us mana auto||low||med||high  how much mana matters (auto = measured from whether you actually run dry)
-/us scale on||off  ratings worth more below 60
-/us set <stat> <value>, /us unset <stat>, /us reset  weight overrides
-/us bags on||off  upgrade marks on bag items
-/us threshold <pct>  minimum % gain to mark an item
-/us tank <0-100>  tank profile: % survival vs threat (default 50; Protection Warrior 45)
-/us doll on||off||reset  character pane numbers, reset the panel position
-/us minimap on||off  show or hide the minimap button
-/us log on||off||reset||resetall||solo||dungeon||raid||auto  combat measurements (Combat tab)
-/us talents  re-read the talent data
-/us debug  show the stats read from each item
-/us errors  show recent errors
-/us on||off]] .. "\n"):gmatch("(.-)\n") do
+/gm probe  what the game's damage meter will tell us
+/gm trace on||off  record raw swing and cast events, then /gm trace to read them
+/gm gearset  which equipment set each profile is judged against
+/gm gearset <profile> <set name>||auto  bind one by hand, or back to matching by name
+/gm gear solo||dungeon||raid||auto  which kind of play your item scores are for (default: where you have fought the most)
+/gm log apply on||off  adjust weights to your combat measurements
+/gm hitcap <n>, /gm expcap <n>  caps for the current profile
+/gm defcap <n>  Protection Warrior: defense needed so bosses can't crit you (default 440 at 60; 435 for dungeons)
+/gm mana auto||low||med||high  how much mana matters (auto = measured from whether you actually run dry)
+/gm scale on||off  ratings worth more below 60
+/gm set <stat> <value>, /gm unset <stat>, /gm reset  weight overrides
+/gm bags on||off  upgrade marks on bag items
+/gm threshold <pct>  minimum % gain to mark an item
+/gm tank <0-100>  tank profile: % survival vs threat (default 50; Protection Warrior 45)
+/gm doll on||off||reset  character pane numbers, reset the panel position
+/gm minimap on||off  show or hide the minimap button
+/gm log on||off||reset||resetall||solo||dungeon||raid||auto  combat measurements (Combat tab)
+/gm talents  re-read the talent data
+/gm debug  show the stats read from each item
+/gm errors  show recent errors
+/gm on||off]] .. "\n"):gmatch("(.-)\n") do
       if line ~= "" then Print(line) end
     end
   end
@@ -5629,7 +5636,7 @@ local function HandleSlash(msg)
     InvalidateUpgrades()
   elseif cmd == "mana" and MANA[a] then
     DB.manaCare = MANA[a]; DB.manaAuto = false; InvalidateUpgrades()
-    Print("mana importance: " .. a .. " (set by hand; /us mana auto goes back to measuring it)")
+    Print("mana importance: " .. a .. " (set by hand; /gm mana auto goes back to measuring it)")
   elseif cmd == "mana" and a == "auto" then
     DB.manaAuto = true; InvalidateUpgrades()
     Print("mana importance: measured from your own play where there is enough data")
@@ -5643,7 +5650,7 @@ local function HandleSlash(msg)
     if stat and tonumber(b) then
       DB.overrides[key] = DB.overrides[key] or {}
       DB.overrides[key][stat] = tonumber(b); Print(prof.name .. ": " .. STAT_NAMES[stat] .. " set to " .. b)
-    else Print("usage: /us set <stat> <value>") end
+    else Print("usage: /gm set <stat> <value>") end
     InvalidateUpgrades()
     if win and win:IsShown() then SafeCall("window", RefreshWindow) end
   elseif cmd == "unset" and key then
@@ -5667,7 +5674,7 @@ local function HandleSlash(msg)
       if b == "on" or b == "off" then DB.calApply = (b == "on") else DB.calApply = (DB.calApply == false) end
       InvalidateUpgrades()
       Print("measurements " .. (DB.calApply == false and "are not applied: scores use the model only" or "are applied to your weights"))
-    else Print("/us log on||off||reset||resetall||solo||dungeon||raid||auto||apply on||off") end
+    else Print("/gm log on||off||reset||resetall||solo||dungeon||raid||auto||apply on||off") end
     if win and win:IsShown() then SafeCall("window", RefreshWindow) end
   elseif cmd == "gearset" then
     DB.sets = DB.sets or {}
@@ -5701,17 +5708,17 @@ local function HandleSlash(msg)
         Print("  " .. PROFILES[k].name .. ": " .. (g and (g.name .. (mine[k] and " (your choice)" or " (matched by name)"))
           or "what you are wearing") .. note)
       end
-      Print("/us gearset <profile> <set name>, or /us gearset <profile> auto")
+      Print("/gm gearset <profile> <set name>, or /gm gearset <profile> auto")
     end
   elseif cmd == "trace" then
     local a = (msg or ""):match("^%s*%S+%s+(%S+)")
     if a == "on" then
-      Cal.TraceSet(true); Print("tracing raw combat events - fight something, then /us trace")
+      Cal.TraceSet(true); Print("tracing raw combat events - fight something, then /gm trace")
     elseif a == "off" then
       Cal.TraceSet(false); Print("trace off")
     else
       for _, l in ipairs(Cal.TraceDump()) do Print(l) end
-      if Cal.TraceOn() then Print("(still recording - /us trace off to stop)") end
+      if Cal.TraceOn() then Print("(still recording - /gm trace off to stop)") end
     end
   elseif cmd == "probe" then
     for _, line in ipairs(Cal.Probe()) do Print(line) end
@@ -5719,7 +5726,7 @@ local function HandleSlash(msg)
     DB.gearFor = DB.gearFor or {}
     if a == "solo" or a == "dungeon" or a == "raid" then DB.gearFor[CharKey()] = a
     elseif a == "auto" then DB.gearFor[CharKey()] = nil
-    else Print("/us gear solo||dungeon||raid||auto  which kind of play your item scores are for") end
+    else Print("/gm gear solo||dungeon||raid||auto  which kind of play your item scores are for") end
     if key then
       local g, auto = Cal.GearCtx(key)
       Print("item scores are for: " .. g .. (auto and " (where you have fought the most)" or ""))
@@ -5762,10 +5769,9 @@ local function HandleSlash(msg)
   end
 end
 
-SLASH_UPGRADESCOUT1 = "/us"
-SLASH_UPGRADESCOUT2 = "/scout"
-SLASH_UPGRADESCOUT3 = "/upgradescout"
-SlashCmdList.UPGRADESCOUT = function(msg)
+SLASH_GEARMETER1 = "/gm"
+SLASH_GEARMETER2 = "/gearmeter"
+SlashCmdList.GEARMETER = function(msg)
   SafeCall("command", HandleSlash, msg)
   -- a typed command shows up in the open window right away (the window's own controls
   -- refresh in win.Run, so skip it while they drive the handler)
@@ -5995,12 +6001,12 @@ ev:SetScript("OnEvent", function(self, event, name)
         end
         if #parts > 0 then
           DEFAULT_CHAT_FRAME:AddMessage(PREFIX .. " |cffff8040Talent changes detected:|r " .. table.concat(parts, "; ")
-            .. ". |cffff8040UpgradeScout " .. ADDON_VERSION .. " needs an update|r; the math can't adjust for these, so some numbers may be off.")
+            .. ". |cffff8040GearMeter " .. ADDON_VERSION .. " needs an update|r; the math can't adjust for these, so some numbers may be off.")
         end
         local was, now = BuildNote()
         if was then
           DEFAULT_CHAT_FRAME:AddMessage(PREFIX .. " |cffff8040The game updated|r (build " .. was .. " -> " .. now
-            .. "). UpgradeScout " .. ADDON_VERSION .. " was researched against the older one, so the profile"
+            .. "). GearMeter " .. ADDON_VERSION .. " was researched against the older one, so the profile"
             .. " baselines may be behind. Your own combat measurements are kept and still override them."
             .. " ")
         end
