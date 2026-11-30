@@ -216,12 +216,13 @@ class TestPipeline(Base):
         self.assertEqual(self.board.card(3)["status"], "Blocked")
         self.assertIn("5 rounds", self.board.comments(3)[-1])
 
-    def test_builder_blocked_result_blocks_card(self):
+    def test_builder_blocked_result_starts_architect_stage(self):
         self.claim(mkcard(3))
         self.finish(3, "builder", line="RESULT: BLOCKED which API?")
         self.tick()
-        self.assertEqual(self.board.card(3)["status"], "Blocked")
-        self.assertIn("which API?", self.board.comments(3)[-1])
+        self.assertNotEqual(self.board.card(3)["status"], "Blocked")
+        self.assertNotIn("@amnon89", "\n".join(self.board.comments(3)))
+        self.assertIn("which API?", self.job(3, "architect")["prompt"])
 
     def test_push_failure_is_a_failed_attempt_not_a_pr(self):
         self.claim(mkcard(3))
@@ -952,6 +953,8 @@ class TestReviewFixes(Base):
     def test_blocked_card_stage_not_left_running(self):
         self.claim(mkcard(1))
         self.finish(1, "builder", line="RESULT: BLOCKED why?")
+        self.tick()
+        self.finish(1, "architect", line="RESULT: NEEDS_AMNON why? (default: yes)")
         self.tick()
         self.assertEqual(self.board.card(1)["status"], "Blocked")
         self.assertEqual([c for c in self.board.calls if c[0] == "field"][-1][3], "idle")
