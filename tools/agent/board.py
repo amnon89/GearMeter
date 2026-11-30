@@ -15,6 +15,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from urllib.parse import quote
 
 from age import parse_iso
@@ -417,7 +418,7 @@ def _gh_json(argv, default):
         return default
 
 
-def main(argv=None, transport=None, gh_json=None, cfg=None):
+def check_cards_main(argv=None, transport=None, gh_json=None, cfg=None):
     import argparse
     ap = argparse.ArgumentParser(prog="board.py")
     ap.add_subparsers(dest="cmd", required=True).add_parser(
@@ -440,6 +441,154 @@ def main(argv=None, transport=None, gh_json=None, cfg=None):
     return 1 if problems else 0
 
 
+# ---- session-sync: a card session's state -> its card, no model tokens ----
+SYNC_STATUSES = ("Needs you", "Review", "In progress")
+_COUNT_RE = re.compile(r"\d+/\d+ regression tests passed\.")
+REPO_ROOT = os.path.dirname(os.path.dirname(HERE))
+
+
+def gh_api():
+    """Real REST transport for any verb: api(method, path, body|None) -> parsed JSON."""
+    def api(method, path, body=None):
+        argv = ["gh", "api", "-X", method, path] + (["--input", "-"] if body is not None else [])
+        return _run_gh(argv, body, "gh api " + path)
+    return api
+
+
+def last_count_line(transcript_path):
+    """Last 'X/Y regression tests passed.' in the transcript file, or None."""
+    try:
+        with open(transcript_path, encoding="utf-8", errors="replace") as f:
+            hits = _COUNT_RE.findall(f.read())
+    except (OSError, TypeError, ValueError):
+        return None
+    return hits[-1] if hits else None
+
+
+def _read_state(root):
+    try:
+        with open(os.path.join(root, ".claude", "card-state.json"), encoding="utf-8") as f:
+            st = json.load(f)
+    except (OSError, ValueError):
+        st = {}
+    st = st if isinstance(st, dict) else {}
+    return str(st.get("stage") or "unknown"), str(st.get("round") or "unknown")
+
+
+def _cache_path(root, cfg=None):
+    """Where the poller writes card-sessions.txt: its configured path, else the main checkout's
+    .claude (a worktree shares the main checkout's git common dir), else this root's."""
+    if cfg and cfg.get("card_sessions_path"):
+        return cfg["card_sessions_path"]
+    base = root
+    try:
+        r = subprocess.run(["git", "-C", root, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                           capture_output=True, encoding="utf-8", timeout=5)
+        common = (r.stdout or "").strip()
+        if r.returncode == 0 and common:
+            base = os.path.dirname(common)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return os.path.join(base, ".claude", "card-sessions.txt")
+
+
+def _cache_says_not_card(session_id, path):
+    """True only when the local cache exists and lacks the id (no network call needed)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            ids = [ln.split(None, 1)[0] for ln in f if ln.strip()]
+    except OSError:
+        return False
+    return session_id not in ids
+
+
+def session_sync(session_id, event, arg=None, transcript_path=None, transport=None, api=None,
+                 cfg=None, root=None, err=None, now=None, cache_path=None, cwd=None):
+    """Returns nothing; raises ValueError only for a bad event/status (before any I/O)."""
+    import time
+    if event == "status":
+        if arg not in SYNC_STATUSES:
+            raise ValueError("status must be one of: %s" % ", ".join(SYNC_STATUSES))
+    elif event not in ("start", "stop"):
+        raise ValueError("event must be start, stop or status")
+    session_id = (session_id or "").strip()
+    root = root or REPO_ROOT
+    if not session_id:
+        return
+    try:
+        cfg = cfg or load_config()
+    except (OSError, ValueError):
+        cfg = {}
+    if _cache_says_not_card(session_id, cache_path or _cache_path(root, cfg)):
+        return
+    if not cfg:
+        cfg = load_config()
+    api = api or gh_api()
+    board = Board(transport or gh_transport(), cfg, rest=gh_rest())
+    cards = [c for c in board.read() if c["session"].split(None, 1)[:1] == [session_id]]
+    if not cards:
+        return
+    if len(cards) > 1:
+        (err or sys.stderr).write("session-sync: %d cards match session %s; writing nothing\n" % (len(cards), session_id))
+        return
+    card = cards[0]
+    if event in ("start", "status"):
+        board.set_status(card["item_id"], "In progress" if event == "start" else arg)
+        return
+    import progress
+    ref = card.get("session_ref")
+    wt = ref[1] if ref and len(ref) > 1 and ref[1] and os.path.isdir(ref[1]) else None
+    hook_cwd = cwd if cwd and os.path.isdir(cwd) else None
+    stage, rnd = _read_state(wt or hook_cwd or root)
+    body = progress.render_progress(card, [{"stage": stage, "round": rnd, "outcome": "running"}], None,
+                                    now if now is not None else time.time())
+    count = last_count_line(transcript_path)
+    body += "\n\n" + (count or "no regression count yet")
+    path = "repos/%s/issues/%d/comments" % (cfg["repo"], card["number"])
+    cid = progress.find_progress_comment(api("GET", path + "?per_page=100"))
+    if cid:
+        api("PATCH", "repos/%s/issues/comments/%s" % (cfg["repo"], cid), {"body": body})
+    else:
+        api("POST", path, {"body": body})
+
+
+def session_main(argv):
+    """board.py session-sync <sessionId|-> start|stop | status "<value>". Hook-safe: exits 0 on anything
+    except a rejected status value (exit 2, so a session setting it by hand sees the error)."""
+    if len(argv) < 3 or argv[1] != "session-sync":
+        sys.stderr.write("usage: board.py session-sync <sessionId|-> start|stop|status [value]\n")
+        return 2
+    sid, event = argv[2], argv[3] if len(argv) > 3 else ""
+    arg = argv[4] if len(argv) > 4 else None
+    if event == "status" and arg not in SYNC_STATUSES:
+        sys.stderr.write("status must be one of: %s\n" % ", ".join(SYNC_STATUSES))
+        return 2
+    if event not in ("start", "stop", "status"):
+        sys.stderr.write("event must be start, stop or status\n")
+        return 2
+    tpath = hcwd = None
+    try:
+        if (sid == "-" or event == "stop") and not sys.stdin.isatty():  # never block on a terminal
+            data = json.loads(sys.stdin.read() or "{}")
+            if sid == "-":
+                sid = str(data.get("session_id") or "")
+            tpath = data.get("transcript_path")
+            hcwd = data.get("cwd")
+        session_sync(sid, event, arg, tpath, cwd=hcwd)
+    except Exception as e:  # a hook must never fail a session
+        sys.stderr.write("session-sync: %s\n" % str(e)[:200])
+    return 0
+
+
+def main(argv=None, **kw):
+    """Dispatch: `session-sync ...` (hook, argv may start with 'board.py') or `check-cards`."""
+    argv = list(argv or [])
+    if argv[:1] == ["board.py"]:
+        argv = argv[1:]
+    if argv[:1] == ["session-sync"]:
+        return session_main(["board.py"] + argv)
+    return check_cards_main(argv, **kw)
+
+
 if __name__ == "__main__":
-    import sys
     sys.exit(main(sys.argv[1:]))
