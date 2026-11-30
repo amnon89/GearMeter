@@ -3,6 +3,7 @@
 no real git, no worker process (tests write result files the way the worker would)."""
 import json
 import os
+import re
 import shutil
 import socket
 import sys
@@ -43,6 +44,10 @@ class FakeBoard:
 
     def set_field(self, item_id, field, value):
         self.calls.append(("field", item_id, field, value))
+        if field == "depends_on":  # persist like the real board, so the next read sees it
+            for c in self.cards:
+                if c["item_id"] == item_id:
+                    c["depends_on"] = [int(x) for x in re.findall(r"#(\d+)", value or "")]
 
     def comment(self, n, body):
         self.calls.append(("comment", n, body))
@@ -70,6 +75,7 @@ class FakeDeps:
         self.progress = RP
         self.git_calls, self.gh_calls = [], []
         self.labels, self.closed, self.open_prs, self.comments = [], [], [], []
+        self.not_planned = []  # issues closed as not planned on GitHub
         self.git_fail = None
         self.page_size = None
         self.next_id = 100
@@ -104,12 +110,16 @@ class FakeDeps:
         if a[:2] == ["issue", "view"]:
             return 0, json.dumps({"labels": [{"name": n} for n in self.labels]})
         if a[:2] == ["issue", "list"]:
-            return 0, json.dumps([{"number": n} for n in self.closed])
+            return 0, json.dumps([{"number": n} for n in self.closed] +
+                                 [{"number": n, "stateReason": "NOT_PLANNED"} for n in self.not_planned])
         if a[:2] == ["pr", "list"]:
             if "--head" in a:
                 h = a[a.index("--head") + 1]
                 return 0, json.dumps([{"url": "https://x/pull/1"}] if h in self.open_prs else [])
             return 0, json.dumps([{"headRefName": h, "number": 200 + i} for i, h in enumerate(self.open_prs)])
+        if a[:2] == ["pr", "close"] and a[2] in self.open_prs:
+            self.open_prs.remove(a[2])
+            return 0, ""
         if a[:2] in (["issue", "close"], ["pr", "close"], ["pr", "merge"], ["pr", "comment"]):
             return 0, ""
         if a[:2] == ["pr", "create"]:
@@ -613,6 +623,89 @@ class TestClaiming(Base):
         self.p._wont_do(self.board.read())
         self.assertEqual(self.deps.gh_calls, [])
         self.assertEqual(self.deps.git_calls, [])
+
+    # ---- #95: closed as not planned leaves no trace ----
+    def close_not_planned(self, n):
+        self.board.card(n)["state"] = "closed"
+        self.deps.not_planned.append(n)
+
+    def assert_idempotent(self, n):
+        gh, calls, git = len(self.deps.gh_calls), len(self.board.calls), len(self.deps.git_calls)
+        self.tick()
+        self.tick()
+        self.assertFalse([c for c in self.deps.gh_calls[gh:] if c[:2] in (["issue", "close"], ["pr", "close"])])
+        self.assertFalse([c for c in self.board.calls[calls:] if c[0] in ("status", "field") and c[1] == "I%d" % n])
+        self.assertFalse([c for c in self.board.calls[calls:] if c[0] == "field" and c[2] == "depends_on"])
+        self.assertFalse([g for g, _ in self.deps.git_calls[git:] if "--delete" in g or "-D" in g])
+        self.assertNotIn(str(n), self.p.state["cards"])
+
+    def test_not_planned_on_github_from_ready_cleans_up(self):
+        self.deps.open_prs = ["agent/8-card-8-title"]
+        self.p.state["cards"]["8"] = {"active": False, "branch": "agent/8-card-8-title"}  # an earlier run's PR
+        self.board.cards.append(mkcard(8, status="Ready"))
+        self.close_not_planned(8)
+        self.tick()
+        closes = [c for c in self.deps.gh_calls if c[:2] == ["pr", "close"]]
+        self.assertEqual([c[2] for c in closes], ["agent/8-card-8-title"])
+        self.assertIn("--delete-branch", closes[0])
+        self.assertFalse([c for c in self.deps.gh_calls if c[:2] == ["issue", "close"]])  # already closed
+        self.assertEqual(self.board.statuses(8), ["Won't do"])  # never claimed, never Blocked
+        self.assertNotIn("8", self.p.state["cards"])
+        self.assertFalse(os.path.exists(os.path.join(self.cfg["job_dir"], "card-8-builder.job.json")))
+        self.assert_idempotent(8)
+
+    def test_not_planned_from_blocked_releases_dependent_card(self):
+        self.board.cards.append(mkcard(8, status="Blocked"))
+        self.claim(mkcard(9, depends_on=[8]))
+        self.tick()  # the label follows a tick after the block
+        self.assertEqual(self.board.card(9)["status"], "Blocked")
+        self.assertIn("blocked:dep", self.board.card(9)["labels"])
+        self.close_not_planned(8)
+        self.tick()
+        self.assertEqual(self.board.card(8)["status"], "Won't do")
+        self.assertIn(("field", "I9", "depends_on", ""), self.board.calls)
+        self.assertEqual(self.board.card(9)["depends_on"], [])
+        self.assertEqual(self.board.card(9)["status"], "In progress")  # claimable again, claimed same tick
+        self.assertNotIn("blocked:dep", self.board.card(9)["labels"])
+        self.assertFalse([w for _, w in getattr(self.board, "whys", []) if "needs Amnon" in w])
+        self.assert_idempotent(8)
+
+    def test_wont_do_drag_drops_dep_but_keeps_other_open_deps(self):
+        self.board.cards.append(mkcard(7, status="Backlog"))
+        self.board.cards.append(mkcard(8, status="Blocked"))
+        self.claim(mkcard(9, depends_on=[7, 8]))
+        self.assertEqual(self.board.card(9)["status"], "Blocked")
+        self.board.card(8)["status"] = "Won't do"
+        self.tick()
+        self.assertIn(["issue", "close", "8", "--repo", "amnon89/GearMeter", "--reason", "not planned"],
+                      self.deps.gh_calls)
+        self.assertEqual(self.board.card(9)["depends_on"], [7])
+        self.assertEqual(self.board.card(9)["status"], "Blocked")
+        self.assertIn(("I9", "Blocked: dependency #7 not done"), self.board.whys)
+        self.board.card(8)["state"] = "closed"
+        self.assert_idempotent(8)
+
+    def test_not_planned_in_progress_stops_run_and_releases_scope_lock(self):
+        self.claim(mkcard(8))
+        self.assertTrue(self.cs(8)["active"])
+        self.board.cards.append(mkcard(9, scope=list(self.board.card(8)["scope"])))
+        self.tick()
+        self.assertEqual(self.board.card(9)["status"], "Ready")  # waits on #8's scope
+        self.close_not_planned(8)
+        self.tick()
+        self.assertEqual(self.board.card(8)["status"], "Won't do")
+        self.assertTrue(os.path.exists(W.stop_path(self.cfg["job_dir"], 8)))
+        self.assertTrue(self.cs(8)["stopped"])
+        self.assertIn("wont_do_stop", [e["event"] for e in self.ledger()])
+        self.tick(self.p.cfg["stop_grace_s"] + 1)  # never claimed by a worker: let it go
+        self.assertNotIn("8", self.p.state["cards"])
+        self.assertTrue([g for g, _ in self.deps.git_calls if "--delete" in g and g[-1] == "agent/8-card-8-title"])
+        self.assertFalse([c for c in self.deps.gh_calls if c[:2] == ["issue", "close"]])
+        self.assertNotIn("orphan", [e["event"] for e in self.ledger()])
+        self.assertEqual(self.board.statuses(8), ["In progress", "Won't do"])
+        self.tick()
+        self.assertEqual(self.board.card(9)["status"], "In progress")  # scope lock released
+        self.assert_idempotent(8)
 
     # ---- #11: Done drag merges the card's PR ----
     def merges(self):
