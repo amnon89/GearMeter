@@ -79,12 +79,17 @@ class ClaimMixin:
         have = [c for c in cards if label in (c.get("labels") or [])]
         if not want and not have:
             return
-        closed = set()
+        closed, not_planned = set(), set()  # same rule as _claim: not-planned / Won't-do is not "closed"
         for i in self.gh_json(["issue", "list", "--repo", self.cfg["repo"], "--state", "closed", "--json",
                                "number,stateReason", "--limit", "500"], []):
-            closed.add(i["number"])
+            (not_planned if i.get("stateReason") == "NOT_PLANNED" else closed).add(i["number"])
         wont = self.cfg.get("wont_do_status", "Won't do")
-        closed |= {c["number"] for c in cards if c.get("status") in ("Done", wont)}
+        for c in cards:
+            if c.get("status") == "Done":
+                closed.add(c["number"])
+            elif c.get("status") == wont:
+                not_planned.add(c["number"])
+        closed -= not_planned
         want_nums = {c["number"] for c in want if any(d not in closed for d in c["depends_on"])}
         for c in cards:
             n, has = c["number"], label in (c.get("labels") or [])
