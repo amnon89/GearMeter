@@ -13,6 +13,11 @@
   "poll_s": 90,
   "quota_pause_min": 60,
   "wont_do_status": "Won't do",
+  "lock_release_statuses": [
+    "Blocked",
+    "Backlog",
+    "Triage"
+  ],
   "merge_on_done": false,
   "merge_queue": false,
   "auto_merge": true,
