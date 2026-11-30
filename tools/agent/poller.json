@@ -16,5 +16,10 @@
   "merge_on_done": false,
   "merge_queue": false,
   "auto_merge": true,
-  "session_mode": "worker"
+  "session_mode": "worker",
+  "deployed_label": "deployed",
+  "validation_lock": "C:\\Users\\Amnon\\AppData\\Local\\GearMeter\\validation.lock",
+  "deploy_history_dir": "C:\\Users\\Amnon\\AppData\\Local\\GearMeter\\deploy-history",
+  "install_dir": "C:\\Program Files (x86)\\World of Warcraft\\_forever_\\Interface\\AddOns\\GearMeter",
+  "deploy_hash_file": "GearMeter.lua"
 }

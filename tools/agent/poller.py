@@ -43,6 +43,7 @@ from poller_progress import PROGRESS_MAX, ProgressMixin  # noqa: E402,F401
 from poller_stages import AGENT, StagesMixin  # noqa: E402,F401
 from poller_sessions import SessionsMixin  # noqa: E402
 from poller_age import AgeMixin  # noqa: E402
+from poller_deployed import DeployedMixin  # noqa: E402
 
 DEFAULTS = {
     "owner": "amnon89", "bot": "gearmeterbot", "repo": "amnon89/GearMeter", "project": 2,
@@ -64,6 +65,8 @@ DEFAULTS = {
     "done_status": "Done", "blocked_status": "Blocked",
     "session_mode": "worker",  # "worker" = claude -p stage jobs; "desktop" = unattended Desktop sessions
     "desktop_user": "amnon",  # desktop mode refuses to start as anyone else
+    "deployed_label": "deployed",  # Testing card whose build is installed + verified; off unless all 4 paths are set
+    "validation_lock": None, "deploy_history_dir": None, "install_dir": None, "deploy_hash_file": None,
 }
 
 
@@ -76,7 +79,7 @@ def load_cfg(path=None):
 
 
 class Poller(CommentsMixin, MergeMixin, LifecycleMixin, StagesMixin, ClaimMixin, PlanMixin, ProgressMixin,
-             SessionsMixin, AgeMixin):
+             SessionsMixin, AgeMixin, DeployedMixin):
     def __init__(self, board, cfg, deps, pol=None):
         self.board, self.deps = board, deps
         self.cfg = dict(DEFAULTS)
@@ -231,6 +234,7 @@ class Poller(CommentsMixin, MergeMixin, LifecycleMixin, StagesMixin, ClaimMixin,
                 self._claim(cards)
                 self._plan_stage(cards)  # Planning cards: planner run, plan_apply, /approve gate (card #14)
             self._column_ages(cards)
+            self._sync_deployed(cards)
             self._progress(by_num, before)
             if self._desktop():
                 self._desktop_events()
@@ -280,6 +284,22 @@ class RealDeps:
 
     def install_launcher(self, script):
         return self._run(["powershell", "-NoProfile", "-NonInteractive", "-File", script])
+
+    @staticmethod
+    def read_text(path):
+        try:
+            with open(path, encoding="utf-8-sig") as f:
+                return f.read()
+        except OSError:
+            return None
+
+    @staticmethod
+    def file_sha256(path):
+        try:
+            with open(path, "rb") as f:
+                return hashlib.sha256(f.read()).hexdigest()
+        except OSError:
+            return None
 
     def clock(self):
         return time.time()
