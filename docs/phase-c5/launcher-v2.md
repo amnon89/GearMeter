@@ -68,7 +68,7 @@ As v1 §4.4, with these changes:
 
 ## 5. Safety carried over from v1
 
-Protected paths and "agents never edit their own gates" (§4.5), the test-deletion rule, owner-only input, the connectors guard (G24), per-card/day/week caps (D7 values), the 200k context stop and the whole-file read guard for `UpgradeScout.lua` (T12). Dropped: hosted-minutes caps, shifts, kill-switch repo variables. The kill switch is now a `pause` file the poller checks each tick, plus a pinned Control issue label for the phone.
+Protected paths and "agents never edit their own gates" (§4.5), the test-deletion rule, owner-only input, the connectors guard (G24), per-card/day/week caps (D7 values), the 200k context stop and the whole-file read guard for `GearMeter.lua` (T12). Dropped: hosted-minutes caps, shifts, kill-switch repo variables. The kill switch is now a `pause` file the poller checks each tick, plus a pinned Control issue label for the phone.
 
 ## 6. Naming
 

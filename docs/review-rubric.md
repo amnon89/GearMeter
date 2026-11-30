@@ -89,7 +89,7 @@ Label the PR `risk:high` and review it on Opus (not Sonnet) if any of:
   Python 3.12 path from `CLAUDE.md`; the default `lupa.LuaRuntime()`, never
   `lupa.lua51`.) Harness gaps are fixed by extending `tests/harness.lua`.
   Prevents: merging a red build or a test that only passes on lua51.
-- [ ] **`## Version:` in `UpgradeScout.toc` bumped?**
+- [ ] **`## Version:` in `GearMeter.toc` bumped?**
   Prevents: two different builds with the same version in the field.
 - [ ] **`README.md` updated if player-visible behavior changed?**
   Prevents: docs describing a tooltip, command or tab that no longer exists.

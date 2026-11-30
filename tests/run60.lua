@@ -15,7 +15,7 @@ H.fire("PLAYER_LOGIN")
 ok(registered.plugin and registered.corner, "setup: addon did not register with Baganator at login")
 
 UI.slash("")
-ok(UpgradeScoutFrame and UpgradeScoutFrame:IsShown(), "/us did not open the window")
+ok(GearMeterFrame and GearMeterFrame:IsShown(), "/gm did not open the window")
 A.SetTab(1); A.RefreshWindow()
 local txt = UI.text()
 ok(txt:find("Settings", 1, true), "setup: Settings section missing")

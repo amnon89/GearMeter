@@ -93,7 +93,7 @@ proposed rows outside `PROFILES`. The next agent should resume from "Next steps"
     `presets/druid/balance/default.apl.json`, `fixtures/levels/balance-druid-L30.request.json`,
     `tests/forever_balance_20261125.rs` (a 25 Nov change).
 
-## Code facts gathered (UpgradeScout.lua)
+## Code facts gathered (GearMeter.lua)
 
 - `TREES.DRUID` order: 1 = Balance, 2 = Feral, 3 = Restoration. Balance tree names: Improved
   Wrath, Genesis, Moonglow, Improved Moonfire, Nature's Majesty, Nature's Reach, Improved

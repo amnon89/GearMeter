@@ -1,7 +1,7 @@
 -- docs/profile-drafts/demonology.lua  (draft, 27 Nov 2026 - not loaded by the addon)
 --
 -- PROFILES.demonology: Demonology Warlock with Demonic Pact (2/31/18 or 0/31/20 at 60, Shadow or
--- Fire variant; any Demonology-heavy build while leveling). Paste block [1] into UpgradeScout.lua
+-- Fire variant; any Demonology-heavy build while leveling). Paste block [1] into GearMeter.lua
 -- right after PROFILES.destruction (before `for k, p in pairs(PROFILES) do p.key = k end`).
 -- It adds NO top-level local: tables and helpers hang off the profile (enc, spells, B, REF, SHADOW,
 -- FIRE, PET, demon, encounter, parts). Upvalues used, all declared above PROFILES.destruction:
@@ -290,7 +290,7 @@ PROFILES.demonology = {
 ------------------------------------------------------------------------
 -- [2] Weights(): don't shrink D for a demon the profile already prices (needed)
 ------------------------------------------------------------------------
--- BEFORE (UpgradeScout.lua, Weights(), ~line 1913):
+-- BEFORE (GearMeter.lua, Weights(), ~line 1913):
 --       if prof.class == "WARLOCK" and cal.pet and cal.pet > 0.005 then
 --         local used = Mix(0, cal.pet, cal.b)
 --         D = D / (1 - math.min(used, 0.8))

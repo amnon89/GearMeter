@@ -1,9 +1,0 @@
-## Interface: 16001
-## Title: UpgradeScout
-## Notes: Scores gear upgrades for your spec on item tooltips (WoW Forever)
-## Author: Claude
-## Version: 0.28.1
-## IconTexture: Interface\AddOns\UpgradeScout\Media\UpgradeScout-icon
-## SavedVariables: UpgradeScoutDB
-
-UpgradeScout.lua

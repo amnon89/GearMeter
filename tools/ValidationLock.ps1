@@ -2,12 +2,12 @@
 # the live-game install. Self-contained (no calls into DeployHistory.ps1 or
 # deploy.ps1). Windows PowerShell 5.1. JSON is UTF-8 without BOM.
 #
-# Lock file: { task, branch, files: { "UpgradeScout.lua": sha, ... }, acquiredAt, updatedAt }
+# Lock file: { task, branch, files: { "GearMeter.lua": sha, ... }, acquiredAt, updatedAt }
 # Same-task rewrite is done with [IO.File]::WriteAllText (no temp file); a
 # concurrent reader may then see a half-written file and report Corrupt, which
 # callers treat as "refuse" - the safe direction.
 
-$Script:ValidationLockDefaultPath = Join-Path $env:LOCALAPPDATA 'UpgradeScout\validation.lock'
+$Script:ValidationLockDefaultPath = Join-Path $env:LOCALAPPDATA 'GearMeter\validation.lock'
 
 # An UNREADABLE lock file (e.g. a deploy crashed between creating and writing it)
 # whose last write is at least this old is stale and gets replaced automatically.
