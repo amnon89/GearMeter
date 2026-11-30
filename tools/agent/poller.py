@@ -11,6 +11,8 @@ The handlers live in one module per group, mixed into Poller:
   poller_stages     collect/record/advance/fail/block/publish/prompt/start
   poller_claim      claiming Ready cards
   poller_progress   stage field + progress comment
+  poller_resume     owner comments on a finished card -> peer send or headless resume of its session
+  poller_testing    Testing column = validation deploy (deploy.ps1 -Task / -Release / -PostMerge)
 This file keeps config, state/ledger, the tick loop, RealDeps and main(), and re-exports the
 names tests and callers use (slugify, iso, MARKER, GIT_NOHOOKS, PROGRESS_MAX, AGENT, POLLER_ROOT).
 
@@ -44,6 +46,8 @@ from poller_stages import AGENT, StagesMixin  # noqa: E402,F401
 from poller_sessions import SessionsMixin  # noqa: E402
 from poller_age import AgeMixin  # noqa: E402
 from poller_deployed import DeployedMixin  # noqa: E402
+from poller_resume import ResumeMixin  # noqa: E402
+from poller_testing import TestingMixin  # noqa: E402
 
 DEFAULTS = {
     "owner": "amnon89", "bot": "gearmeterbot", "repo": "amnon89/GearMeter", "project": 2,
@@ -68,6 +72,16 @@ DEFAULTS = {
     "desktop_user": "amnon",  # desktop mode refuses to start as anyone else
     "deployed_label": "deployed",  # Testing card whose build is installed + verified; off unless all 4 paths are set
     "validation_lock": None, "deploy_history_dir": None, "install_dir": None, "deploy_hash_file": None,
+    # comment resume (poller_resume.py): per-comment caps for a headless `claude --resume` run
+    "comment_budget_usd": 1, "comment_max_turns": 25, "comment_timeout_s": 1200,
+    "resume_claim_timeout_s": 1800,  # an unclaimed resume job file older than this is removed
+    # Testing column (poller_testing.py): deploys only where config says the WoW install is
+    "testing_status": "Testing", "testing_deploy": False, "wow_addons_dir": None,
+    # deploy runs as the agent user: lock/history dirs must be the owner's, so they are required config
+    # when testing_deploy is true (passed as -LockPath / -HistoryDir / -SavedVarsHistoryDir)
+    "deploy_lock_path": None, "deploy_savedvars_dir": None,  # deploy_history_dir is shared with the block above
+    "testing_timeout_s": 900,  # suite / deploy subprocess cap in the Testing step
+    "postmerge_repo": None,  # clean main checkout for -PostMerge; None = gate_repo or this poller's checkout
 }
 
 
@@ -80,7 +94,7 @@ def load_cfg(path=None):
 
 
 class Poller(CommentsMixin, MergeMixin, LifecycleMixin, StagesMixin, ClaimMixin, PlanMixin, ProgressMixin,
-             SessionsMixin, AgeMixin, DeployedMixin):
+             SessionsMixin, AgeMixin, DeployedMixin, ResumeMixin, TestingMixin):
     def __init__(self, board, cfg, deps, pol=None):
         self.board, self.deps = board, deps
         self.cfg = dict(DEFAULTS)
@@ -230,6 +244,7 @@ class Poller(CommentsMixin, MergeMixin, LifecycleMixin, StagesMixin, ClaimMixin,
                     self._merge_queue(cards)
                 else:
                     self._merge_done(cards)
+            self._testing(cards, self._paused(flags))  # after the merge paths: Done -> -PostMerge needs the merge to have landed
             if not self._paused(flags):
                 self.annotate_bot_cards(cards)
                 self._claim(cards)
@@ -241,6 +256,7 @@ class Poller(CommentsMixin, MergeMixin, LifecycleMixin, StagesMixin, ClaimMixin,
                 self._desktop_events()
             self._sync_sessions(by_num)
             self.forward_comments(cards)
+            self.resume_comments(cards)
             self._write_card_sessions(cards)
         finally:
             self.state["spend"] = [s for s in self.state["spend"] if s[0] >= self.now - 7 * 86400]
@@ -282,6 +298,36 @@ class RealDeps:
         if rc == 2:  # read-only check: held by a deploy; never take or delete the lock here
             return 2, "validation lock held"
         return self._run([sys.executable, os.path.join("tests", "run_all.py")], cwd)
+
+    def _run_capped(self, argv, cwd, timeout):
+        proc = subprocess.Popen(argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                encoding="utf-8", errors="replace")
+        try:
+            out, err = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            self._kill_tree(proc)
+            try:
+                proc.communicate(timeout=10)
+            except Exception:
+                pass
+            return 124, "timed out after %ss" % timeout
+        return proc.returncode, (out or "") + ("" if proc.returncode == 0 else (err or ""))
+
+    @staticmethod
+    def _kill_tree(proc):
+        """Whole process tree, not just the parent (powershell/python children keep running otherwise)."""
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+        proc.kill()
+
+    def run_suite(self, cwd, timeout=900):
+        """Full suite, no lock probe: the Testing deploy runs it right before taking/refreshing the lock."""
+        return self._run_capped([sys.executable, os.path.join("tests", "run_all.py")], cwd, timeout)
+
+    def deploy(self, root, args, timeout=900):
+        """<root>/tools/deploy.ps1 with args (-Task n / -Release -Task n / -PostMerge -Task n)."""
+        return self._run_capped(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                                 "-File", os.path.join(root, "tools", "deploy.ps1")] + list(args), root, timeout)
 
     def install_launcher(self, script):
         return self._run(["powershell", "-NoProfile", "-NonInteractive", "-File", script])
