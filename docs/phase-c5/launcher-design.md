@@ -197,7 +197,7 @@ The issue body is capped at 4k characters. Comments are never included apart fro
 
 **`agent-rules.md` must state** (builder T3 writes it; reviewer checks each clause):
 - edit only the Scope files plus new `tests/runNN.lua`;
-- never read `UpgradeScout.lua` whole; grep the anchors and read windows of ≤300 lines;
+- never read `GearMeter.lua` whole; grep the anchors and read windows of ≤300 lines;
 - no subagents (Task tool disallowed anyway);
 - do the CLAUDE.md steps 1–4 and 6, but **not** the `.toc` version bump (decision D3);
 - run the acceptance test and `run_all.py --quiet`; commit locally as `#<n>: <title>`; never push;
@@ -464,13 +464,13 @@ Baseline today: `stuck.yml` 12 runs/day ≈ 360 min/month, nightly release ≈ 6
 
 ## 9. Token optimization
 
-Every lever, with its quantified effect per medium card unless stated. The naive baseline is: Opus, a whole-file read of `UpgradeScout.lua`, three subagents, an agent-driven board/PR flow, verbose tests and an LLM poller. That's ≈570k SET per medium card plus ~1.5M a night of polling. The design is ≈110k SET for the implementation run.
+Every lever, with its quantified effect per medium card unless stated. The naive baseline is: Opus, a whole-file read of `GearMeter.lua`, three subagents, an agent-driven board/PR flow, verbose tests and an LLM poller. That's ≈570k SET per medium card plus ~1.5M a night of polling. The design is ≈110k SET for the implementation run.
 
 | # | Lever | Mechanism | Effect |
 |---|---|---|---|
 | L1 | Deterministic work in 0-token Actions and scripts | claim, poll, lint, board, PR, comments, ledger, reconcile, digest, child-issue creation, rebase attempt | vs an LLM poller: −1.1–1.8M a night; vs agent-driven board moves (1–3k × ~6) and PR creation (3–5k): −10–25k per card |
 | L2 | Early exits before any model | job-level `if` on kill switches and the queue; lint; claim check; open-PR check; superseded check | each avoided launch saves a ~20k cold start that would only discover it can't proceed |
-| L3 | Card-scoped context | the prompt carries scope, anchors and acceptance; no gh or web; `UpgradeScout.lua` is 290 KB ≈ 80k tokens; a PreToolUse hook denies Read of files >50 KB without `limit ≤ 300` | one avoided full read = −80k session tokens and ≈ −2M cache-read tokens over 25 later turns; typical saving 80–160k |
+| L3 | Card-scoped context | the prompt carries scope, anchors and acceptance; no gh or web; `GearMeter.lua` is 290 KB ≈ 80k tokens; a PreToolUse hook denies Read of files >50 KB without `limit ≤ 300` | one avoided full read = −80k session tokens and ≈ −2M cache-read tokens over 25 later turns; typical saving 80–160k |
 | L4 | No subagents in card runs | `--disallowedTools Task` | −20k per avoided cold start; −40–80k typical |
 | L5 | Model per card, Sonnet default | matrix lint; Haiku for xs chores | ×0.5 vs Opus; ×0.33 for xs |
 | L6 | Prompt-cache-friendly order | stable prefix (system → CLAUDE.md → `agent-rules.md` with no dates) and the card block last; same-model cards claimed back to back in a shift; no edits to `agent-rules.md`/CLAUDE.md during a shift | the ~17k prefix becomes a cache read for every card after the first in a same-model run: −17k each |

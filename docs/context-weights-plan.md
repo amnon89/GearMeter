@@ -12,7 +12,7 @@ assume a raid:
 
 | Assumption | Where (today) | Raid value | Solo / party reality |
 |---|---|---|---|
-| Target level | `MeleeCaps` / `RangedCaps` / `SpellCaps`, `SpellHitMul` (`UpgradeScout.lua:627-646`) | +3 at level 60: 8% melee, 17% spell | same level as you: 5% / 4% |
+| Target level | `MeleeCaps` / `RangedCaps` / `SpellCaps`, `SpellHitMul` (`GearMeter.lua:627-646`) | +3 at level 60: 8% melee, 17% spell | same level as you: 5% / 4% |
 | Fight shape (mana) | `mp5 = manaW * 36` in every profile; `int = 15 * manaW` | a 3-minute window | 20-30 s fights, then drinking |
 | Who gets hit | `TANK.mobLevels = 2`, `PROT` boss hit values | a dungeon/raid boss on the tank | solo: every mob hits you |
 | Number of targets | single-target formulas | 1 boss | packs, AoE share |

@@ -4,7 +4,7 @@
 -- docs/profile-drafts/fury.md.
 --
 -- WHERE IT GOES
---   * The PROFILES.fury block below goes into UpgradeScout.lua with the other
+--   * The PROFILES.fury block below goes into GearMeter.lua with the other
 --     PROFILES entries: after PROFILES.protection and before
 --     PROFILES.elemental is the natural spot. Anywhere before the line
 --     `for k, p in pairs(PROFILES) do p.key = k end` works.
@@ -19,7 +19,7 @@
 --   * The weight function has no early return. Every key is set on every path:
 --     dual-wield, two-hander, one weapon only, no talents, and any level.
 --
--- ORDER (UpgradeScout.lua, `local ORDER = {...}`): put "fury" right after
+-- ORDER (GearMeter.lua, `local ORDER = {...}`): put "fury" right after
 -- "protection":
 --   local ORDER = { "enhancement", "enhtank", "healing", "protection", "fury", "elemental",
 --     "feral", "affliction", "destruction", "combat", "beastmastery", "fire" }

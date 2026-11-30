@@ -45,8 +45,8 @@ CreateFrame = function(kind, name, parent, template)
 end
 
 UI.slash("")
-local win = UpgradeScoutFrame
-ok(win and win:IsShown(), "/us did not open the window")
+local win = GearMeterFrame
+ok(win and win:IsShown(), "/gm did not open the window")
 
 -- a Combat "Score items for:" button
 local b = win.gearRow and win.gearRow.buttons and win.gearRow.buttons[2]
@@ -73,15 +73,15 @@ b:Enable(); rawget(b, "__hooks").OnEnable[1](b)
 
 -- the button still works: clicking it still sets the score mode
 UI.click(b)
-ok(UpgradeScoutDB.gearFor and next(UpgradeScoutDB.gearFor) ~= nil, "clicking the skinned button no longer sets the score mode")
+ok(GearMeterDB.gearFor and next(GearMeterDB.gearFor) ~= nil, "clicking the skinned button no longer sets the score mode")
 
 -- a settings checkbox
-local cb = _G.UpgradeScoutOptEnabled
-ok(cb, "no UpgradeScoutOptEnabled checkbox")
+local cb = _G.GearMeterOptEnabled
+ok(cb, "no GearMeterOptEnabled checkbox")
 ok(rawget(rawget(cb, "__n"), "__atlas") == "checkbox-minimal", "checkbox box is not checkbox-minimal")
 ok(rawget(rawget(cb, "__c"), "__atlas") == "checkmark-minimal", "checkbox tick is not checkmark-minimal")
 ok(rawget(rawget(cb, "__h"), "__blend") == "ADD", "checkbox hover is not an additive glow")
-local wAll = _G.UpgradeScoutWeightsAll
+local wAll = _G.GearMeterWeightsAll
 ok(wAll and rawget(rawget(wAll, "__n"), "__atlas") == "checkbox-minimal", "the Weights 'show all' checkbox is not skinned")
 
 print("run74 OK")

@@ -1,4 +1,4 @@
-package-as: UpgradeScout
+package-as: GearMeter
 ignore:
   - tests
   - tools

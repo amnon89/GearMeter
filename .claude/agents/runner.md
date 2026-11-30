@@ -11,7 +11,7 @@ Run exactly the commands in the brief. Test command: `C:/Users/Amnon/AppData/Loc
 When the brief is a verification run, also:
 - check the output ends with `All clear.`;
 - compare the `X/Y regression tests passed.` line to the baseline and tests-added count in the brief: Y must equal baseline plus tests added, and X must equal Y;
-- record SHA-256 of `UpgradeScout.lua` and `UpgradeScout.toc` at the time of the run (`sha256sum`).
+- record SHA-256 of `GearMeter.lua` and `GearMeter.toc` at the time of the run (`sha256sum`).
 Judge by the counts, never the exit code alone. If the suite can't run (interpreter, `lupa`, harness crash), result is NOT VERIFIED.
 
 If the same command fails twice for a non-test reason, stop and report the exact command and error.

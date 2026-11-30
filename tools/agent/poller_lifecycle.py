@@ -233,7 +233,7 @@ class LifecycleMixin:
 
     # ---- auto-merge (#29): gates pass -> merge; the listed exceptions wait for the owner ----
     ESCALATE_LABELS = ("risk:high", "plan-approval")
-    ESCALATE_PATHS = ("UpgradeScout.lua", "UpgradeScout.toc", "tools/deploy*", "tools/*.ps1")
+    ESCALATE_PATHS = ("GearMeter.lua", "GearMeter.toc", "tools/deploy*", "tools/*.ps1")
 
     def _escalations(self, cs, card, url):
         """Reasons this card must not auto-merge; empty list = no human step. Unreadable input escalates."""

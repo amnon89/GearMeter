@@ -103,8 +103,8 @@ class TestImpact(unittest.TestCase):
         self.assertEqual(PA.check(plan([task(scope=["tests/test_launcher_poller.py"])], impact=[hit]), POL), [])
 
     def test_impact_matches_lock_units(self):
-        hit = {"term": "Cal.Avoid", "file": "UpgradeScout.lua", "why": "x"}
-        p = plan([task(scope=["UpgradeScout.lua:Cal"], tier="hard", model="opus")], impact=[hit])
+        hit = {"term": "Cal.Avoid", "file": "GearMeter.lua", "why": "x"}
+        p = plan([task(scope=["GearMeter.lua:Cal"], tier="hard", model="opus")], impact=[hit])
         self.assertEqual(PA.check(p, POL), [])
 
     def test_card40_blocked_change_needs_poller_tests_in_scope(self):

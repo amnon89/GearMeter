@@ -12,7 +12,7 @@ branch `feat/frost-mage`).
 - Write only your two files, `docs/profile-drafts/<key>.lua` and `docs/profile-drafts/<key>.md`.
   Other agents are writing sibling drafts in the same folder at the same time; never touch their
   files.
-- Don't edit `UpgradeScout.lua`, `UpgradeScout.toc`, `README.md`, `tests/`, `tools/` or any other
+- Don't edit `GearMeter.lua`, `GearMeter.toc`, `README.md`, `tests/`, `tools/` or any other
   existing file. Don't commit, push or deploy.
 - Don't run shell commands: a permission prompt would hang you. Use read, grep and glob for the
   code, and websearch and webfetch for research.
@@ -21,7 +21,7 @@ branch `feat/frost-mage`).
 
 ## The reference implementation: `PROFILES.frost`
 
-It's live in `UpgradeScout.lua` (grep `PROFILES.frost`), and its draft and derivation are in
+It's live in `GearMeter.lua` (grep `PROFILES.frost`), and its draft and derivation are in
 `docs/profile-drafts/frost.md`. Follow its pattern:
 
 - **Per-encounter defaults** in an `enc` table on the profile: `raid`, `dungeon`, `solo`, plus

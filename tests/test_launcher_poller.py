@@ -248,12 +248,13 @@ class TestPipeline(Base):
         self.assertEqual(self.board.card(3)["status"], "Blocked")
         self.assertIn("5 rounds", self.board.comments(3)[-1])
 
-    def test_builder_blocked_result_blocks_card(self):
+    def test_builder_blocked_result_starts_architect_stage(self):
         self.claim(mkcard(3))
         self.finish(3, "builder", line="RESULT: BLOCKED which API?")
         self.tick()
-        self.assertEqual(self.board.card(3)["status"], "Blocked")
-        self.assertIn("which API?", self.board.comments(3)[-1])
+        self.assertNotEqual(self.board.card(3)["status"], "Blocked")
+        self.assertNotIn("@amnon89", "\n".join(self.board.comments(3)))
+        self.assertIn("which API?", self.job(3, "architect")["prompt"])
 
     def test_push_failure_is_a_failed_attempt_not_a_pr(self):
         self.claim(mkcard(3))
@@ -1174,6 +1175,8 @@ class TestReviewFixes(Base):
         self.claim(mkcard(1))
         self.finish(1, "builder", line="RESULT: BLOCKED why?")
         self.tick()
+        self.finish(1, "architect", line="RESULT: NEEDS_AMNON why? (default: yes)")
+        self.tick()
         self.assertEqual(self.board.card(1)["status"], "Blocked")
         self.assertEqual([c for c in self.board.calls if c[0] == "field"][-1][3], "idle")
 
@@ -1394,20 +1397,20 @@ class TestDeployedLabel(Base):
     SHA = __import__("hashlib").sha256(TIP.encode()).hexdigest()
     LOCK, HIST, INST = "L/validation.lock", "H", "I"
     REC = os.path.join("H", "installed.json")
-    FILE = os.path.join("I", "UpgradeScout.lua")
+    FILE = os.path.join("I", "GearMeter.lua")
 
     def setUp(self):
         super().setUp()
         self.p.cfg.update(validation_lock=self.LOCK, deploy_history_dir=self.HIST, install_dir=self.INST,
-                          deploy_hash_file="UpgradeScout.lua")
+                          deploy_hash_file="GearMeter.lua")
         self.set_world()
 
     def set_world(self, task="5", via="validation", rec_sha=None, inst_sha=None, diff_rc=0, dirty=False):
         d = self.deps
-        d.texts[self.LOCK] = json.dumps({"task": task, "branch": "agent/5-x", "files": {"UpgradeScout.lua": self.SHA}})
+        d.texts[self.LOCK] = json.dumps({"task": task, "branch": "agent/5-x", "files": {"GearMeter.lua": self.SHA}})
         d.texts[self.REC] = json.dumps({"version": "1.2.3", "via": via, "commit": "abc1234",
                                         "shippedFilesDirty": dirty,
-                                        "files": {"UpgradeScout.lua": rec_sha or self.SHA}})
+                                        "files": {"GearMeter.lua": rec_sha or self.SHA}})
         d.hashes[self.FILE] = inst_sha or self.SHA
         d.git_diff_rc = diff_rc
 
@@ -1425,7 +1428,7 @@ class TestDeployedLabel(Base):
         self.assertTrue(self.labeled())
         cm = self.board.comments(5)
         self.assertEqual(len(cm), 1)
-        self.assertIn("Deployed for testing: `agent/5-x` installed as `1.2.3`, UpgradeScout.lua sha256 "
+        self.assertIn("Deployed for testing: `agent/5-x` installed as `1.2.3`, GearMeter.lua sha256 "
                       + self.SHA[:12] + " verified.", cm[0])
         self.assertEqual([e["event"] for e in self.ledger() if e["event"].startswith("deployed")], ["deployed_on"])
 
@@ -1445,7 +1448,7 @@ class TestDeployedLabel(Base):
         self.tick()
         self.assertTrue(self.labeled())
         diffs = [a for a, _ in self.deps.git_calls if a[0] == "diff"]
-        self.assertEqual(diffs[0], ["diff", "--quiet", "abc1234", "origin/agent/5-x", "--", "UpgradeScout.lua"])
+        self.assertEqual(diffs[0], ["diff", "--quiet", "abc1234", "origin/agent/5-x", "--", "GearMeter.lua"])
         self.assertEqual(len(self.board.comments(5)), 1)
 
     def test_branch_without_hash_file_not_added(self):
