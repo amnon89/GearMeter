@@ -325,6 +325,86 @@ class TestAutoMerge(T.Base):
             {"number": 1, "goal": "g", "scope": [], "acceptance": "a", "round": 1}, {"title": "t"}, "reviewer"))
 
 
+class TestVerifyFailures(T.Base):
+    """Card #77: proof/poison comments say why verify failed; verify infra errors never poison."""
+    SPAWN = "verify crash after 900s\nspawn failed: [WinError 5] Access is denied"
+
+    def fail(self, n, stage, vexit, tail):
+        cls = list(M.P.classify({"is_error": False}, "RESULT: DONE", vexit == 0, vexit, tail))
+        self.finish(n, stage, verify=vexit, test_tail=tail, classify=cls)
+        self.tick()
+
+    def to_proof(self, n=7):
+        self.finish(n, "builder")
+        self.tick()
+        self.finish(n, "reviewer", line="RESULT: APPROVE")
+        self.tick()
+        self.assertEqual(self.cs(n)["stage"], "proof")
+
+    def test_poison_comment_carries_verify_exit_and_tail(self):
+        tail = "Ran 19 tests\nFAIL: test_x\n18/19 regression tests passed.\nFAILED: test_launcher_policy.py"
+        self.claim(T.mkcard(7))
+        for _ in range(6):
+            if self.board.card(7)["status"] == "Blocked":
+                break
+            self.fail(7, "builder", 1, tail)
+        self.assertEqual(self.board.card(7)["status"], "Blocked")
+        last = self.board.comments(7)[-1]
+        self.assertIn("(poison)", last)
+        self.assertIn("verify failed (exit 1): FAILED: test_launcher_policy.py", last)
+        self.assertIn("verify exit: 1", last)
+        self.assertIn("FAIL: test_x\n18/19 regression tests passed.\nFAILED: test_launcher_policy.py", last)
+        self.assertNotIn("Ran 19 tests", last)  # last 3 lines only
+
+    def test_proof_failed_twice_comment_says_why(self):
+        tail = "17/18 regression tests passed.\nFAILED: check_locals.py"
+        self.claim(T.mkcard(7))
+        self.to_proof()
+        self.fail(7, "proof", 1, tail)
+        self.fail(7, "proof", 1, tail)
+        last = self.board.comments(7)[-1]
+        self.assertIn("stage proof failed twice: verify failed (exit 1): FAILED: check_locals.py", last)
+        self.assertIn("verify exit: 1", last)
+
+    def test_verify_spawn_error_requeues_then_blocks_never_poisons(self):
+        # Replay of #54: proof's verify could not start as the agent user.
+        self.claim(T.mkcard(7))
+        self.to_proof()
+        self.fail(7, "proof", -1, self.SPAWN)
+        self.assertEqual(self.board.card(7)["status"], "Ready")
+        self.assertEqual(self.cs(7)["attempts"], 0)
+        self.assertIn("[WinError 5] Access is denied", self.board.comments(7)[-1])
+        self.assertEqual(self.p.state["verify_transient"], {"7": ["proof"]})
+        # Re-claimed after the pause: a fresh card state, the streak survives in poller state.
+        self.deps.t = self.p.state["quota_until"] + 1
+        self.tick()
+        self.to_proof()
+        self.fail(7, "proof", -1, self.SPAWN)
+        self.assertEqual(self.board.card(7)["status"], "Blocked")
+        last = self.board.comments(7)[-1]
+        self.assertNotIn("poison", last)
+        self.assertIn("verify could not run twice at stage proof", last)
+        self.assertIn("spawn failed: [WinError 5] Access is denied", last)
+        self.assertIn("verify exit: -1", last)
+        self.assertNotIn("7", self.p.state.get("verify_transient", {}))
+
+    def test_verify_transient_streak_resets_on_a_real_verify(self):
+        self.claim(T.mkcard(7))
+        self.to_proof()
+        self.fail(7, "proof", -1, self.SPAWN)
+        self.deps.t = self.p.state["quota_until"] + 1
+        self.tick()
+        self.to_proof()
+        self.fail(7, "proof", 1, "FAILED: x")  # verify ran: the infra streak is over
+        self.assertNotIn("7", self.p.state.get("verify_transient", {}))
+
+    def test_accept_cmd_remaps_absolute_python(self):
+        for acc in ("C:/Users/Amnon/AppData/Local/Programs/Python/Python312/python.exe tests/run_all.py",
+                    "C:/Python312/python3.exe tests/run_all.py", "python tests/run_all.py"):
+            self.assertEqual(self.p._accept_cmd(acc), [self.p.cfg["agent_python"], "tests/run_all.py"], acc)
+        self.assertEqual(self.p._accept_cmd("tests/run_all.py x")[0], "tests/run_all.py")
+
+
 class TestArchitect(T.Base):
     def start(self, n=7, **kw):
         self.claim(T.mkcard(n, **kw))

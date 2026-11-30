@@ -304,6 +304,37 @@ class Classify(unittest.TestCase):
         self.assertEqual(P.classify({"is_error": False}, None, True)[0], "fail")
         self.assertEqual(P.next_attempt(card(), "ok", POL)["action"], "advance")
 
+    def test_classify_done_verify_fail_detail(self):
+        tail = "Ran 19 tests\nFAIL: test_x\n18/19 regression tests passed.\nFAILED: test_launcher_policy.py"
+        self.assertEqual(P.classify({"is_error": False}, "RESULT: DONE", False, 1, tail),
+                         ("fail", "verify failed (exit 1): FAILED: test_launcher_policy.py"))
+
+    def test_classify_verify_spawn_error_transient(self):
+        # Replay of #54: proof's verify never started.
+        tail = "verify crash after 900s\nspawn failed: [WinError 5] Access is denied"
+        cls, detail = P.classify({"is_error": False}, "RESULT: DONE", False, -1, tail)
+        self.assertEqual(cls, "transient")
+        self.assertTrue(detail.startswith(P.VERIFY_INFRA), detail)
+        self.assertIn("[WinError 5] Access is denied", detail)
+        self.assertIn("exit -1", detail)
+        self.assertEqual(P.classify({"is_error": False}, "RESULT: DONE", False, -1, "verify timeout after 900s\n")[0],
+                         "transient")
+        r = P.next_attempt(card(attempts=1), cls, POL)
+        self.assertEqual((r["action"], r["attempts"]), ("requeue", 1))  # no attempt counted
+
+    def test_classify_last_result_token_wins(self):
+        # Replay of #14: verify passed, the runner put prose before the token on one line.
+        line = "RESULT: Ran 19 tests, OK ... RESULT: DONE."
+        self.assertEqual(P.classify({"is_error": False}, line, True, 0, "Ran 19 tests\nOK"), ("ok", ""))
+        self.assertEqual(P.classify({"is_error": False}, "RESULT: DONE then RESULT: BLOCKED which file?", True),
+                         ("blocked", "which file?"))
+        self.assertEqual(P.classify({"is_error": False}, "RESULT: BLOCKED maybe RESULT: DONE", True)[0], "ok")
+
+    def test_lint_rejects_amnon_profile_acceptance(self):
+        acc = "C:/Users/Amnon/AppData/Local/Programs/Python/Python312/python.exe tests/run_all.py"
+        self.assertTrue([e for e in L(card(acceptance=acc)) if "C:/Users/Amnon" in e])
+        self.assertEqual(L(card(acceptance=PY + " tests/run_all.py")), [])
+
 
 class Attempts(unittest.TestCase):
     def test_attempt_cap_and_poison(self):
