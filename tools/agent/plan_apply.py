@@ -284,9 +284,18 @@ def _field_value(key, v):
     return v
 
 
+class ApplyError(RuntimeError):
+    """A gh step failed part-way. `created` lists every issue number already made (with or without a board
+    item), so the caller can tell the owner which orphans to close or adopt."""
+
+    def __init__(self, msg, created):
+        RuntimeError.__init__(self, msg)
+        self.created = list(created)
+
+
 def apply(plan, parent, gh, board, cfg):
     """Create children (or fill the parent's fields). Returns {parent_status, child_status, children, warnings}.
-    children = [{number, item_id}]. A failed issue create raises: the caller blocks the parent."""
+    children = [{number, item_id}]. A failed gh step raises ApplyError: the caller blocks the parent."""
     pstat, cstat = gate(plan, parent.get("labels"))
     warnings, created = [], []
 
@@ -307,7 +316,7 @@ def apply(plan, parent, gh, board, cfg):
         rc, out = gh(["issue", "create", "--repo", cfg["repo"], "--title", t["title"], "--body", render_form(vals)])
         m = re.search(r"/issues/(\d+)", out or "")
         if rc != 0 or not m:
-            raise RuntimeError("gh issue create failed: %s" % (out or "")[-200:])
+            raise ApplyError("gh issue create failed: %s" % (out or "")[-200:], [k["number"] for k in created])
         num, url = int(m.group(1)), m.group(0)
         rc, out = gh(["project", "item-add", str(cfg["project"]), "--owner", cfg["owner"],
                       "--url", "https://github.com/%s%s" % (cfg["repo"], url), "--format", "json"])
@@ -316,7 +325,8 @@ def apply(plan, parent, gh, board, cfg):
         except (ValueError, KeyError, TypeError):
             item_id = None
         if not item_id:
-            raise RuntimeError("gh project item-add failed for #%d: %s" % (num, (out or "")[-200:]))
+            raise ApplyError("gh project item-add failed for #%d: %s" % (num, (out or "")[-200:]),
+                             [k["number"] for k in created] + [num])
         created.append({"number": num, "item_id": item_id})
         for k in FIELD_KEYS:
             put(item_id, k, deps if k == "depends_on" else t[k])

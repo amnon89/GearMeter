@@ -334,7 +334,9 @@ class PlanMixin:
                "max_budget_usd": cap.get("max_budget_usd", self.cfg["max_budget_usd"]),
                "timeout_s": self.cfg["timeout_s"], "max_turns": self.cfg["max_turns"],
                "verify_cmd": [self.cfg["agent_python"], "-c", "pass"], "repo": self.cfg["agent_repo"],
-               "json_schema": PA.load_schema(), "attempt_id": uuid.uuid4().hex}
+               "attempt_id": uuid.uuid4().hex}
+        # No --json-schema: worker.build_cmd does not pass it (worker.py is outside card #14's Scope). The schema
+        # rides in the prompt and the plan comes back as the answer's last ```json block (PA.extract_plan).
         # State first, then the job: the key is set at start, so a crash never re-runs the planner for one edit.
         self._plans()[str(n)] = {"number": n, "status": "running", "key": plan_key(c), "attempt_id": job["attempt_id"],
                                  "item_id": c["item_id"], "started_ts": self.now}
@@ -361,13 +363,24 @@ class PlanMixin:
             "is opus; bug/debug use effort high; easy chore/docs use haiku; otherwise sonnet medium.\n"
             "3. Run each acceptance command at the current base and set baseline_passes; new tests must fail now "
             "unless the type is chore or docs.\n"
-            "Your structured output must match the supplied JSON schema. If structured output is unavailable, end "
-            "with the plan as one ```json fenced block. Then one line: RESULT: DONE, or RESULT: BLOCKED <question>.\n")
+            "End with the plan as one ```json fenced block matching this JSON schema:\n%s\n"
+            "Then one line: RESULT: DONE, or RESULT: BLOCKED <question>.\n"
+            % json.dumps(PA.load_schema(), separators=(",", ":"), sort_keys=True))
 
     def _plan_collect(self, st, c):
         n = st["number"]
         r = W.read_result(self.cfg["job_dir"], n, "planner")
         if not r or r.get("attempt_id") != st.get("attempt_id"):
+            # The worker kills a run at timeout_s; past that plus stall_s with no result, it never will write one.
+            limit = self.cfg["timeout_s"] + self.cfg.get("stall_s", 600)
+            if c is not None and self.now - st.get("started_ts", self.now) > limit:
+                st.update(ended_ts=self.now)
+                try:  # never taken by a worker: withdraw it so it can't spend Opus after the card is Blocked
+                    os.remove(W._base(self.cfg["job_dir"], n, "planner") + ".job.json")
+                except OSError:
+                    pass
+                self.ledger("plan_stale", card=n, attempt_id=st.get("attempt_id"))
+                self._plan_failed(st, c, ["planner produced no result within %ds" % limit], None)
             return
         cli = r.get("cli") or {}
         tokens = int(P.set_tokens(cli.get("usage"), "opus", self.pol))
@@ -392,7 +405,15 @@ class PlanMixin:
         path = os.path.join(self.cfg["job_dir"], ".agent", "card-%d-plan.json" % n)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         W._atomic_json(path, plan)
-        res = PA.apply(plan, c, self.deps.gh, self.board, self.cfg)
+        try:
+            res = PA.apply(plan, c, self.deps.gh, self.board, self.cfg)
+        except Exception as e:  # part-way: name what already exists, so nothing is orphaned silently
+            made = list(getattr(e, "created", []))
+            errs = ["applying the plan failed: %s" % e]
+            if made:
+                errs.append("already created, close or adopt: " + ", ".join("#%d" % m for m in made))
+            st["created"] = made
+            return self._plan_failed(st, c, errs, plan, created=made)
         kids = res["children"]
         self.say(n, PA.plan_comment(plan, res["parent_status"], res["child_status"], [k["number"] for k in kids],
                                     res["warnings"]))
@@ -412,11 +433,12 @@ class PlanMixin:
                     parent_status=res["parent_status"], child_status=res["child_status"],
                     routing_reason=plan["routing_reason"])
 
-    def _plan_failed(self, st, c, errs, plan):
+    def _plan_failed(self, st, c, errs, plan, created=()):
         st["status"] = "failed"
         qs = [q for q in ((plan or {}).get("questions") or []) if isinstance(q, str)]
         self.board.set_status(c["item_id"], "Blocked", why="Blocked: planner — " + errs[0])
-        body = "planner failed, nothing created:\n" + "\n".join("- " + e for e in errs)
+        body = ("planner failed part-way:\n" if created else "planner failed, nothing created:\n") + \
+            "\n".join("- " + e for e in errs)
         if qs:
             body += "\n\nPlanner questions:\n" + "\n".join("- " + q for q in qs)
         self.say(st["number"], body, mention=True)
