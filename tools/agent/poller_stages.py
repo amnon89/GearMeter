@@ -224,6 +224,8 @@ class StagesMixin:
         why = self._escalations(cs, card, url) if self._auto() else ["auto_merge is off"]
         if why:
             return self._escalate(cs, card, url, why)
+        if cs.get("opus_review") and not self._opus_approved(cs):
+            return self._opus_review_round(cs, card, url)
         cs.update(merge_pr=int(url.rstrip("/").rsplit("/", 1)[1]), merge_fails=0,
                   ci_fails=cs.get("ci_fails", 0))  # CI failures count across fix rounds
         self.say(n, "PR opened, auto-merging once CI passes: %s" % url)
@@ -350,7 +352,7 @@ class StagesMixin:
         if stage in ("plan", "builder"):
             model, effort = cs["model"], cs["effort"]
         elif stage == "reviewer":
-            model, effort = self.cfg["reviewer_model"], self.cfg["reviewer_effort"]
+            model, effort = cs.get("review_model") or self.cfg["reviewer_model"], self.cfg["reviewer_effort"]
         else:
             model, effort = self.cfg["runner_model"], self.cfg["runner_effort"]
         suite = [self.cfg["agent_python"], "tests/run_all.py"]

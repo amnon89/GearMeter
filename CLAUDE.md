@@ -236,8 +236,13 @@ paths and names in `tools/agent/`.
   asking, and it merges (merge commit) an agent PR that passes all gates:
   reviewer APPROVE, runner proof, CI green. It escalates to Amnon (Awaiting
   approval, one comment with the reason) instead when: the card is tier hard
-  or labeled `risk:high`/`plan-approval`; the diff touches `UpgradeScout.lua`,
-  `UpgradeScout.toc` or deploy scripts, or files outside the card's Scope; the
+  or labeled `risk:high`/`plan-approval`; the diff touches `UpgradeScout.toc`
+  or deploy scripts, or files outside the card's Scope; the diff touches
+  `UpgradeScout.lua` and the card's level is not `light`, is unreadable, or its
+  tier is hard (a Light, non-hard card touching it auto-merges only after a
+  reviewer APPROVE on Opus, the architect's model; if the approving review ran
+  on a lower model, the poller runs one more review round on Opus first, same
+  strictness); the
   reviewer wrote an `ESCALATE: <reason>` line; or CI or the merge fails twice.
   Dragging an escalated card to Done stays the manual merge override.
 
