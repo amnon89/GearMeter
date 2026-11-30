@@ -358,6 +358,8 @@ class StagesMixin:
         why = self._escalations(cs, card, url) if self._auto() else ["auto_merge is off"]
         if why:
             return self._escalate(cs, card, url, why)
+        if cs.get("opus_review") and not self._opus_approved(cs):
+            return self._opus_review_round(cs, card, url)
         cs.update(merge_pr=int(url.rstrip("/").rsplit("/", 1)[1]), merge_fails=0,
                   ci_fails=cs.get("ci_fails", 0))  # CI failures count across fix rounds
         self.say(n, "PR opened, auto-merging once CI passes: %s" % url)
@@ -487,6 +489,13 @@ class StagesMixin:
                        "scope and tests. Do not edit files. List findings, then end with exactly one line: " \
                        "RESULT: APPROVE or RESULT: CHANGES. If you approve but a human should look before merge, " \
                        "add a line 'ESCALATE: <reason>' before the RESULT line.\n" % cs["round"]
+            level = (card or {}).get("level") or cs.get("level") or "unknown"
+            r += "Card level: %s; tier: %s.\n" % (level, (card or {}).get("tier") or cs.get("tier") or "unknown")
+            if level == "light":
+                # Light drops only the human's in-product check: the review must prove the slice is dark.
+                r += "Light card: confirm the slice is dark (nothing reachable changes behavior; any new setting " \
+                     "defaults off). A fixable leak (e.g. a setting defaulting on) is a CHANGES finding; a change " \
+                     "meant to be visible gets 'ESCALATE: not dark, should be Full'.\n"
             r += "Implied in-scope tests (exercise scoped modules): %s.\n" % (", ".join(implied) or "none")
             return r + "A changed test file outside Scope that is not in the implied list is a CHANGES finding. " \
                        "A test removed from an implied file is a CHANGES finding.\n"
@@ -508,7 +517,7 @@ class StagesMixin:
         elif stage == "architect":
             model, effort = self._acfg("architect_model"), self._acfg("architect_effort")
         elif stage == "reviewer":
-            model, effort = self.cfg["reviewer_model"], self.cfg["reviewer_effort"]
+            model, effort = cs.get("review_model") or self.cfg["reviewer_model"], self.cfg["reviewer_effort"]
         else:
             model, effort = self.cfg["runner_model"], self.cfg["runner_effort"]
         suite = [self.cfg["agent_python"], "tests/run_all.py"]

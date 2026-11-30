@@ -233,11 +233,17 @@ class LifecycleMixin:
 
     # ---- auto-merge (#29): gates pass -> merge; the listed exceptions wait for the owner ----
     ESCALATE_LABELS = ("risk:high", "plan-approval")
-    ESCALATE_PATHS = ("GearMeter.lua", "GearMeter.toc", "tools/deploy*", "tools/*.ps1")
+    ESCALATE_PATHS = ("GearMeter.toc", "tools/deploy*", "tools/*.ps1")
+    # Source that a Light (dark-slice), non-hard card may merge without the owner, after an Opus review APPROVE.
+    LIGHT_OK_PATHS = ("GearMeter.lua",)
+    OPUS_REVIEW_MODEL = "opus"
 
     def _escalations(self, cs, card, url):
-        """Reasons this card must not auto-merge; empty list = no human step. Unreadable input escalates."""
+        """Reasons this card must not auto-merge; empty list = no human step. Unreadable input escalates.
+        Sets cs["opus_review"] when the diff touches LIGHT_OK_PATHS on a Light, non-hard card: the caller
+        must then see an Opus reviewer APPROVE (_opus_approved) before merging."""
         why = []
+        cs["opus_review"] = False
         if not (url or "").rstrip("/").rsplit("/", 1)[-1].isdigit():
             why.append("no PR number in %r" % (url,))
         if cs.get("tier") == "hard":
@@ -255,6 +261,17 @@ class LifecycleMixin:
         hot = [p for p in paths if any(fnmatch.fnmatchcase(p, g) for g in self.ESCALATE_PATHS)]
         if hot:
             why.append("diff touches player-visible/deploy files: " + ", ".join(hot))
+        lua = [p for p in paths if any(fnmatch.fnmatchcase(p, g) for g in self.LIGHT_OK_PATHS)]
+        if lua:
+            level = (card or {}).get("level") or cs.get("level")
+            if not level:
+                why.append("card level unreadable; diff touches " + ", ".join(lua))
+            elif level != "light":
+                why.append("level %s; diff touches %s" % (level, ", ".join(lua)))
+            elif cs.get("tier") == "hard":
+                why.append("tier hard; diff touches " + ", ".join(lua))
+            else:
+                cs["opus_review"] = True
         scope = [s.rstrip("/") for s in cs.get("scope") or []]
         out = [p for p in paths if not any(p == s or p.startswith(s + "/") for s in scope)]
         if out:
@@ -262,6 +279,22 @@ class LifecycleMixin:
         if cs.get("escalate"):
             why.append("reviewer ESCALATE: " + cs["escalate"])
         return why
+
+    def _opus_approved(self, cs):
+        """True when the latest finished reviewer run approved on the architect's model (Opus)."""
+        done = [e for e in cs.get("history") or [] if e.get("stage") == "reviewer" and e.get("outcome") != "running"]
+        return bool(done) and done[-1].get("model") == self.OPUS_REVIEW_MODEL \
+            and str(done[-1].get("verdict") or "").startswith("APPROVE")
+
+    def _opus_review_round(self, cs, card, url):
+        """Light card touching LIGHT_OK_PATHS whose approval came from a lower model: one more review round
+        on Opus (same strictness) before auto-merge. Later reviewer rounds on this card stay on Opus."""
+        cs.update(active=True, review_model=self.OPUS_REVIEW_MODEL, round=cs["round"] + 1, attempts=0,
+                  findings="", merge_pr=None)
+        self.ledger("opus_review", card=cs["number"], url=url)
+        self.say(cs["number"], "PR %s touches GearMeter.lua on a Light card: running one more review round "
+                 "on %s before auto-merge." % (url, self.OPUS_REVIEW_MODEL))
+        self._start(cs, card, "reviewer")
 
     def _escalate(self, cs, card, url, why):
         """Awaiting approval + one comment saying why. Drag to Done stays the manual merge override."""
