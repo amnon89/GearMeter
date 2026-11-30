@@ -125,17 +125,23 @@ class StagesMixin:
             cls, detail = P.classify(r.get("cli"), r.get("result_line"), True)
         else:
             cls, detail = (r.get("classify") or P.classify(r.get("cli"), r.get("result_line"),
-                                                             r.get("verify_exit") == 0))
+                                                             r.get("verify_exit") == 0, r.get("verify_exit"),
+                                                             r.get("test_tail")))
         if cls == "blocked" and stage != "reviewer" and r.get("result_tail"):
-            # The question may continue past the RESULT line (bullets after it): use the whole tail.
+            # The question may continue past the RESULT line (bullets after it): use the whole tail,
+            # cut after the last BLOCKED token on its first line (prose may precede it).
             tail = str(r["result_tail"]).strip()
-            if tail.startswith("RESULT: BLOCKED"):
-                tail = tail[len("RESULT: BLOCKED"):].strip()
+            first, _, rest = tail.partition("\n")
+            cut = first.rfind("RESULT: BLOCKED")
+            if cut >= 0:
+                tail = (first[cut + len("RESULT: BLOCKED"):] + ("\n" + rest if rest else "")).strip()
             detail = tail or detail
         if cls == "blocked" and stage == "builder":
             return self._blocked(cs, card, detail, r)
+        if not (cls == "transient" and str(detail).startswith(P.VERIFY_INFRA)):
+            self._vt_clear(cs, stage)  # only consecutive verify infra errors on a stage count toward blocking
         if cls != "ok":
-            return self._failed(cs, card, cls, detail or r.get("error") or "")
+            return self._failed(cs, card, cls, detail or r.get("error") or "", r)
         if stage == "plan":
             return self._plan_posted(cs, card, r)
         if stage == "reviewer":
@@ -161,13 +167,38 @@ class StagesMixin:
             return self._start(cs, card, "reviewer")
         return self._publish(cs, card, r)
 
-    def _failed(self, cs, card, cls, detail):
+    def _vt_clear(self, cs, stage):
+        vt = self.state.get("verify_transient") or {}
+        seen = vt.get(str(cs["number"])) or []
+        if stage in seen:
+            seen.remove(stage)
+        if not seen:
+            vt.pop(str(cs["number"]), None)
+
+    @staticmethod
+    def _verify_info(r):
+        """Verify exit and the last 3 lines of its output, for Blocked/poison comments; "" without a verify."""
+        if not r or (r.get("verify_exit") is None and not r.get("test_tail")):
+            return ""
+        return "\n\nverify exit: %s\n```\n%s\n```" % (r.get("verify_exit"), P.tail_lines(r.get("test_tail"), 3))
+
+    def _failed(self, cs, card, cls, detail, r=None):
         view = dict(card or {}, number=cs["number"], model=cs["model"], effort=cs["effort"],
                     attempts=cs.get("attempts", 0), escalated=cs.get("escalated", False),
                     tier=cs["tier"], type=(card or {}).get("type"), est_tokens=cs["est_tokens"])
         nxt = P.next_attempt(view, cls, self.pol)
         act = nxt["action"]
         self.ledger("failure", card=cs["number"], stage=cs["stage"], cls=cls, action=act, detail=str(detail)[:300])
+        vinfo = self._verify_info(r)
+        if cls == "transient" and str(detail).startswith(P.VERIFY_INFRA):
+            # Kept in state, not cs: a requeued card is re-claimed with a fresh cs.
+            seen = self.state.setdefault("verify_transient", {}).setdefault(str(cs["number"]), [])
+            if cs["stage"] in seen:
+                # Second verify infra error in a row on this stage: a human has to look, but it's not the card's fault.
+                self._vt_clear(cs, cs["stage"])
+                return self._block(cs, card, "verify could not run twice at stage %s: %s%s"
+                                   % (cs["stage"], detail, vinfo), "transient — %s" % str(detail)[:80])
+            seen.append(cs["stage"])
         if act in ("requeue", "pause_all"):
             mins = self.cfg["quota_pause_min"] if cls == "quota" else (
                 self.cfg["auth_pause_min"] if act == "pause_all" else nxt["pause_min"])
@@ -184,11 +215,11 @@ class StagesMixin:
             short = ("%s asked — %s" % (cs["stage"], str(detail)[:80]) if cls == "blocked"
                      else "%s — %s" % (cls, str(detail)[:80]))
             full = str(detail) if cls == "blocked" else str(detail)[:500]
-            return self._block(cs, card, "%s (%s): %s" % (cls, act, full), short)
+            return self._block(cs, card, "%s (%s): %s%s" % (cls, act, full, vinfo), short)
         if cs["stage"] != "builder":  # escalation is for the builder; reviewer/proof retry once, same model
             cs["attempts"] = cs.get("attempts", 0) + 1
             if cs["attempts"] >= 2:
-                return self._block(cs, card, "stage %s failed twice: %s" % (cs["stage"], str(detail)[:400]))
+                return self._block(cs, card, "stage %s failed twice: %s%s" % (cs["stage"], str(detail)[:400], vinfo))
             return self._start(cs, card, cs["stage"])
         cs["attempts"] = nxt["attempts"]
         if act == "escalate":
@@ -503,7 +534,12 @@ class StagesMixin:
 
     def _accept_cmd(self, acceptance):
         argv = shlex.split(acceptance)
-        if argv and argv[0] in ("python", "python3"):
+        # Any python: bare names, and absolute *python*.exe paths (an Amnon-profile one can't be spawned
+        # by the agent user: WinError 5, verify never runs).
+        a0 = argv[0].replace("\\", "/") if argv else ""
+        base = a0.rsplit("/", 1)[-1].lower()
+        if argv and (a0 in ("python", "python3")
+                     or (("/" in a0 or ":" in a0) and "python" in base and base.endswith(".exe"))):
             argv[0] = self.cfg["agent_python"]
         return argv
 

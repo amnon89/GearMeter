@@ -513,7 +513,8 @@ def _run_job(job, job_dir, claude, empty_mcp, started, hb):
     if job.get("stage") == "reviewer":
         res["classify"] = list(policy.classify(cli, "RESULT: DONE", True))
     else:
-        res["classify"] = list(policy.classify(cli, res["result_line"], res["verify_exit"] == 0))
+        res["classify"] = list(policy.classify(cli, res["result_line"], res["verify_exit"] == 0,
+                                               res["verify_exit"], res["test_tail"]))
     return res
 
 

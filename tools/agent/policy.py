@@ -160,6 +160,9 @@ def _field_errors(card, policy):
     acc = g("acceptance")
     if acc and not re.match(policy["acceptance_regex"], acc):
         errs.append("acceptance must be a single `python tests/...` command with no shell syntax")
+    if acc and re.search(r"(?i)C:[/\\]+Users[/\\]+Amnon[/\\]", acc):
+        # The worker runs as gearmeter-agent, which can't read Amnon's profile: verify would never start.
+        errs.append("acceptance must not use a path under C:/Users/Amnon: use `python tests/...`")
     tier, level, model = g("tier"), g("level"), g("model")
     if (tier == "hard" or level == "hard") and model != "opus":
         errs.append("tier/level hard requires model opus: set model to opus")
@@ -215,7 +218,18 @@ _AUTH_RE = re.compile(r"(invalid|expired).*(oauth|auth)|(oauth|auth).*(invalid|e
 _QUOTA_RE = re.compile(r"rate.?limit|usage.?limit|quota", re.I)
 
 
-def classify(cli, result_line, verify_ok):
+# A verify that never produced a verdict: the worker could not start it, or killed it (timeout/crash/stop).
+VERIFY_INFRA = "verify did not run"
+_VERIFY_INFRA_RE = re.compile(r"spawn failed|WinError|^verify (timeout|crash|stopped) after", re.M)
+_RESULT_TOKEN_RE = re.compile(r"RESULT:\s*(DONE|BLOCKED)")
+
+
+def tail_lines(text, n=3):
+    """Last n non-blank lines of a test tail, joined by newlines."""
+    return "\n".join([l.rstrip() for l in str(text or "").splitlines() if l.strip()][-n:])
+
+
+def classify(cli, result_line, verify_ok, verify_exit=None, test_tail=""):
     if cli is None:
         return "fail", "no cli output"
     status = cli.get("api_error_status")
@@ -231,10 +245,19 @@ def classify(cli, result_line, verify_ok):
     if cli.get("subtype") in ("error_max_turns", "error_max_budget_usd") or cli.get("is_error"):
         return "fail", str(cli.get("subtype") or "is_error")
     rl = (result_line or "").strip()
-    if rl.startswith("RESULT: BLOCKED"):
-        return "blocked", rl[len("RESULT: BLOCKED"):].strip()
-    if rl.startswith("RESULT: DONE") and verify_ok:
-        return "ok", ""
+    # The last RESULT token wins: prose before it ("RESULT: Ran 19 tests, OK ... RESULT: DONE.") can't flip it.
+    toks = list(_RESULT_TOKEN_RE.finditer(rl))
+    tok = toks[-1] if toks else None
+    if tok and tok.group(1) == "BLOCKED":
+        return "blocked", rl[tok.end():].strip()
+    if tok and tok.group(1) == "DONE":
+        if verify_ok:
+            return "ok", ""
+        last = tail_lines(test_tail, 1)
+        if verify_exit == -1 or _VERIFY_INFRA_RE.search(str(test_tail or "")):
+            return "transient", "%s (exit %s): %s" % (VERIFY_INFRA, verify_exit, last)
+        if verify_exit is not None or last:
+            return "fail", "verify failed (exit %s): %s" % (verify_exit, last)
     return "fail", rl or "no result line"
 
 

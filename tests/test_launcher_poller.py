@@ -1022,14 +1022,11 @@ class TestHardening(Base):
         self.assertEqual(len(self.deps.comments), 1)
 
     def test_acceptance_python_uses_agent_python(self):
-        for acc, first in (("python tests/a.py", True), ("python3 tests/a.py x=1", True),
-                           ("C:/Users/Amnon/AppData/Local/Programs/Python/Python312/python.exe tests/a.py", False)):
+        for acc in ("python tests/a.py", "python3 tests/a.py x=1",
+                    "C:/Users/Amnon/AppData/Local/Programs/Python/Python312/python.exe tests/a.py"):
             argv = self.p._accept_cmd(acc)
-            if first:
-                self.assertEqual(argv[0], self.p.cfg["agent_python"])
-                self.assertEqual(argv[1], "tests/a.py")
-            else:
-                self.assertTrue(argv[0].endswith("python.exe"))
+            self.assertEqual(argv[0], self.p.cfg["agent_python"])  # absolute pythons too (card #77)
+            self.assertEqual(argv[1], "tests/a.py")
 
     def test_reviewer_failure_retries_once_same_model_then_blocks(self):
         self.claim(mkcard(1))
