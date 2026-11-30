@@ -5757,6 +5757,194 @@ SlashCmdList.GEARMETER = function(msg)
 end
 
 ------------------------------------------------------------------------
+-- Equip diff: what a gear change did to your score (engine only; the toast reads
+-- Equip.last or hooks Equip.onDiff). A silent per-slot snapshot taken at login and
+-- zoning is the "before"; PLAYER_EQUIPMENT_CHANGED events within Equip.window coalesce
+-- into one record scored against that snapshot, so each entry's pct is the one the
+-- tooltip quoted before the swap. No combat log. One name at file scope (200-local cap).
+-- Record: { entries = { {slot, oldLink, newLink, pct, parts, oldParts, enchantOnly} },
+--           pct, profKey, D, alt = { {profKey, pct, D} } }
+------------------------------------------------------------------------
+local Equip = { window = 0.3, retryDelay = 1, history = {}, keep = 20 }
+do
+  -- shirt (4) and tabard (19) are not in SLOT_IDS, so they are never read or diffed
+  function Equip.Read()
+    local t = {}
+    for _, s in ipairs(SLOT_IDS) do t[s] = GetInventoryItemLink("player", s) or false end
+    return t
+  end
+
+  -- quiet: login/zoning. The client re-fires equipment events while the world loads;
+  -- everything up to the next flush only refreshes the snapshot.
+  function Equip.Snapshot(quiet)
+    Equip.snap = Equip.Read()
+    Equip.snapProf = (ActiveProfile())   -- the profile the pre-swap tooltip used
+    Equip.retried = nil
+    if quiet then Equip.quiet = true; Equip.Schedule() end
+  end
+
+  function Equip.Schedule(delay)
+    if Equip.pending then return end
+    Equip.pending = true
+    local function run() Equip.pending = false; SafeCall("equip diff", Equip.Flush) end
+    if C_Timer and C_Timer.After then C_Timer.After(delay or Equip.window, run) else run() end
+  end
+
+  function Equip.Changed(slot)
+    if slot == 4 or slot == 19 then return end
+    if not Equip.snap then Equip.Snapshot(); return end   -- nothing to compare against yet
+    Equip.Schedule()
+  end
+
+  local function weaponKind(link)
+    if not link then return nil end
+    local ok, _, _, _, _, _, _, _, _, loc = pcall((C_Item and C_Item.GetItemInfo) or GetItemInfo, link)
+    return ok and WEAPON_KIND[loc] or nil
+  end
+
+  -- one profile's view of the change, judged on the snapshot gear
+  function Equip.Score(old, cur, slots, key, prof)
+    local gear = {}
+    for s, l in pairs(old) do if l then gear[s] = l end end
+    local c = GetChar(prof, gear)
+    local w, D = Weights(key, prof, c)
+    -- the sheet now describes the new gear; same Strength pass as CharFor
+    if c.gearDelta and (w.ap or 0) > 0 and math.abs(c.gearDelta.str or 0) > 0.5 then
+      local add = c.gearDelta.str * ((w.str or 0) / w.ap)
+      if math.abs(add) > 0.5 then
+        c.ap = math.max(0, c.ap + add)
+        w, D = Weights(key, prof, c)
+      end
+    end
+    local hit, expc = Caps(key, prof)
+    local waiting = false
+    local function parse(l)
+      if not l then return {} end
+      local st = ParseItem(l)
+      if not st then waiting = true end
+      return st or {}
+    end
+    local entries, done = {}, {}
+    local function add(slot, oSt, nSt, e)
+      local vN, pN = ItemValue(nSt, oSt, c, w, prof, slot, hit, expc)
+      local vO, pO = ItemValue(oSt, oSt, c, w, prof, slot, hit, expc)
+      e.slot, e.pct, e.parts, e.oldParts = slot, (vN - vO) / D * 100, pN, pO
+      entries[#entries + 1] = e
+    end
+    -- a two-hander against a main-hand + off-hand is one layout change, not two slots
+    local hands = false
+    for _, s in ipairs(slots) do if s == 16 or s == 17 then hands = true end end
+    if hands and (weaponKind(old[16] or nil) == "2h" or weaponKind(cur[16] or nil) == "2h") then
+      local oSt = Pair.Stats(parse(old[16] or nil), parse(old[17] or nil))
+      local nSt = Pair.Stats(parse(cur[16] or nil), parse(cur[17] or nil))
+      add(16, oSt, nSt, { oldLink = old[16] or nil, newLink = cur[16] or nil, oldLink2 = old[17] or nil,
+        newLink2 = cur[17] or nil, layout = true, enchantOnly = false })
+      done[16], done[17] = true, true
+    end
+    for _, s in ipairs(slots) do
+      if not done[s] then
+        local ol, nl = old[s] or nil, cur[s] or nil
+        add(s, parse(ol), parse(nl), { oldLink = ol, newLink = nl,
+          enchantOnly = (ol and nl and ItemStringNoEnchant(ol) == ItemStringNoEnchant(nl)) or false })
+      end
+    end
+    if waiting then return nil, true end
+    local total = 0
+    for _, e in ipairs(entries) do total = total + e.pct end
+    return { entries = entries, pct = total, profKey = key, D = D, alt = {} }
+  end
+
+  -- up to `max` stat-delta lines for one entry, e.g. "+12 Agility", biggest score
+  -- contribution first. Zero deltas and conditional (_cond) stats never appear; an
+  -- enchant-only change is the single line "Enchant".
+  local PART_OF = { hitp = "hit", hitr = "hit", expp = "exp", expr = "exp", def = "def", defr = "def", defcap = "def" }
+  function Equip.StatLines(e, max)
+    if e.enchantOnly then return { "Enchant" } end
+    local function stats(a, b)
+      local sa, sb = a and ParseItem(a) or {}, b and ParseItem(b) or {}
+      if b or e.layout then return Pair.Stats(sa, sb) end
+      return sa
+    end
+    local nSt, oSt
+    if e.layout then
+      nSt, oSt = stats(e.newLink, e.newLink2), stats(e.oldLink, e.oldLink2)
+    else
+      nSt, oSt = (e.newLink and ParseItem(e.newLink)) or {}, (e.oldLink and ParseItem(e.oldLink)) or {}
+    end
+    local rank = {}
+    for i, k in ipairs(STAT_ORDER) do rank[k] = i end
+    local rows, seen = {}, {}
+    for _, src in ipairs({ nSt, oSt }) do
+      for k, v in pairs(src) do
+        if type(v) == "number" and not seen[k] and STAT_NAMES[k] then
+          seen[k] = true
+          local d = (nSt[k] or 0) - (oSt[k] or 0)
+          if math.abs(d) > 1e-9 then
+            local pk = PART_OF[k] or k
+            local contrib = math.abs(((e.parts or {})[pk] or 0) - ((e.oldParts or {})[pk] or 0))
+            rows[#rows + 1] = { k = k, d = d, c = contrib }
+          end
+        end
+      end
+    end
+    table.sort(rows, function(a, b)
+      if math.abs(a.c - b.c) > 1e-9 then return a.c > b.c end
+      return (rank[a.k] or 999) < (rank[b.k] or 999)
+    end)
+    local out = {}
+    for i = 1, math.min(max or 5, #rows) do
+      local r = rows[i]
+      local num = math.abs(r.d - math.floor(r.d + 0.5)) < 1e-9 and string.format("%+d", math.floor(r.d + 0.5)) or string.format("%+.1f", r.d)
+      out[i] = num .. " " .. STAT_NAMES[r.k]
+    end
+    return out
+  end
+
+  function Equip.Diff(old, cur, key)
+    local changed = {}
+    for _, s in ipairs(SLOT_IDS) do if old[s] ~= cur[s] then changed[#changed + 1] = s end end
+    -- an item that only moved (rings 11<->12, trinkets 13<->14) changed nothing
+    local moved = {}
+    for i, a in ipairs(changed) do
+      for j = i + 1, #changed do
+        local b = changed[j]
+        if old[a] == cur[b] and old[b] == cur[a] then moved[a], moved[b] = true, true end
+      end
+    end
+    local slots = {}
+    for _, s in ipairs(changed) do if not moved[s] then slots[#slots + 1] = s end end
+    if #slots == 0 then return nil end
+    local prof = key and PROFILES[key]
+    if not prof then key, prof = ActiveProfile() end
+    if not prof then return nil end
+    local rec, waiting = Equip.Score(old, cur, slots, key, prof)
+    if not rec then return nil, waiting end
+    for _, k in ipairs(ClassProfiles()) do
+      if k ~= key then
+        local r2 = Equip.Score(old, cur, slots, k, PROFILES[k])
+        if r2 then rec.alt[#rec.alt + 1] = { profKey = k, pct = r2.pct, D = r2.D } end
+      end
+    end
+    return rec
+  end
+
+  function Equip.Flush()
+    local cur = Equip.Read()
+    if not Equip.snap or Equip.quiet then Equip.quiet = nil; Equip.Snapshot(); return end
+    local rec, waiting = Equip.Diff(Equip.snap, cur, Equip.snapProf)
+    -- an item the client has not loaded yet: wait once for it, then let the change go
+    if waiting and not Equip.retried then Equip.retried = true; Equip.Schedule(Equip.retryDelay); return end
+    Equip.Snapshot()
+    if not rec then return end
+    Equip.last = rec
+    table.insert(Equip.history, rec)
+    if #Equip.history > Equip.keep then table.remove(Equip.history, 1) end
+    if Equip.onDiff then SafeCall("equip diff", Equip.onDiff, rec) end
+    return rec
+  end
+end
+
+------------------------------------------------------------------------
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("ADDON_LOADED")
 for _, e in ipairs({ "TRAIT_CONFIG_UPDATED", "PLAYER_TALENT_UPDATE", "CHARACTER_POINTS_CHANGED", "PLAYER_LEVEL_UP", "PLAYER_ENTERING_WORLD" }) do
@@ -5817,6 +6005,8 @@ ev:SetScript("OnEvent", function(self, event, name)
     if Sets.Awaited(name) then InvalidateUpgrades() end
     return
   end
+  if event == "PLAYER_ENTERING_WORLD" then SafeCall("equip diff", Equip.Snapshot, true)
+  elseif event == "PLAYER_EQUIPMENT_CHANGED" then SafeCall("equip diff", Equip.Changed, name) end
   if event ~= "ADDON_LOADED" then talentCache = nil; InvalidateUpgrades(); return end
   if name == ADDON then
     InitDB()

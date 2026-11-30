@@ -50,10 +50,27 @@ def _scope_unit(entry, units):
     if m:
         n = int(m.group(1))
         return ("range", n, n), None
+    if entry.endswith("/"):
+        return ("dir", entry), None
     return ("file", entry), None
 
 
+def _lock_path(x):
+    """A representative repo path for a non-dir lock, for prefix checks against a dir lock."""
+    if x[0] == "lua":
+        return LUA
+    if x[0] == "range":
+        return "tests/run%d" % x[1]
+    return x[1]
+
+
 def _locks_overlap(x, y):
+    # A Scope entry ending in '/' locks everything under it as a prefix.
+    if x[0] == "dir" or y[0] == "dir":
+        if x[0] == "dir" and y[0] == "dir":
+            return x[1].startswith(y[1]) or y[1].startswith(x[1])
+        d, o = (x, y) if x[0] == "dir" else (y, x)
+        return _lock_path(o).startswith(d[1])
     if x[0] != y[0]:
         return False
     if x[0] == "lua":
@@ -91,6 +108,48 @@ def lint(card, ctx, policy):
         errs.append("card is poisoned: clear the poison flag after human review")
     if g("number") in ctx.get("open_agent_prs", set()):
         errs.append("an open agent PR exists for this card: merge or close it first")
+    errs += _field_errors(card, policy)
+    closed = ctx.get("closed_issues", set())
+    for d in g("depends_on") or []:
+        if d not in closed:
+            errs.append("dependency #%s is not closed: wait for it or remove it" % d)
+    scope = g("scope") or []
+    units = policy["lock_units"]
+    errs += _scope_errors(scope, units)
+    for other in ctx.get("inflight", []):
+        if other.get("number") == g("number"):
+            continue
+        if _scopes_overlap(scope, other.get("scope") or [], units):
+            errs.append("scope overlaps in-flight card #%s: wait for it to finish" % other.get("number"))
+    return errs
+
+
+def lint_fields(card, policy):
+    """The planning-field subset of lint(): missing fields, acceptance format, matrix rules, ceilings and
+    Scope entry syntax. A planner can fix every one of these; everything else lint() reports is a real blocker."""
+    return _field_errors(card, policy) + _scope_errors(card.get("scope") or [], policy["lock_units"])
+
+
+def split_lint(errs, card, policy):
+    """(planning, hard) partition of lint() errors; scope-overlap deferrals belong to neither."""
+    fe = set(lint_fields(card, policy))
+    planning = [e for e in errs if e in fe]
+    hard = [e for e in errs if e not in fe and not e.startswith("scope overlaps in-flight")]
+    return planning, hard
+
+
+def _scope_errors(scope, units):
+    errs = []
+    for e in scope:
+        _, err = _scope_unit(e, units)
+        if err:
+            errs.append(err)
+    return errs
+
+
+def _field_errors(card, policy):
+    errs = []
+    g = card.get
     for fld in ("goal", "scope", "acceptance", "tier", "level", "model", "effort"):
         if not g(fld):
             errs.append("missing field '%s': fill it in on the card" % fld)
@@ -117,21 +176,6 @@ def lint(card, ctx, policy):
     ceil = policy["ceilings"].get(tier)
     if est is not None and ceil is not None and est > ceil:
         errs.append("est_tokens %d exceeds %s ceiling %d: split the card" % (est, tier, ceil))
-    closed = ctx.get("closed_issues", set())
-    for d in g("depends_on") or []:
-        if d not in closed:
-            errs.append("dependency #%s is not closed: wait for it or remove it" % d)
-    scope = g("scope") or []
-    units = policy["lock_units"]
-    for e in scope:
-        _, err = _scope_unit(e, units)
-        if err:
-            errs.append(err)
-    for other in ctx.get("inflight", []):
-        if other.get("number") == g("number"):
-            continue
-        if _scopes_overlap(scope, other.get("scope") or [], units):
-            errs.append("scope overlaps in-flight card #%s: wait for it to finish" % other.get("number"))
     return errs
 
 

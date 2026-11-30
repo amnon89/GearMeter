@@ -52,6 +52,13 @@ class _Board:
     def __init__(self):
         self.set = []
         self.whys = []
+        self.labels = []
+
+    def add_label(self, n, name):
+        self.labels.append(("add", n, name))
+
+    def remove_label(self, n, name):
+        self.labels.append(("remove", n, name))
 
     def set_status(self, item_id, status, why=None):
         self.set.append((item_id, status))
@@ -257,12 +264,55 @@ class TestDependencyRelease(unittest.TestCase):
         s, _, _, _ = self._run([self._card(7, "Ready", [5], ["tests/a.py"])])
         self.assertEqual(s.board.whys, [("i7", "Blocked: dependency #5 not done")])
         s, _, _, _ = self._run([self._card(7, "Ready", [], ["tests/a.py"], goal="")])
-        self.assertTrue(s.board.whys[0][1].startswith("Blocked: lint — missing field 'goal'"))
+        self.assertTrue(s.board.whys[0][1].startswith("Planning: missing field 'goal'"))  # #14: planner fills it
+        self.assertEqual(s.board.set, [("i7", "Planning")])
+        s, _, _, _ = self._run([self._card(7, "Ready", [], ["tests/a.py"], goal="", author="x")])
+        self.assertTrue(s.board.whys[0][1].startswith("Blocked: lint — author is not the owner"))
 
     def test_own_open_pr_scope_does_not_block_rework(self):
         # a card with its own open PR is excluded by lint (open agent PR), but never by its own scope
         _, _, said, _ = self._run([self._card(8, "Ready", [], ["tests/a.py"])], open_prs=[8])
         self.assertNotIn("overlaps", " ".join(t for _, t in said))
+
+    def test_dep_label_added_when_blocked_on_open_dep(self):
+        s, _, _, _ = self._run([self._card(7, "Blocked", [5], ["tests/a.py"], labels=[])], events=[_blocked_ev(7)])
+        self.assertEqual(s.board.labels, [("add", 7, "blocked:dep")])
+
+    def test_dep_label_removed_when_deps_closed(self):
+        s, _, _, _ = self._run([self._card(7, "Blocked", [5], ["tests/a.py"], labels=["blocked:dep"])], closed=[5])
+        self.assertEqual(s.board.labels, [("remove", 7, "blocked:dep")])
+
+    def test_dep_label_removed_when_not_blocked(self):
+        s, _, _, _ = self._run([self._card(7, "Review", [5], ["tests/a.py"], labels=["blocked:dep"])])
+        self.assertEqual(s.board.labels, [("remove", 7, "blocked:dep")])
+
+    def test_dep_label_human_blocked_card_gets_label(self):
+        # no lint_blocked ledger event: a human moved it to Blocked
+        s, _, _, _ = self._run([self._card(7, "Blocked", [5], ["tests/a.py"], labels=["x"])])
+        self.assertEqual(s.board.labels, [("add", 7, "blocked:dep")])
+
+    def test_dep_label_no_api_call_when_unchanged(self):
+        cards = [self._card(7, "Blocked", [5], ["tests/a.py"], labels=["blocked:dep"]),
+                 self._card(8, "Ready", [], ["tests/b.py"], labels=[])]
+        s, _, _, _ = self._run(cards)
+        self.assertEqual(s.board.labels, [])
+
+    def test_dep_label_kept_when_dep_closed_not_planned(self):
+        # same rule as _claim: a not-planned dependency is not "closed", the card stays stuck and keeps the label
+        s, _, _, _ = self._run([self._card(7, "Blocked", [5], ["tests/a.py"], labels=["blocked:dep"])],
+                               not_planned=[5])
+        self.assertEqual(s.board.labels, [])
+
+    def test_dep_label_add_failure_logged_once(self):
+        def boom(n, name):
+            raise RuntimeError("label not found")
+        s, _, _, ledger = self._run([self._card(7, "Blocked", [5], ["tests/a.py"], labels=[]),
+                                     self._card(8, "Blocked", [5], ["tests/b.py"], labels=[])])
+        s.board.add_label = boom
+        s._dep_label_warned = False
+        s._sync_dep_labels([self._card(7, "Blocked", [5], ["tests/a.py"], labels=[]),
+                            self._card(8, "Blocked", [5], ["tests/b.py"], labels=[])])
+        self.assertEqual([e["event"] for e in ledger if e["event"] == "dep_label_failed"], ["dep_label_failed"])
 
 
 if __name__ == "__main__":
