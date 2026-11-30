@@ -49,4 +49,18 @@ local ench = "|Hitem:7757:2564|h[7757]|h"
 got = lines(plain, ench)
 ok(#got == 1 and got[1] == "Enchant", "enchant-only: got " .. table.concat(got, "|"))
 
+-- card 87: the shift breakdown panel is exactly as wide as the item tooltip it sits under,
+-- even with a very long row; lines wrap instead of widening it
+do
+  local placed = {}
+  local owner = setmetatable({ IsShown = function() return true end, GetWidth = function() return 287 end },
+    { __index = function() return function() end end })
+  local longRow = { "x", 1.5, "Equip: +20 Attack Power while standing in the middle of a very long and winding label that would never fit" }
+  local text = A.BDCapture(dog, A.PROFILES.enhancement, owner, placed, { longRow })
+  ok(text:find("very long and winding"), "long row missing from breakdown")
+  ok(placed.width == 287, "breakdown width " .. tostring(placed.width) .. " ~= owner width 287")
+  ok(placed.minWidth == 287, "breakdown min width " .. tostring(placed.minWidth) .. " ~= owner width 287")
+  ok(not placed.unwrapped, "single-column breakdown lines are not set to wrap")
+end
+
 print("run77 ok")
