@@ -22,9 +22,16 @@ function __EC_ALL() return { Cal=Cal, PROFILES=PROFILES, ItemValue=ItemValue, Pa
     if b:IsShown() then t[#t+1]=b:GetText() end end return table.concat(t," | ") end,
   ProfMenuClick=function(i) local b=profMenu.buttons[i]; b:GetScript("OnClick")(b) end,
   BDRows=function() return bdRows end,
-  BDCapture=function(link, prof, owner, placed)
+  BDCapture=function(link, prof, owner, placed, rows)
     local out = {}
-    bd.AddLine = function(_, x) out[#out+1] = tostring(x) end
+    bd.AddLine = function(_, x, _, _, _, wrap)
+      out[#out+1] = tostring(x)
+      if placed and tostring(x):find("%S") and not wrap then placed.unwrapped = (placed.unwrapped or 0) + 1 end
+    end
+    if placed then
+      bd.SetWidth = function(_, w) placed.width = w end
+      bd.SetMinimumWidth = function(_, w) placed.minWidth = w end
+    end
     bd.AddDoubleLine = function(_, l, r) out[#out+1] = tostring(l) .. "   " .. tostring(r) end
     bd.Show = function() end
     bd.IsShown = function() return false end
@@ -34,7 +41,7 @@ function __EC_ALL() return { Cal=Cal, PROFILES=PROFILES, ItemValue=ItemValue, Pa
       bd.SetFrameLevel = function(_, v) placed.level = v end
     end
     owner = owner or setmetatable({ IsShown = function() return true end }, { __index = function() return function() end end })
-    SetBreakdown(owner, {}, prof, link)
+    SetBreakdown(owner, rows or {}, prof, link)
     BuildBreakdown()
     return table.concat(out, "\\n")
   end,

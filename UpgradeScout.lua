@@ -2005,8 +2005,15 @@ local function BuildBreakdown()
   -- and if something still lands on top of it, be the one on top
   bd:SetFrameStrata("TOOLTIP")
   bd:SetFrameLevel((bdOwner.GetFrameLevel and bdOwner:GetFrameLevel() or 0) + 10)
-  bd:AddLine(IconOf(bdProf) .. " |cffe6c36aUpgradeScout breakdown|r")
-  if #bdRows == 0 then bd:AddLine("|cff999999no stat differences|r") end
+  -- exactly as wide as the item tooltip above it; longer lines wrap rather than widen it
+  local width = bdOwner.GetWidth and bdOwner:GetWidth()
+  if type(width) ~= "number" or width <= 0 then width = nil end
+  if width then
+    bd:SetMinimumWidth(width)
+    bd:SetWidth(width)
+  end
+  bd:AddLine(IconOf(bdProf) .. " |cffe6c36aUpgradeScout breakdown|r", 1, 1, 1, true)
+  if #bdRows == 0 then bd:AddLine("|cff999999no stat differences|r", 1, 1, 1, true) end
   for _, r in ipairs(bdRows) do
     bd:AddDoubleLine(r[3], string.format("%s%+.1f|r", color(r[2]), r[2]), .9, .9, .9)
   end
@@ -2020,7 +2027,7 @@ local function BuildBreakdown()
         if r and r.set then bdAnySet = true end
         if not head then
           bd:AddLine(" ")
-          bd:AddLine("|cffe6c36aThe same item on your other profiles|r")
+          bd:AddLine("|cffe6c36aThe same item on your other profiles|r", 1, 1, 1, true)
           head = true
         end
         if r and r.best then
@@ -2035,9 +2042,24 @@ local function BuildBreakdown()
   end
   if bdAnySet then
     bd:AddLine(" ")
-    bd:AddLine("|cff999999Each profile is judged against its own equipment set where you have one.|r")
+    bd:AddLine("|cff999999Each profile is judged against its own equipment set where you have one.|r", 1, 1, 1, true)
   end
   bd:Show()
+  if width then
+    -- two-column rows can't wrap through AddDoubleLine: let the left text wrap in the room the
+    -- right text leaves, then pin the width again (Show re-fits it to the longest line)
+    for i = 1, bd:NumLines() or 0 do
+      local L, R = _G["UpgradeScoutBreakdownTipTextLeft" .. i], _G["UpgradeScoutBreakdownTipTextRight" .. i]
+      if L and R and R:GetText() and R:GetText() ~= "" then
+        local rw = R:GetWidth() or 0
+        if width - rw - 24 > 20 then
+          L:SetWordWrap(true)
+          L:SetWidth(width - rw - 24)
+        end
+      end
+    end
+    bd:SetWidth(width)
+  end
 end
 
 local watcher = CreateFrame("Frame")
