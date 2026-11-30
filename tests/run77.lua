@@ -61,6 +61,25 @@ do
   ok(placed.width == 287, "breakdown width " .. tostring(placed.width) .. " ~= owner width 287")
   ok(placed.minWidth == 287, "breakdown min width " .. tostring(placed.minWidth) .. " ~= owner width 287")
   ok(not placed.unwrapped, "single-column breakdown lines are not set to wrap")
+  -- two-column rows: left text wraps in the room the right text leaves (owner 287 - right 80 - 24)
+  local nfs = 0
+  for i, L in pairs(placed.fs) do
+    nfs = nfs + 1
+    ok(L.wrap == true, "double row " .. i .. " left text not word-wrapped")
+    ok(L.width and L.width <= 287 - 80 - 24, "double row " .. i .. " left width " .. tostring(L.width) .. " too wide")
+  end
+  ok(nfs >= 1, "no two-column rows captured")
+  ok(placed.fs[2] and placed.fs[2].text:find("very long and winding"), "long row not the first double row")
+  ok(nfs >= 2, "no other-profile double rows captured")
+  -- the final width pin comes after Show and every left-text SetWidth
+  local seq = placed.seq
+  ok(seq[#seq] == "W", "last call is not the final SetWidth: " .. table.concat(seq, ","))
+  local showAt
+  for i, s in ipairs(seq) do if s == "show" then showAt = i end end
+  ok(showAt and showAt < #seq, "Show missing or not before final SetWidth")
+  for i, s in ipairs(seq) do
+    if s:sub(1, 1) == "L" then ok(i > showAt, "left SetWidth before Show") end
+  end
 end
 
 print("run77 ok")

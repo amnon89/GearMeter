@@ -29,11 +29,33 @@ function __EC_ALL() return { Cal=Cal, PROFILES=PROFILES, ItemValue=ItemValue, Pa
       if placed and tostring(x):find("%S") and not wrap then placed.unwrapped = (placed.unwrapped or 0) + 1 end
     end
     if placed then
-      bd.SetWidth = function(_, w) placed.width = w end
+      bd.SetWidth = function(_, w) placed.width = w; placed.seq[#placed.seq+1] = "W" end
       bd.SetMinimumWidth = function(_, w) placed.minWidth = w end
     end
-    bd.AddDoubleLine = function(_, l, r) out[#out+1] = tostring(l) .. "   " .. tostring(r) end
-    bd.Show = function() end
+    local nlines = 0
+    if placed then
+      placed.seq, placed.fs = {}, {}
+      bd.NumLines = function() return nlines end
+      local a1 = bd.AddLine
+      bd.AddLine = function(s, ...) nlines = nlines + 1; return a1(s, ...) end
+    end
+    bd.AddDoubleLine = function(_, l, r)
+      out[#out+1] = tostring(l) .. "   " .. tostring(r)
+      if placed then
+        nlines = nlines + 1
+        local i = nlines
+        local L = { text = tostring(l) }
+        function L:GetText() return self.text end
+        function L:SetWordWrap(v) self.wrap = v end
+        function L:SetWidth(w) self.width = w; placed.seq[#placed.seq+1] = "L" .. i end
+        local R = { text = tostring(r) }
+        function R:GetText() return self.text end
+        function R:GetWidth() return 80 end
+        _G["UpgradeScoutBreakdownTipTextLeft" .. i], _G["UpgradeScoutBreakdownTipTextRight" .. i] = L, R
+        placed.fs[i] = L
+      end
+    end
+    bd.Show = function() if placed then placed.seq[#placed.seq+1] = "show" end end
     bd.IsShown = function() return false end
     if placed then
       bd.SetPoint = function(_, _, _, _, x, y) placed.x, placed.y = x, y end

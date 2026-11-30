@@ -2052,10 +2052,10 @@ local function BuildBreakdown()
       local L, R = _G["UpgradeScoutBreakdownTipTextLeft" .. i], _G["UpgradeScoutBreakdownTipTextRight" .. i]
       if L and R and R:GetText() and R:GetText() ~= "" then
         local rw = R:GetWidth() or 0
-        if width - rw - 24 > 20 then
-          L:SetWordWrap(true)
-          L:SetWidth(width - rw - 24)
-        end
+        -- 24 = the tooltip's 10px side padding twice plus a 4px gap between the columns;
+        -- never narrower than 40 so a wide right text still leaves the left text a column to wrap in
+        L:SetWordWrap(true)
+        L:SetWidth(math.max(width - rw - 24, 40))
       end
     end
     bd:SetWidth(width)
