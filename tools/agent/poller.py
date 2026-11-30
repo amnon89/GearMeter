@@ -160,6 +160,47 @@ class Poller(CommentsMixin, MergeMixin, LifecycleMixin, StagesMixin, ClaimMixin,
         self.ledger("code_changed_restart", old=start[:12], new=now[:12])
         return True
 
+    # ---- launcher file sync (tools/agent/install_launcher.ps1 copies these into C:\agent\bin\launcher) ----
+    LAUNCHER_FILES = ("worker.py", "policy.py", "policy.json", "empty-mcp.json")  # keep in step with the script
+
+    def launcher_hash(self, src_dir=None):
+        d = src_dir or HERE
+        h = hashlib.sha256()
+        for name in self.LAUNCHER_FILES:
+            h.update(name.encode("utf-8") + b"\0")
+            with open(os.path.join(d, name), "rb") as f:
+                h.update(f.read() + b"\0")
+        return h.hexdigest()
+
+    def sync_launcher(self, src_dir=None):
+        """Run install_launcher.ps1 when the launcher files changed since the last good install.
+        Never raises (card processing goes on). A failed or MISMATCH install is ledgered and posted to the
+        control issue once per distinct content; the poller does not restart for it."""
+        try:
+            d = src_dir or HERE
+            now = self.launcher_hash(d)
+            if now == self.state.get("launcher_hash") or now == self.state.get("launcher_failed_hash"):
+                return
+            rc, out = self.deps.install_launcher(os.path.join(d, "install_launcher.ps1"))
+            ok = rc == 0 and "MISMATCH" not in out
+            if ok:
+                self.state["launcher_hash"] = now
+                self.state.pop("launcher_failed_hash", None)
+                self.ledger("launcher_sync", hash=now[:12], result="ok", output=out[-400:])
+                self._save_state()
+                return
+            self.state["launcher_failed_hash"] = now
+            self._save_state()
+            self.ledger("launcher_sync_failed", hash=now[:12], rc=rc, output=out[-400:])
+            if self.cfg.get("control_issue"):
+                self.say(self.cfg["control_issue"], "launcher sync failed (rc=%s), not restarting:\n```\n%s\n```"
+                         % (rc, out[-800:]), mention=True)
+        except Exception as e:
+            try:
+                self.ledger("launcher_sync_failed", error=repr(e)[:300])
+            except Exception:
+                pass
+
     # ---- tick ----
     def tick(self):
         self.now = self.deps.clock()
@@ -232,6 +273,9 @@ class RealDeps:
             return 2, "validation lock held"
         return self._run([sys.executable, os.path.join("tests", "run_all.py")], cwd)
 
+    def install_launcher(self, script):
+        return self._run(["powershell", "-NoProfile", "-NonInteractive", "-File", script])
+
     def clock(self):
         return time.time()
 
@@ -258,6 +302,7 @@ def main(argv=None):
             poller.tick()
         except Exception as e:  # keep the loop alive
             print("poller error: %r" % e, file=sys.stderr)
+        poller.sync_launcher()  # never raises
         if a.once:
             return 0
         try:
