@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Pins tools/agent/board.py against a fake transport (no network)."""
+import contextlib
+import io
 import os
 import sys
 import unittest
@@ -279,7 +281,7 @@ class T(unittest.TestCase):
         self.assertEqual((cfg["owner"], cfg["owner_type"]), ("amnon89", "user"))
         self.assertEqual(cfg["project_number"], 2)  # "Addon Implementation", checked live 2026-11-28
         self.assertEqual(cfg["fields"]["est_tokens"], "Est. tokens")  # real board spelling
-        self.assertEqual(len(cfg["fields"]), 14)  # + Session (poller-written map), + Why
+        self.assertEqual(len(cfg["fields"]), 15)  # + Session (poller-written map), + Why, + In column
 
     def test_card_feeds_policy_lint(self):
         _, _, (c,) = self.read_one()
@@ -368,6 +370,72 @@ class R(unittest.TestCase):
             with self.assertRaises(RuntimeError) as cm:
                 B.gh_rest()("p", {})
             self.assertIn("boom", str(cm.exception))
+
+
+def _titled(item, title):
+    item["content"]["title"] = title
+    return item
+
+
+def _with(item, **repl):
+    """Copy of an issue item with field text values replaced (name -> text)."""
+    vals = [v for v in item["fieldValues"]["nodes"] if v["field"]["name"] not in repl]
+    vals += [tv(k, t) for k, t in repl.items()]
+    return dict(item, fieldValues={"nodes": vals})
+
+
+class TestCardAuthoring(unittest.TestCase):
+    def read(self, *items):
+        return B.Board(Fake(page(list(items))), CFG).read()
+
+    def test_split_ignores_commas_in_parens(self):
+        self.assertEqual(B._split_list("UpgradeScout.lua (new Equip do-block, ev OnEvent branch), tests/run76.lua"),
+                         ["UpgradeScout.lua (new Equip do-block, ev OnEvent branch)", "tests/run76.lua"])
+        self.assertEqual(B._split_list("a, b\nc [x, y]"), ["a", "b", "c [x, y]"])
+
+    def test_scope_parenthetical_stripped(self):
+        item = _with(FULL, Scope="UpgradeScout.lua (new Equip do-block, ev OnEvent branch), tests/run76.lua")
+        (c,) = self.read(item)
+        self.assertEqual(c["scope"], ["UpgradeScout.lua", "tests/run76.lua"])
+
+    def test_deps_by_title_resolved(self):
+        a = _titled(_with(FULL, **{"Depends on": ""}), "Equip diff 1/6: snapshot + diff engine (no UI)")
+        b = _titled(issue_item(8, [tv("Depends on", " equip DIFF 1/6: snapshot + diff engine (no UI) ; #3")]), "other")
+        cards = {c["number"]: c for c in self.read(a, b)}
+        self.assertEqual(cards[8]["depends_on"], [7, 3])
+
+    def test_unresolved_title_stays_string(self):
+        (c,) = self.read(_with(FULL, **{"Depends on": "No such card, #4"}))
+        self.assertEqual(c["depends_on"], ["No such card", 4])
+
+    def test_semicolon_deps(self):
+        self.assertEqual(B._deps("#1; 2;#3, #4"), [1, 2, 3, 4])
+
+    def _check(self, *items, closed=()):
+        items = [_with(i, Scope="tools/a.py, src/x") if i is FULL else i for i in items]
+        gh = lambda argv, default: ([{"number": n} for n in closed] if argv[0] == "issue" else default)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = B.main(["check-cards"], transport=Fake(page(list(items))), gh_json=gh, cfg=CFG)
+        return rc, out.getvalue()
+
+    def test_check_cards_flags_missing_est_tokens(self):
+        bad = _with(FULL, Scope="tools/a.py")
+        bad["fieldValues"]["nodes"] = [v for v in bad["fieldValues"]["nodes"] if v["field"]["name"] != "Est. tokens"]
+        rc, out = self._check(bad, closed=(12, 15))
+        self.assertEqual(rc, 1)
+        self.assertIn("#7 t7: est_tokens must be a positive int", out)
+
+    def test_check_cards_all_ok(self):
+        rc, out = self._check(FULL, closed=(12, 15))
+        self.assertEqual((rc, out.strip()), (0, "all cards ok"))
+
+    def test_check_cards_waiting_on_open_card_ok_unknown_dep_not(self):
+        rc, out = self._check(FULL, issue_item(12, [sv("Status", "In progress")]), closed=(15,))
+        self.assertNotIn("dependency #12", out)
+        rc, out = self._check(FULL, closed=(15,))
+        self.assertEqual(rc, 1)
+        self.assertIn("dependency #12 is not closed", out)
 
 
 class TestParseSession(unittest.TestCase):
