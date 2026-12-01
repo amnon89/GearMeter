@@ -5731,7 +5731,9 @@ local function HandleSlash(msg)
     Print(string.format("character pane: %s", DB.doll and "on" or "off"))
   elseif cmd == "toast" then
     if a == "on" or a == "off" then DB.equipDiff = (a == "on")
-    elseif a == "lock" or a == "unlock" then DB.equipDiffLock = (a == "lock")
+    elseif a == "lock" or a == "unlock" then
+      DB.equipDiffLock = (a == "lock")
+      if a == "unlock" then DB.equipDiff = true end -- nothing to drag while the toast is off
     elseif a == "reset" then DB.equipDiffPos = {}; Equip.Place()
     else Print("/gm toast on||off||lock||unlock||reset  the gear-swap toast (drag it when unlocked)") end
     if Equip.frame then Equip.ApplyLock() end
@@ -6059,6 +6061,7 @@ do
     f:SetHeight(60 + 14 * #sl + 14 * #al)
     Equip.ApplyLock()
     Equip.Place()
+    if UIFrameFadeRemoveFrame then pcall(UIFrameFadeRemoveFrame, f) end -- cancel a running fade-out
     f:SetAlpha(1)
     f:Show()
     -- a new toast replaces the old one: bump the generation so the old timer is a no-op

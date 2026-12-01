@@ -150,4 +150,24 @@ local plainEnch = plain:gsub("item:7757:0", "item:7757:250")
 I["7757"] = I["7757"]
 swap(plain, plainEnch)
 ok(f.stats:GetText() == "Enchant", "enchant-only toast stats: " .. tostring(f.stats:GetText()))
+
+-- a toast replacing one mid-fade cancels the running fade (UIFrameFadeOut keeps animating alpha)
+local faded, removed = {}, {}
+UIFrameFadeOut = function(fr) faded[fr] = true end
+UIFrameFadeRemoveFrame = function(fr) removed[fr] = true; faded[fr] = nil end
+GearMeterDB.equipDiffLock = true
+GearMeterDB.equipDiffDur = 8
+timers = {}
+swap(plain, big)
+runTimers(8)            -- first toast starts its fade-out
+ok(faded[f], "fade-out did not start")
+swap(big, plain)        -- replacement during the fade
+ok(removed[f] and not faded[f], "replacement toast left the old fade running")
+ok(f:IsShown(), "replacement toast not shown")
+
+-- /gm toast unlock with the toast off turns it on so there is something to drag
+GearMeterDB.equipDiff = false
+gm("toast unlock")
+ok(GearMeterDB.equipDiff == true and f:IsShown(), "/gm toast unlock with toast off left nothing to drag")
+gm("toast lock")
 print("run82 OK")
