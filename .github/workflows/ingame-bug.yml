@@ -1,0 +1,29 @@
+name: Bug from in-game check
+# An owner comment on the in-game check issue becomes a bug issue (labels bug, inbox), linked
+# both ways. Mention the PR the failed check came from (e.g. "#87 still too wide") and the bug
+# links it. The check stays unticked, so the release waits until a fix lands and you re-check.
+on:
+  issue_comment:
+    types: [created]
+permissions:
+  issues: write
+jobs:
+  bug:
+    if: >-
+      contains(github.event.issue.labels.*.name, 'in-game') &&
+      github.event.comment.user.login == github.repository_owner &&
+      !github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}   # not the owner's PAT, so GitHub notifies the owner
+      GH_REPO: ${{ github.repository }}
+      CHECK: ${{ github.event.issue.number }}
+      TEXT: ${{ github.event.comment.body }}
+      URL: ${{ github.event.comment.html_url }}
+    steps:
+      - name: File the bug
+        run: |
+          title=$(printf '%s\n' "$TEXT" | sed -n '/[^[:space:]]/{p;q}' | cut -c1-80)
+          printf '%s\n\nFrom the in-game check #%s ([comment](%s)).\n' "$TEXT" "$CHECK" "$URL" > body.md
+          bug=$(gh issue create --title "$title" --label bug --label inbox --body-file body.md)
+          gh issue comment "$CHECK" --body "Filed as $bug."

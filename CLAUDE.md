@@ -60,7 +60,7 @@ Everything else is normal: Sonnet, reviewed in the same session.
 7. **In-game check** (Amnon): ticking the last box, or closing the issue as completed,
    runs `ingame-check.yml`: bumps `.toc` on the candidate commit, tags `vX.Y.0`, merges
    it back to main, publishes the release and uploads it to CurseForge. A failed check:
-   he comments; that becomes a bug issue.
+   he comments on the issue and `ingame-bug.yml` files it as a bug (`bug`, `inbox`).
 
 ## Rules that are guards, not preferences
 
