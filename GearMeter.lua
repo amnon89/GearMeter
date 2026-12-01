@@ -2512,13 +2512,18 @@ local function HookBaganator()
   end
   -- A score that isn't ready (item data still loading) answers nil, and Baganator doesn't
   -- re-ask on its own: ask it to redraw the buttons shortly, a few times at most.
-  local retryPending, retries = false, 0
-  local function RetryLater()
-    if retryPending or retries >= 5 then return end
+  -- The cap is per link, so one item that never loads can't keep the refresh going forever
+  -- while other items score fine.
+  local retryPending, tries, waiting = false, {}, {}
+  local function RetryLater(link)
+    if (tries[link] or 0) >= 5 then return end
+    waiting[link] = true
+    if retryPending then return end
     retryPending = true
     local function run()
       retryPending = false
-      retries = retries + 1
+      for l in pairs(waiting) do tries[l] = (tries[l] or 0) + 1 end
+      waiting = {}
       if RefreshBags then pcall(RefreshBags) end
     end
     if C_Timer and C_Timer.After then C_Timer.After(1, run) else run() end
@@ -2529,8 +2534,8 @@ local function HookBaganator()
         local link = details and details.itemLink
         if not link then return false end
         local v = BagUpgradePct(link)
-        if v == nil then RetryLater(); return nil end
-        retries = 0
+        if v == nil then RetryLater(link); return nil end
+        tries[link] = nil
         if v and v >= (DB.bagThreshold or 1) then corner:SetText(string.format("+%.0f%%", v)); return true end
         return false
       end,

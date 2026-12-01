@@ -18,7 +18,6 @@ local function flush() local t = timers; timers = {}; for _, fn in ipairs(t) do 
 -- Baganator only asks again when the addon calls RequestItemButtonsRefresh.
 local widget, buttons, registered = nil, {}, 0
 local function draw(b)
-  b.corner:SetText("")
   local shown = widget.onUpdate(b.corner, { itemLink = b.link })
   b.shown = shown
 end
@@ -84,4 +83,35 @@ flush()
 local latePct = A.CompareItem(late).pct
 ok(bLate.shown == true and bLate.corner:GetText() == string.format("+%.0f%%", latePct),
   "after scores are ready the late item shows '" .. tostring(bLate.corner:GetText()) .. "'")
+
+-- one item never loads while scored items sit beside it: refreshes stay bounded
+local never = item(105, "INVTYPE_CHEST", "Leather", { "10 Armor", "Equip: +95 Attack Power." })
+local late2 = item(106, "INVTYPE_CHEST", "Leather", { "10 Armor", "Equip: +85 Attack Power." })
+local loaded2 = false
+local realTip2 = C_TooltipInfo.GetHyperlink
+C_TooltipInfo.GetHyperlink = function(key, ...)
+  if key:find("item:105", 1, true) then return nil end
+  if key:find("item:106", 1, true) and not loaded2 then return nil end
+  return realTip2(key, ...)
+end
+A.Invalidate()
+timers = {}
+local refreshes = 0
+local realRefresh = Baganator.API.RequestItemButtonsRefresh
+Baganator.API.RequestItemButtonsRefresh = function() refreshes = refreshes + 1; realRefresh() end
+local bNever, bLate2 = button(never), button(late2)
+bBig.corner:SetText("") ; bSame.corner:SetText("")
+-- first draw of the bag view: scored items show, the two unloaded ones don't
+draw(bBig); draw(bSame); draw(bNever); draw(bLate2)
+ok(bBig.shown == true and bNever.shown == nil and bLate2.shown == nil, "first draw: unexpected shown states")
+ok((bNever.corner:GetText() or "") == "" and (bLate2.corner:GetText() or "") == "", "unready items show text at first draw")
+loaded2 = true
+for _ = 1, 30 do flush() end
+local late2Pct = A.CompareItem(late2).pct
+ok(bLate2.shown == true and bLate2.corner:GetText() == string.format("+%.0f%%", late2Pct),
+  "item scored after first draw shows '" .. tostring(bLate2.corner:GetText()) .. "'")
+ok(bBig.corner:GetText() == string.format("+%.0f%%", pct), "scored item lost its text after refreshes")
+ok((bNever.corner:GetText() or "") == "" and bNever.shown == nil, "never-loading item should stay blank")
+ok(refreshes > 0 and refreshes <= 5, "refreshes must be bounded (<=5), got " .. refreshes)
+ok(#timers == 0, "refresh timer still pending after the cap")
 print("run85 ok")
