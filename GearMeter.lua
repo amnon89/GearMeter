@@ -20,7 +20,6 @@ do -- scoped: only InitDB reads these (main chunk's 200-local cap, see CLAUDE.md
     scale     = true,   -- ratings worth more below 60 (TBC-style, unverified)
     debug     = false,  -- show parsed item stats in tooltips
     overrides = {},     -- overrides[profile][stat] = weight
-    caps      = {},     -- caps[profile] = { hit = x, exp = y }
     profiles  = {},     -- profiles["Name-Realm"] = profile key (manual choice)
     sets      = {},     -- character -> profile -> equipment set name
     bank      = {},     -- character -> weapon links seen the last time the bank was open
@@ -51,6 +50,8 @@ do -- scoped: only InitDB reads these (main chunk's 200-local cap, see CLAUDE.md
       if type(v) ~= "table" then GearMeterDB.overrides[k] = nil end
     end
     GearMeterDB.hitCap, GearMeterDB.expCap = nil, nil
+    -- hit/expertise/defense caps are fixed by the game: drop old per-profile overrides
+    GearMeterDB.caps = nil
     -- the "record combat measurements" setting was removed in 0.29.0 (measuring is the
     -- point of the addon): drop a saved "off" so it can't keep recording switched off
     GearMeterDB.calOn = nil
@@ -635,7 +636,7 @@ end
 
 -- Caps. Leveling: mobs your level miss 5% of swings and 4% of spells. Level 60 defaults
 -- are for raid bosses (level 63): 8% melee/ranged hit, 6.5% expertise (their dodge, from
--- behind), 17% spell hit. Change with /gm hitcap and /gm expcap.
+-- behind), 17% spell hit. Fixed by the game, so not a setting.
 local function MeleeCaps(level)
   if level >= 60 then return { hit = 8, exp = 6.5 } end
   return { hit = 5, exp = 5 }
@@ -1393,12 +1394,10 @@ do -- scoped: only ActiveProfile reads these (main chunk's 200-local cap, see CL
 end
 
 local function Caps(key, prof)
-  DB.caps[key] = DB.caps[key] or {}
-  local cap = DB.caps[key]
   local d = prof.defaultCaps
   if type(d) == "function" then d = d(UnitLevel("player") or 60) end
   if prof.tank and prof.class == "SHAMAN" and (UnitLevel("player") or 0) >= 60 then d = { hit = 8, exp = 6.5 } end
-  return cap.hit or d.hit, cap.exp or d.exp, cap.def or d.def or 0
+  return d.hit, d.exp, d.def or 0
 end
 
 ------------------------------------------------------------------------
@@ -2651,7 +2650,7 @@ local INFO = {
       "Damage = melee + spells. Melee base = Attack Power + 14 x weapon DPS; spells (shocks, Maelstrom Weapon Lightning Bolts, Lightning Shield, Flametongue) are 20% of your damage, 35% with Maelstrom Weapon 5/5. The % shown on items is of the total.",
       "Checked against MythicSim's Enhancement weights at 60 (17/31/3). Per 1 Attack Power there: Strength 2.2, spell damage 1.37, Intellect 1.96, Agility 1.43, 1% crit 37, 1% haste 21.5, 1% expertise 40.6.",
       "Hit: up to the melee cap it helps swings and spells; at level 60, between 8% and 17% it still helps your spells (about a third of the value).",
-      "Caps: while leveling 5% hit and 5% expertise (mobs your level). At level 60 the defaults are for raid bosses: 8% hit, 6.5% expertise from behind. Dungeon-only? /gm hitcap 6. Past the cap they score 0.",
+      "Caps: while leveling 5% hit and 5% expertise (mobs your level). At level 60 they are for raid bosses: 8% hit, 6.5% expertise from behind. Past the cap they score 0.",
       "Crit is valued with the crit you already have: the more crit, the less each extra 1% adds in %.",
       "Strength = 2 AP. Agility gives shamans no AP, only crit (20 Agility per 1%).",
       "Windfury Weapon, once learned, adds +1.0 to weapon DPS and 8% to crit value (it now stacks with Windfury Totem).",
@@ -2676,8 +2675,8 @@ local INFO = {
       "Chosen automatically with most points in Protection, or any time a warrior has a shield equipped (or /gm profile protection). Two-handers and off-hand weapons are skipped. Arms and Fury have no profile yet.",
       "Score = threat part + survival part. Default 45% survival / 55% threat, which is where the wowsims-based stat weights sit; /gm tank <survival %> changes it (more survival for progression, less when you outgear the content). 10 score = 1% overall.",
       "Threat: white hits + Revenge (22.5% of Attack Power) + Shield Slam (2x block value every 6 sec) + Sunder Armor / Heroic Strike (scale with Attack Power in Forever) + flat ability threat that gear doesn't change. Checked against MythicSim's threat weights for 0/20/31: per point, expertise > Strength > crit > haste > block value > Agility > Attack Power.",
-      "Hit is worth 1.24% threat per 1% up to the cap, expertise 2.48% per 1% (it removes a dodge and a parry). Caps at 60 vs bosses: 8% hit, 6.5% expertise. While leveling: 5% and 5%. Past the cap they score 0. Change with /gm hitcap, /gm expcap.",
-      "Defense: at level 60, each point below 440 is worth 15 Stamina (the wowsims weight), because below it bosses can crit you. Past 440 it only counts as avoidance (0.04% dodge, parry, miss, block per point). Tanking 5-man dungeons only? /gm defcap 435. Below level 60 there is no cap to chase.",
+      "Hit is worth 1.24% threat per 1% up to the cap, expertise 2.48% per 1% (it removes a dodge and a parry). Caps at 60 vs bosses: 8% hit, 6.5% expertise. While leveling: 5% and 5%. Past the cap they score 0.",
+      "Defense: at level 60, each point below 440 is worth 15 Stamina (the wowsims weight), because below it bosses can crit you. Past 440 it only counts as avoidance (0.04% dodge, parry, miss, block per point). Below level 60 there is no cap to chase.",
       "Survival: Stamina and armor at full value (effective health). Dodge and parry count at a quarter of their on-paper value, the way the sims weigh them for a warrior: avoidance is streaky and costs rage. Block value assumes Shield Block is kept up (about 70% of hits blocked).",
       "Not modeled: armor penetration, weapon speed (slow main hands are slightly better for Heroic Strike), Shield Wall / Last Stand, and magic damage.",
     },
@@ -2702,7 +2701,7 @@ local INFO = {
       "Haste counts 0.7% damage per 1%: faster casts, but your mana runs out sooner. The two sims disagree here (SixtySim 8-10 spell damage per 1%, MythicSim about 0).",
       "School damage: Fire 92%, Arcane 8% with Arcane Blast (2% without), Frost 0.",
       "Checked against MythicSim (16/32/3) and SixtySim at 60: per 1 spell damage, 1% hit 12.8-15.3, 1% crit 10.6-11.7, Intellect 0.29-0.47, Fire damage 0.88-0.96, spell piercing 2.2-3.9. Sims assume short raid fights; /gm mana low matches that.",
-      "Hit cap: 4% while leveling (mobs your level). At level 60 the default is 17% for raid bosses (level 63); for level 62 dungeon bosses use /gm hitcap 6. Each 1% hit is worth 1 / your chance to land a spell, so it is worth more the further you are from the cap.",
+      "Hit cap: 4% while leveling (mobs your level). At level 60 it is 17% for raid bosses (level 63). Each 1% hit is worth 1 / your chance to land a spell, so it is worth more the further you are from the cap.",
       "Not modeled: Combustion, Frostfire Bolt hybrids, AoE (Flamestrike) fights.",
     },
   },
@@ -2752,7 +2751,7 @@ local INFO = {
       "Talent values (Improved Stormstrike reset chance, Reverberation, Concussion, Toughness, Improved Reincarnation, Improved Lightning Shield) are read from your own talent tooltips at login; if Blizzard changes them, the math follows.",
       "Forever ratings: 12 dodge, 15 parry, 5 block = 1% (level 60). 1 Defense Rating = 1 defense = 0.04% dodge, miss, parry, block and 0.04% fewer crits taken; fewer crits count double (spike damage). Strength adds block value (20 = 1) with a shield.",
       "Hit and crit help your spells' threat too (one Hit and one Crit stat in Forever). Reverberation shortens Earth Shock's cooldown and Concussion raises its damage, so both raise spell power's value.",
-      "Expertise cap is 10% while leveling: from the front, mobs both dodge and parry. At level 60 the defaults are 8% hit and 6.5% expertise (raid bosses).",
+      "Expertise cap is 10% while leveling: from the front, mobs both dodge and parry. At level 60 they are 8% hit and 6.5% expertise (raid bosses).",
       "Mana counts double: it's a Shaman tank's main limit.",
       "Estimates: how often you cast Earth Shock and Fire Nova, pack size, Lightning Shield's coefficient, 85% physical damage taken, typical mob hit 20 + 5 x level (block value).",
       "Improved Stormstrike: each dodge or parry has a 50% chance per rank to reset Stormstrike (every one at 2/2), so dodge, parry, Agility and defense also add threat (enemy swings ~0.5 per sec, estimate).",
@@ -2771,7 +2770,7 @@ local INFO = {
       "Damage base = spell power + 7 x level (an estimate of your spells' base damage, in spell power).",
       "School damage: Nature counts 88%, Fire 9%, Frost 3%.",
       "Checked against MythicSim's Elemental weights at 60 (31/11/9): per 1 spell damage, 1% hit 13.2, 1% haste 9.6, 1% crit 9.7, Nature damage 0.88. Sims assume a 2-minute raid fight where mana hardly matters; /gm mana low matches that.",
-      "Hit cap: 4% while leveling (mobs your level). At level 60 the default is 17% for raid bosses (level 63); for level 62 dungeon bosses use /gm hitcap 6. Each 1% hit is worth 1 / your chance to land a spell, so it is worth more the further you are from the cap.",
+      "Hit cap: 4% while leveling (mobs your level). At level 60 it is 17% for raid bosses (level 63). Each 1% hit is worth 1 / your chance to land a spell, so it is worth more the further you are from the cap.",
       "Crit is valued with the crit you already have: the more crit, the less each extra 1% adds in %.",
       "Intellect = 15 mana + spell crit (59.2 Intellect per 1%).",
       "Water Shield returns mana on spell crits, so crit also has a small mana value.",
@@ -2788,7 +2787,7 @@ local INFO = {
       "Assumes Cat Form damage, not Bear tanking.",
       "Damage base = (Attack Power + 14 x weapon DPS) / 0.78: about 22% of a cat's damage (bleeds, ability base damage) doesn't grow with Attack Power. Forever adds weapon DPS to form damage.",
       "Checked against MythicSim's Feral weights at 60 (9/32/10): per 1 Agility, Strength 0.89, 1% crit 10.9, 1% hit 6.9, 1% expertise 6.7, 1% haste 5.5, Attack Power 0.36. Hit and expertise are worth less than for other melee because most of a missed ability's energy comes back.",
-      "Caps: while leveling 5% hit and 5% expertise (mobs your level). At level 60 the defaults are for raid bosses: 8% hit, 6.5% expertise from behind. Dungeon-only? /gm hitcap 6. Past the cap they score 0.",
+      "Caps: while leveling 5% hit and 5% expertise (mobs your level). At level 60 they are for raid bosses: 8% hit, 6.5% expertise from behind. Past the cap they score 0.",
       "Crit is valued with the crit you already have: the more crit, the less each extra 1% adds in %.",
       "Strength = 2 AP. Agility = 1 AP + crit (20 Agility per 1%).",
     },
@@ -2806,7 +2805,7 @@ local INFO = {
       "Damage base = spell power + 6 x level (an estimate of your spells' base damage, in spell power).",
       "School damage: Shadow 85%, Fire 15% (Immolate) while leveling; all Shadow at level 60.",
       "Checked against MythicSim's Affliction weights at 60 (35/11/5): per 1 spell damage, 1% crit 9.7, 1% hit 5.2, 1% haste 2.2. Hit counts about half as much as for other casters: a missed DoT is recast and costs one cast, not its whole damage. Haste is low because DoTs don't tick faster.",
-      "Hit cap: 4% while leveling (mobs your level). At level 60 the default is 17% for raid bosses (level 63); for level 62 dungeon bosses use /gm hitcap 6. Each 1% hit is worth 1 / your chance to land a spell, so it is worth more the further you are from the cap.",
+      "Hit cap: 4% while leveling (mobs your level). At level 60 it is 17% for raid bosses (level 63). Each 1% hit is worth 1 / your chance to land a spell, so it is worth more the further you are from the cap.",
       "Crit is valued with the crit you already have: the more crit, the less each extra 1% adds in %.",
       "Intellect = 15 mana + spell crit (60.6 Intellect per 1%).",
       "Wand DPS counts while leveling (0.6 per DPS, 0.2 at 60), since the wand is your filler.",
@@ -2824,7 +2823,7 @@ local INFO = {
       "Damage base = spell power + 7 x level (an estimate of your spells' base damage, in spell power).",
       "School damage: Shadow Bolt build Shadow 78%, Fire 22%. With the Incinerate talent (Fire build): Fire 65%, Shadow 35%, and haste is worth more.",
       "Checked against MythicSim's Destruction weights at 60 (20/0/31 Shadow Bolt): per 1 spell damage, 1% hit 11.4, 1% crit 11.8, 1% haste 7.9, Shadow damage 0.77, Fire damage 0.21.",
-      "Hit cap: 4% while leveling (mobs your level). At level 60 the default is 17% for raid bosses (level 63); for level 62 dungeon bosses use /gm hitcap 6. Each 1% hit is worth 1 / your chance to land a spell, so it is worth more the further you are from the cap.",
+      "Hit cap: 4% while leveling (mobs your level). At level 60 it is 17% for raid bosses (level 63). Each 1% hit is worth 1 / your chance to land a spell, so it is worth more the further you are from the cap.",
       "Crit is valued with the crit you already have: the more crit, the less each extra 1% adds in %.",
       "Intellect = 15 mana + spell crit (60.6 Intellect per 1%).",
       "Wand DPS counts while leveling (0.6 per DPS, 0.2 at 60).",
@@ -2844,7 +2843,7 @@ local INFO = {
       "Agility = 1 AP + crit (29 Agility per 1%). Strength = 1 AP.",
       "Hit above the cap still counts at 40% (dual-wield auto attacks miss more), up to +19%.",
       "Checked against MythicSim's Combat weights at 60 (21/30/0): per 1 Attack Power, Agility 1.81, 1% expertise 28, 1% hit 22.8, 1% crit 18.8, 1% haste 16.",
-      "Caps: while leveling 5% hit and 5% expertise (mobs your level). At level 60 the defaults are for raid bosses: 8% hit, 6.5% expertise from behind. Dungeon-only? /gm hitcap 6. Past the cap they score 0.",
+      "Caps: while leveling 5% hit and 5% expertise (mobs your level). At level 60 they are for raid bosses: 8% hit, 6.5% expertise from behind. Past the cap they score 0.",
       "Crit is valued with the crit you already have: the more crit, the less each extra 1% adds in %.",
       "Two-handers are skipped: the build dual-wields.",
     },
@@ -5085,16 +5084,10 @@ local function BuildWindow()
   local function Row(label, name, w, scoring, get, commit)
     return { lbl = Lbl(s, label, nil, 290), box = Box(s, name, w, get, commit), scoring = scoring }
   end
-  local function CapGet(i)
-    return function() local k, p = ActiveProfile(); return p and Fmt((select(i, Caps(k, p)))) or "" end
-  end
   local setRow
   local rows = {
     Row("Mark bag upgrades of at least (% damage)", "GearMeterOptThreshold", 70, false,
       function() return Fmt(DB.bagThreshold or 1) end, NumCommit("threshold")),
-    Row("Hit cap (%)", "GearMeterOptHitCap", 70, true, CapGet(1), NumCommit("hitcap")),
-    Row("Expertise cap (%)", "GearMeterOptExpCap", 70, true, CapGet(2), NumCommit("expcap")),
-    Row("Defense cap (Protection Warrior)", "GearMeterOptDefCap", 70, true, CapGet(3), NumCommit("defcap")),
     Row("Tank score: % survival (rest is threat)", "GearMeterOptTank", 70, true,
       function() local _, p = ActiveProfile(); return p and Fmt(DB.tankSurvival or p.mix or 50) or "" end, NumCommit("tank")),
   }
@@ -5576,8 +5569,6 @@ local function HandleSlash(msg)
 /gm gearset <profile> <set name>||auto  bind one by hand, or back to matching by name
 /gm gear solo||dungeon||raid||auto  which kind of play your item scores are for (default: where you have fought the most)
 /gm log apply on||off  adjust weights to your combat measurements
-/gm hitcap <n>, /gm expcap <n>  caps for the current profile
-/gm defcap <n>  Protection Warrior: defense needed so bosses can't crit you (default 440 at 60; 435 for dungeons)
 /gm mana auto||low||med||high  how much mana matters (auto = measured from whether you actually run dry)
 /gm scale on||off  ratings worth more below 60
 /gm set <stat> <value>, /gm unset <stat>, /gm reset  weight overrides
@@ -5607,11 +5598,6 @@ local function HandleSlash(msg)
     else
       Print("unknown profile. Options: auto, " .. table.concat(ORDER, ", "))
     end
-  elseif (cmd == "hitcap" or cmd == "expcap" or cmd == "defcap") and tonumber(a) and key then
-    DB.caps[key] = DB.caps[key] or {}
-    DB.caps[key][cmd == "hitcap" and "hit" or cmd == "expcap" and "exp" or "def"] = tonumber(a)
-    Print(prof.name .. " " .. (cmd == "hitcap" and "hit" or cmd == "expcap" and "expertise" or "defense") .. " cap " .. a .. (cmd == "defcap" and "" or "%"))
-    InvalidateUpgrades()
   elseif cmd == "mana" and MANA[a] then
     DB.manaCare = MANA[a]; DB.manaAuto = false; InvalidateUpgrades()
     Print("mana importance: " .. a .. " (set by hand; /gm mana auto goes back to measuring it)")

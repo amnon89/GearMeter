@@ -37,7 +37,7 @@ Type `/gm` to open the GearMeter window:
 - **Weights** also shows a recommended stat priority for your character right now
 
 ## Settings
-The **Overview** tab has a Settings section, so you rarely need chat commands: tick boxes for the addon, bag marks, character pane numbers, minimap button, level scaling and combat measurements; number boxes for the bag-mark threshold, hit/expertise/defense caps, tank mix and equipment set (press Enter or click away to apply; bad input is ignored); buttons for the profile, what you score items for and mana importance. Changes made by chat commands show up in the window too.
+The **Overview** tab has a Settings section, so you rarely need chat commands: tick boxes for the addon, bag marks, character pane numbers, minimap button, level scaling and combat measurements; number boxes for the bag-mark threshold, tank mix and equipment set (press Enter or click away to apply; bad input is ignored); buttons for the profile, what you score items for and mana importance. Changes made by chat commands show up in the window too.
 
 A collapsed **Danger zone** at the bottom holds the things that delete data: clearing combat measurements (this character or all), clearing manual weights, and resetting the character pane panel position. Each one asks you to confirm first, in plain words, and can't be undone.
 
@@ -53,7 +53,6 @@ The **Weights** tab has an editor for individual stat weights. It starts locked;
 - `/gm gearset`: which equipment set each profile is judged against
 - `/gm gearset <profile> <set name>|auto`: bind one by hand, or give it back to name matching
 - `/gm gear solo|dungeon|raid|auto`: what you are gearing for
-- `/gm hitcap <n>`, `/gm expcap <n>`, `/gm defcap <n>`: caps for the current profile (for example 5 while leveling, 8 melee or 17 spell vs raid bosses; defense 440 for raid-boss uncrittable)
 - `/gm mana auto|low|med|high`: how much mana matters to you
 - `/gm combat`: the Combat tab's measurements in chat
 - `/gm log apply on|off`: whether measurements feed the weights
@@ -81,7 +80,7 @@ Chosen automatically with most points in Protection, or whenever a warrior has a
 
 Checked against the wowsims-based stat weights (Pre-BiS, defense cap, 5/15/31) and MythicSim's threat weights (0/20/31). At level 60, per 1 Stamina: Strength 0.47, Agility 0.48, block value 0.53, crit 6 per 1%, hit 9.9 per 1% (cap 8%), expertise 19.7 per 1% (cap 6.5%), Defense 15 per point up to 440 and 0.26 after.
 
-- `/gm defcap <n>` sets the defense cap (440 for raid bosses, 435 for dungeon bosses). Below level 60 there is no defense cap.
+- The defense cap is 440 at level 60 (raid bosses can't crit you). Below level 60 there is no defense cap.
 - Leveling caps are 5% hit and 5% expertise.
 - Dodge and parry count at a quarter of their on-paper value, as the sims weigh them. Block value assumes Shield Block is kept up.
 - Arms and Fury have no profile yet.
@@ -91,7 +90,7 @@ Chosen automatically with most points in Fire. Checked against MythicSim (16/32/
 
 ## Checked against sims
 Every damage profile's level 60 weights are compared with MythicSim's published stat weights (the Talents tab lists the numbers per spec). What that changed in 0.12:
-- Level 60 caps default to raid bosses: 8% hit and 6.5% expertise for melee and hunters, 17% spell hit for casters. Leveling caps are unchanged (5% / 5% / 4%). `/gm hitcap <n>` for dungeon-only play (6).
+- Level 60 caps are for raid bosses: 8% hit and 6.5% expertise for melee and hunters, 17% spell hit for casters. Leveling caps are unchanged (5% / 5% / 4%). Caps are fixed by the game, so they aren't settings.
 - Crit is valued with the crit you already have; spell hit by your real chance to land a spell.
 - Enhancement counts its spell damage (20-35% of the total), so spell damage and Intellect are worth more and the % shown on items is of all your damage.
 - Affliction: hit and haste worth less. Destruction: Shadow Bolt build by default, Fire build with Incinerate. Feral and Combat: hit, expertise and haste re-tuned.
