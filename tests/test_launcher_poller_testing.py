@@ -3,9 +3,11 @@
 suite (X/Y with X = Y and All clear.), deploy.ps1 -Task <n>, version + MATCH lines on the issue.
 Exit 2 -> Blocked naming the holder (lock untouched). Ready / Won't do -> -Release; Done -> merge, then
 -PostMerge. Only on a host whose config names an existing WoW AddOns folder."""
+import hashlib
 import json
 import os
 import sys
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -17,6 +19,15 @@ import test_launcher_poller as TP  # noqa: E402
 
 BRANCH = "agent/7-card-7-title"
 SHA = "a" * 40
+TOC = "## Interface: 11508\r\n## Title: Addon\r\n## Version: 2.4.1\r\n## SavedVariables: X\r\n"
+
+
+def stamped_sha(path, suffix="t7"):
+    """What deploy.ps1 -Task 7 reports as the .toc's source sha256: the "## Version:" value stamped.
+    Written independently of poller_testing.stamped_toc_sha on purpose."""
+    with open(path, "rb") as f:
+        data = f.read()
+    return hashlib.sha256(data.replace(b"## Version: 2.4.1", b"## Version: 2.4.1-" + suffix.encode(), 1)).hexdigest()
 OK = "61/61 regression tests passed.\nAll clear.\n"
 HOLDER = "DEPLOY REFUSED: validation lock is held by task '9' (branch 'agent/9-x', since 2026-11-30T10:00:00Z)"
 
@@ -59,7 +70,8 @@ class Deps(TP.FakeDeps):
             return self.deploy_res(root, args)
         lines = ["deploy -- VALIDATION", "  .toc version: 2.4.1-t7", ""]
         for f in (T.addon_files(root) or ()):
-            h = T.sha256_file(os.path.join(root, f)) if os.path.exists(os.path.join(root, f)) else "0" * 64
+            path = os.path.join(root, f)
+            h = (stamped_sha(path) if f.endswith(".toc") else T.sha256_file(path)) if os.path.exists(path) else "0" * 64
             lines += ["  " + f, "    source sha256:    " + h, "    installed sha256: " + h, "    -> MATCH"]
         return 0, "\n".join(lines) + "\n"
 
@@ -75,8 +87,8 @@ class Base(TP.Base):
         os.makedirs(self.wt)
         self.shipped = (self.ADDON + ".lua", self.ADDON + ".toc")
         for f in self.shipped:
-            with open(os.path.join(self.wt, f), "w") as fh:
-                fh.write("content of " + f)
+            with open(os.path.join(self.wt, f), "w", newline="") as fh:
+                fh.write(TOC if f.endswith(".toc") else "content of " + f)
         self.wow = os.path.join(self.tmp, "AddOns")
         os.makedirs(self.wow)
         self.trusted = os.path.join(self.tmp, "trusted")
@@ -162,6 +174,52 @@ class TestEnter(Base):
         self.step()
         self.assertEqual(self.board.cards[0]["status"], "Blocked")
         self.assertTrue(any("hash mismatch" in b for b in self.board.comments(7)))
+
+    def block(self, f, src, verdict="MATCH"):
+        return "  %s\n    source sha256:    %s\n    installed sha256: %s\n    -> %s\n" % (f, src, src, verdict)
+
+    def test_stamped_toc_hash_is_not_a_mismatch(self):
+        # card #101, 2026-12-01: every file MATCHed and deploy.ps1 installed 0.29.0-t101, but the .toc's
+        # reported source hash is the stamped file, so it never equals the worktree hash.
+        lua, toc = (os.path.join(self.wt, f) for f in self.shipped)
+        self.assertNotEqual(stamped_sha(toc), T.sha256_file(toc))
+        self.deps.deploy_res = lambda root, args: (0, "  .toc version: 2.4.1-t7\n" + self.block(
+            self.shipped[0], T.sha256_file(lua)) + self.block(self.shipped[1], stamped_sha(toc))
+            + "Installed %s 2.4.1-t7 and verified by SHA-256.\n" % self.ADDON)
+        self.step()
+        self.assertEqual(self.board.cards[0]["status"], "Testing")
+        self.assertFalse(any("hash mismatch" in b or "deploy failed" in b for b in self.board.comments(7)))
+        self.assertTrue(any("validation deploy" in b for b in self.board.comments(7)))
+        self.assertEqual(self.p.state["testing"]["7"]["version"], "2.4.1-t7")
+
+    def test_lua_mismatch_still_blocks_with_a_correct_stamped_toc(self):
+        toc = os.path.join(self.wt, self.shipped[1])
+        self.deps.deploy_res = lambda root, args: (0, "  .toc version: 2.4.1-t7\n" + self.block(
+            self.shipped[0], "f" * 64) + self.block(self.shipped[1], stamped_sha(toc)))
+        self.step()
+        self.assertEqual(self.board.cards[0]["status"], "Blocked")
+        why = [b for b in self.board.comments(7) if "hash mismatch" in b]
+        self.assertEqual(len(why), 1)
+        self.assertIn("verified run: %s)" % self.shipped[0], why[0])
+
+    def test_toc_must_carry_exactly_this_tasks_stamp(self):
+        toc = os.path.join(self.wt, self.shipped[1])
+        for src in (T.sha256_file(toc), stamped_sha(toc, "t8"), "f" * 64):  # unstamped, other task, edited
+            with self.subTest(src=src):
+                self.setUp()
+                lua = os.path.join(self.wt, self.shipped[0])
+                self.deps.deploy_res = lambda root, args, src=src: (0, self.block(
+                    self.shipped[0], T.sha256_file(lua)) + self.block(self.shipped[1], src))
+                self.step()
+                self.assertEqual(self.board.cards[0]["status"], "Blocked")
+                self.assertTrue(any("verified run: %s)" % self.shipped[1] in b for b in self.board.comments(7)))
+
+    def test_toc_mismatch_verdict_still_blocks(self):
+        lua, toc = (os.path.join(self.wt, f) for f in self.shipped)
+        self.deps.deploy_res = lambda root, args: (0, self.block(self.shipped[0], T.sha256_file(lua))
+                                                   + self.block(self.shipped[1], stamped_sha(toc), "MISMATCH"))
+        self.step()
+        self.assertEqual(self.board.cards[0]["status"], "Blocked")
 
     def test_not_the_wow_host_never_deploys(self):
         self.p.cfg.update(testing_deploy=False)
@@ -354,6 +412,28 @@ class TestMatchBlocks(unittest.TestCase):
         res, raw = T.match_blocks(out)
         self.assertEqual(res, {"GearMeter.lua": ("aa", "aa", "MATCH")})
         self.assertEqual(len(raw), 4)
+
+
+class TestStampedTocSha(unittest.TestCase):
+    """Mirror of deploy.ps1 Get-StampedTocBytes: only the first "## Version:" value changes, every other
+    byte (BOM, CRLF, later lines) is kept; t<n> for a numeric task, the task id as-is otherwise."""
+
+    def sha_of(self, data, task):
+        with tempfile.NamedTemporaryFile(delete=False) as f:
+            f.write(data)
+        try:
+            return T.stamped_toc_sha(f.name, task)
+        finally:
+            os.remove(f.name)
+
+    def test_stamps_first_version_line_only(self):
+        src = b"\xef\xbb\xbf## Interface: 11508\r\n##  Version:\t0.29.0\r\n# ## Version: 9\r\n## Version: 1.0\r\n"
+        want = b"\xef\xbb\xbf## Interface: 11508\r\n##  Version:\t0.29.0-t101\r\n# ## Version: 9\r\n## Version: 1.0\r\n"
+        self.assertEqual(self.sha_of(src, 101), hashlib.sha256(want).hexdigest())
+        self.assertEqual(self.sha_of(src, "hotfix"), hashlib.sha256(want.replace(b"t101", b"hotfix")).hexdigest())
+
+    def test_no_version_line_is_none(self):
+        self.assertIsNone(self.sha_of(b"## Interface: 11508\n## Title: X\n", 7))
 
 
 class TestTick(Base):
