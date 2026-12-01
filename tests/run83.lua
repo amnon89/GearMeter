@@ -1,63 +1,36 @@
--- run83: the solo/dungeon/raid split is a Settings toggle, off by default (every fight
--- pools in one bucket, no pickers); the character-pane position reset left the danger zone.
+-- #119: a shield doesn't mean tanking. An Enhancement-top shaman healing with a shield
+-- in healing gear is scored as a healer; the same shaman in melee gear still tanks.
 local H = dofile("./harness.lua")
-local UI = H.uiMock()
+local I, E, T = H.items, H.equipped, H.talents
+H.set("SHAMAN","Dwarf",40,300,40)
+for k,v in pairs({["Ancestral Knowledge"]=5,["Flurry"]=5,["Thundering Strikes"]=5,["Toughness"]=5,["Improved Healing Wave"]=5,["Tidal Focus"]=5}) do T[k]=v end
+GetItemInfoInstant = function(link) local id = link:match("item:(%d+)"); return tonumber(id), "Armor", I[id].sub, I[id].loc end
+local function item(id, loc, sub, lines) I[tostring(id)] = lines; I[tostring(id)].loc=loc; I[tostring(id)].sub=sub; return "|Hitem:"..id..":0|h["..id.."]|h" end
+local mace   = item(1, "INVTYPE_WEAPON", "One-Handed Maces", {"Main Hand","One-Handed Mace","20 - 38 Damage Speed 2.40","(12.1 damage per second)","+3 Strength"})
+local shield = item(2, "INVTYPE_SHIELD", "Shields", {"Off Hand","Shield","600 Armor","10 Block","+4 Stamina"})
+local healChest = item(3, "INVTYPE_CHEST", "Mail", {"Chest","Mail","250 Armor","+8 Intellect","+5 Stamina","Equip: Increases healing done by up to 22 by spells and effects."})
+local healLegs  = item(4, "INVTYPE_LEGS", "Mail", {"Legs","Mail","200 Armor","+6 Intellect","Equip: Restores 3 mana per 5 sec."})
+local tankChest = item(5, "INVTYPE_CHEST", "Mail", {"Chest","Mail","260 Armor","+12 Strength","+10 Stamina","+4 Agility"})
+local tankLegs  = item(6, "INVTYPE_LEGS", "Mail", {"Legs","Mail","210 Armor","+9 Strength","+8 Stamina"})
+local twoh = item(7, "INVTYPE_2HWEAPON", "Two-Handed Maces", {"Two-Hand","40 - 60 Damage Speed 3.10","(16.0 damage per second)"})
 local A = __EC_ALL()
-local DB = GearMeterDB
-local Cal = A.Cal
-local function ok(c, msg) if not c then error("run83 FAIL: " .. msg, 0) end end
-local KEY = A.ActiveProfile()
-ok(KEY, "setup: no active profile")
+local fails = 0
+local function expect(label, want)
+  local got = A.ActiveProfile()
+  print(label, got)
+  if got ~= want then fails = fails + 1; print("  expected " .. tostring(want)) end
+end
 
--- default off
-ok(DB.contexts == false, "contexts default is " .. tostring(DB.contexts) .. ", want false")
+E[16], E[17], E[5], E[7] = mace, shield, healChest, healLegs
+expect("enh-top + shield + healing gear:", "healing")
+E[5], E[7] = tankChest, tankLegs
+expect("enh-top + shield + melee gear:", "enhtank")
+E[5], E[7] = healChest, healLegs; E[17] = nil; E[16] = twoh
+expect("enh-top, no shield, healing gear:", "enhancement")
+-- manual choice still wins
+E[16], E[17] = mace, shield
+GearMeterDB.profiles["Tester-PvE"] = "enhtank"
+expect("manual enhtank + healing gear:", "enhtank")
+GearMeterDB.profiles["Tester-PvE"] = nil
 
--- off: a dungeon fight records into the one pool, and scores ignore a saved pick
-IsInInstance = function() return true, "party" end
-ok(Cal.Context() == "solo", "split off: a dungeon fight went to " .. tostring(Cal.Context()))
-IsInInstance = function() return true, "pvp" end
-ok(Cal.Context() == nil, "split off: battlegrounds are recorded")
-DB.gearFor = { [A.CharKey and A.CharKey() or "Tester-PvE"] = "raid" }
-ok(Cal.GearCtx(KEY) == "solo", "split off: scores follow a saved raid pick")
-
--- off: no pickers in Settings or on the Combat tab, the toggle is there
-UI.slash("")
-A.SetTab(1); A.RefreshWindow()
-ok(GearMeterOptContexts and UI.visible(GearMeterOptContexts), "no visible contexts checkbox")
-ok(GearMeterOptContexts:GetChecked() == false, "contexts checkbox starts checked")
-ok(not UI.visible(GearMeterOptGear_solo), "split off: Settings still shows Score items for")
-A.SetTab(6); A.RefreshWindow()
-ok(not GearMeterFrame.gearRow:IsShown(), "split off: Combat tab still shows Score items for")
-ok(not UI.text():find("Solo, dungeon and raid are kept apart", 1, true), "split off: Combat tab says contexts are kept apart")
-
--- on: the checkbox turns the whole feature back
-A.SetTab(1); A.RefreshWindow()
-UI.check(GearMeterOptContexts, true)
-ok(DB.contexts == true, "checking the box did not turn the split on")
-A.RefreshWindow()
-ok(UI.visible(GearMeterOptGear_solo), "split on: Settings hides Score items for")
-IsInInstance = function() return true, "party" end
-ok(Cal.Context() == "dungeon", "split on: a dungeon fight went to " .. tostring(Cal.Context()))
-ok(Cal.GearCtx(KEY) == "raid", "split on: the saved raid pick is ignored")
-A.SetTab(6); A.RefreshWindow()
-ok(GearMeterFrame.gearRow:IsShown(), "split on: Combat tab hides Score items for")
-A.HandleSlash("contexts off")
-ok(DB.contexts == false, "/gm contexts off did not turn it off")
-UI.chat = {}
-UI.slash("log raid")
-ok(DB.calView == nil and UI.chatText():find("contexts on", 1, true), "split off: /gm log raid claims a view change")
-IsInInstance = function() return false, "none" end
-
--- the panel reset is a plain Settings button: visible with the danger zone closed, no popup
-A.SetTab(1); A.RefreshWindow()
-ok(_G.GearMeterOptDangerDollPos == nil, "the panel reset is still a danger-zone button")
-ok(GearMeterOptDollReset and UI.visible(GearMeterOptDollReset), "no visible panel reset button")
-ok(not UI.visible(GearMeterOptDangerCalAll), "setup: danger zone open")
-DB.dollPanelX, DB.dollPanelY = 120, -40
-local n = #UI.popups
-UI.click(GearMeterOptDollReset)
-ok(#UI.popups == n, "panel reset still asks for confirmation")
-ok(DB.dollPanelX == nil and DB.dollPanelY == nil, "panel reset did not reset the position")
-
-ok(#A.Errs() == 0, "addon errors: " .. table.concat(A.Errs(), " | "))
-print("run83 OK")
+assert(fails == 0, fails .. " profile pick(s) wrong")

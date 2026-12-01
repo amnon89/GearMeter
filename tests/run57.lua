@@ -55,6 +55,6 @@ ok(empty(DB.overrides[KEY]), "criterion 9: accepting did not clear the profile's
 ok(DB.overrides["other_profile"] and DB.overrides["other_profile"].sta == 4, "criterion 9: clearing overrides touched another profile")
 DB.overrides["other_profile"] = nil
 
--- the character-pane position reset is a plain Settings button now (run83)
+-- the character-pane position reset is a plain Settings button now (run84)
 
 print("run57 ok")
