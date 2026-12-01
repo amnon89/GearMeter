@@ -38,13 +38,31 @@ Everything else is normal: Sonnet, reviewed in the same session.
   feature on is Full and its test plan covers the dark slices it exposes.
 - Split a feature only when it can't fit one PR; every PR has a fixed cost.
 
+## Spec (planning an issue)
+
+The spec session writes these into the issue body, then labels it `ready`:
+
+- **Goal, acceptance criteria, files in scope, tier, level.**
+- **`Run: <model> <effort>`**, the cheapest that will do it right:
+  `haiku low` for docs, text and one-line fixes; `sonnet medium` by default;
+  `opus high` for Hard tier and stat-weight or profile math.
+- **Split** only when one PR can't hold it. Then create GitHub sub-issues under the parent
+  (`gh issue create`, then `gh api repos/{owner}/{repo}/issues/<parent>/sub_issues
+  -F sub_issue_id=$(gh api repos/{owner}/{repo}/issues/<child> --jq .id)`), one PR each, numbered in build order, each with its own
+  `Run:` line. Every slice but the last lands dark; the last turns the feature on, is
+  Full, and its check list covers the whole feature. Fold a slice too small to stand alone
+  into the next. The parent closes when the last child merges.
+
 ## The loop
 
 1. **Issue** (`inbox`): Amnon files a one-liner.
 2. **Spec** (Opus, batched): writes goal, acceptance criteria, files in scope, tier,
    level into the issue; labels `ready`; proposes an order. Amnon approves the order.
-3. **Build** (one session per issue, own worktree, branch `issue/<n>-<slug>`): failing
-   test first, then code, then the suite.
+3. **Build** (one session per issue, own worktree, branch `issue/<n>-<slug>`): first
+   check the issue's `Run:` line against your own model; a mismatch means stop and say
+   which model to start instead (a model can't change mid-session). An issue touching
+   more than one area gets a short plan as an issue comment before any code, so a
+   restarted session reads it instead of re-deriving it. Then failing test, code, suite.
 4. **Review**: `/code-review` in the session, up to 3 fix rounds. The same finding or
    failure twice in a row: stop, label the PR `needs-human`, say why in one comment.
    Hard tier: one Opus review pass before merge.
