@@ -3,7 +3,7 @@ local items = {}       -- itemString -> lines
 local equipped = {}    -- slot -> link
 local talents = {}
 local CLASS, RACE, LEVEL, AP, SP = "SHAMAN", "Dwarf", 19, 192, 0
-function CreateFrame() local f = {} ; setmetatable(f,{__index=function(t,k) return function() end end}); return f end
+function CreateFrame() local f = {} ; setmetatable(f,{__index=function(t,k) return function() end end}); f.CreateFontString = function() return CreateFrame() end; return f end
 WorldFrame, UIParent = {}, {}
 function wipe(t) for k in pairs(t) do t[k]=nil end end
 GameTooltip = CreateFrame(); ItemRefTooltip = CreateFrame()

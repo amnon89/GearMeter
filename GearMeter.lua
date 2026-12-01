@@ -30,6 +30,10 @@ do -- scoped: only InitDB reads these (main chunk's 200-local cap, see CLAUDE.md
     minimap = true,     -- minimap button
     calOn = true,       -- record combat measurements (Combat tab)
     dollMode = "adjusted", -- "adjusted" (for its slot) or "raw" (plain %)  -- tank profile: % of the score that is survival (rest is threat)
+    equipDiff = true,     -- on-screen toast after a gear swap (/gm toast on|off)
+    equipDiffDur = 8,     -- seconds the toast stays up
+    equipDiffLock = true, -- false: the toast can be dragged (/gm toast unlock)
+    equipDiffPos = {},    -- { x, y } offset of the toast's top-centre from the screen's top-centre
   }
 
   function InitDB()
@@ -5722,6 +5726,19 @@ local function HandleSlash(msg)
     else DB.doll = not DB.doll end
     Doll.data = nil; SafeCall("character pane", Doll.Refresh)
     Print(string.format("character pane: %s", DB.doll and "on" or "off"))
+  elseif cmd == "toast" then
+    if a == "on" or a == "off" then DB.equipDiff = (a == "on")
+    elseif a == "lock" or a == "unlock" then DB.equipDiffLock = (a == "lock")
+    elseif a == "reset" then DB.equipDiffPos = {}; Equip.Place()
+    else Print("/gm toast on||off||lock||unlock||reset  the gear-swap toast (drag it when unlocked)") end
+    if Equip.frame then Equip.ApplyLock() end
+    if a == "lock" or a == "off" then Equip.HideToast() end
+    if a == "unlock" then
+      -- stays up while unlocked so it can be placed
+      Equip.ShowToast(Equip.last or { pct = 0, alt = {}, entries = { {} } })
+      Equip.toastGen = (Equip.toastGen or 0) + 1
+    end
+    Print(string.format("equip toast: %s, %s", DB.equipDiff and "on" or "off", DB.equipDiffLock == false and "unlocked" or "locked"))
   elseif cmd == "tank" and tonumber(a) then
     DB.tankSurvival = math.max(0, math.min(100, tonumber(a))); InvalidateUpgrades()
     Print(string.format("tank score: %d%% survival, %d%% threat", DB.tankSurvival, 100 - DB.tankSurvival))
@@ -5942,6 +5959,120 @@ do
     if Equip.onDiff then SafeCall("equip diff", Equip.onDiff, rec) end
     return rec
   end
+
+  -- On-screen toast. A plain Frame (no secure template), so it shows in combat. Held
+  -- on the existing Equip table: no new top-level local.
+  local function pctColor(p)
+    if math.abs(p) < 0.1 then return "ff9d9d9d" end
+    return p > 0 and "ff4fbf5f" or "ffe3725f"
+  end
+  local function pctText(p)
+    if math.abs(p) < 0.05 then p = 0 end
+    return string.format("%+.1f%%", p)
+  end
+  function Equip.ClampPos(x, y)
+    local w = UIParent.GetWidth and UIParent:GetWidth() or 1920
+    local h = UIParent.GetHeight and UIParent:GetHeight() or 1080
+    x = math.max(-w / 2, math.min(w / 2, tonumber(x) or 0))
+    y = math.max(-h, math.min(0, tonumber(y) or -120))
+    return x, y
+  end
+  function Equip.Place()
+    local f = Equip.frame
+    if not f then return end
+    local p = DB and DB.equipDiffPos or {}
+    local x, y = Equip.ClampPos(p.x or 0, p.y or -120)
+    f:ClearAllPoints()
+    f:SetPoint("TOP", UIParent, "TOP", x, y)
+  end
+  function Equip.Frame()
+    if Equip.frame then return Equip.frame end
+    local f = CreateFrame("Frame", "GearMeterEquipDiff", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    f:SetSize(320, 120)
+    f:SetFrameStrata("HIGH")
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+    f:RegisterForDrag("LeftButton")
+    if f.SetBackdrop then
+      f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+      f:SetBackdropColor(0.05, 0.05, 0.08, 0.85)
+      f:SetBackdropBorderColor(0.3, 0.3, 0.35, 1)
+    end
+    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.title:SetPoint("TOP", f, "TOP", 0, -8)
+    f.title:SetWidth(300)
+    f.delta = f:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+    f.delta:SetPoint("TOP", f.title, "BOTTOM", 0, -4)
+    f.stats = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.stats:SetPoint("TOP", f.delta, "BOTTOM", 0, -4)
+    f.alt = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.alt:SetPoint("TOP", f.stats, "BOTTOM", 0, -4)
+    f:SetScript("OnDragStart", function(self)
+      if DB and DB.equipDiffLock == false then self:StartMoving() end
+    end)
+    f:SetScript("OnDragStop", function(self)
+      self:StopMovingOrSizing()
+      local cx = self:GetCenter()
+      local pcx = UIParent:GetCenter()
+      local x, y = Equip.ClampPos((cx or pcx) - pcx, (self:GetTop() or UIParent:GetHeight()) - UIParent:GetHeight())
+      DB.equipDiffPos = { x = x, y = y }
+      Equip.Place()
+    end)
+    f:Hide()
+    Equip.frame = f
+    Equip.Place()
+    return f
+  end
+  function Equip.ApplyLock()
+    local f = Equip.frame
+    if f then f:EnableMouse(DB.equipDiffLock == false) end
+  end
+  function Equip.HideToast()
+    Equip.toastGen = (Equip.toastGen or 0) + 1
+    if Equip.frame then Equip.frame:Hide() end
+  end
+  local function nameOf(link)
+    if not link then return "(empty)" end
+    local ok, n = pcall((C_Item and C_Item.GetItemInfo) or GetItemInfo, link)
+    if not ok then n = nil end
+    return n and (link:match("^|c%x+") or "") .. n .. (link:match("^|c%x+") and "|r" or "") or link
+  end
+  function Equip.ShowToast(rec)
+    if not DB or DB.equipDiff == false or not rec or not rec.entries or not rec.entries[1] then return end
+    local f = Equip.Frame()
+    local e = rec.entries[1]
+    local title = nameOf(e.newLink) .. " replaces " .. nameOf(e.oldLink)
+    if #rec.entries > 1 then title = title .. string.format(" (+%d more)", #rec.entries - 1) end
+    f.title:SetText(title)
+    f.delta:SetText("|c" .. pctColor(rec.pct) .. pctText(rec.pct) .. "|r")
+    local sl = {}
+    for _, l in ipairs(Equip.StatLines(e, 5)) do sl[#sl + 1] = l end
+    f.stats:SetText(table.concat(sl, "\n"))
+    local al = {}
+    for _, a in ipairs(rec.alt or {}) do
+      local pr = PROFILES[a.profKey]
+      al[#al + 1] = ((pr and pr.name) or a.profKey) .. ": |c" .. pctColor(a.pct) .. pctText(a.pct) .. "|r"
+    end
+    f.alt:SetText(table.concat(al, "\n"))
+    f:SetHeight(60 + 14 * #sl + 14 * #al)
+    Equip.ApplyLock()
+    Equip.Place()
+    f:SetAlpha(1)
+    f:Show()
+    -- a new toast replaces the old one: bump the generation so the old timer is a no-op
+    Equip.toastGen = (Equip.toastGen or 0) + 1
+    local gen = Equip.toastGen
+    local function done()
+      if gen ~= Equip.toastGen or DB.equipDiffLock == false then return end
+      if UIFrameFadeOut then
+        UIFrameFadeOut(f, 0.5, 1, 0)
+        if C_Timer and C_Timer.After then C_Timer.After(0.5, function() if gen == Equip.toastGen then f:Hide() end end) else f:Hide() end
+      else f:Hide() end
+    end
+    local dur = tonumber(DB.equipDiffDur) or 8
+    if C_Timer and C_Timer.After then C_Timer.After(dur, done) else done() end
+  end
+  Equip.onDiff = Equip.ShowToast
 end
 
 ------------------------------------------------------------------------
