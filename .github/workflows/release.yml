@@ -34,7 +34,8 @@ jobs:
           range=${last:+$last..}HEAD
           git log --first-parent --pretty='- %s' "$range" > notes.md
           if [ ! -s notes.md ]; then echo "nothing merged since ${last:-start}"; exit 0; fi
-          ver=$(sed -n 's/^## Version: *//p' GearMeter.toc | tr -d '\r')
+          cur=$(sed -n 's/^## Version: *//p' GearMeter.toc | tr -d '\r')
+          ver=$(python3 -c "import sys; sys.path.insert(0, 'tools'); import release_check as r; print(r.next_version('$cur'))")
           echo "tag=v${ver}-beta.$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
           echo "ver=$ver" >> "$GITHUB_OUTPUT"
       - name: Test, then package
@@ -49,18 +50,13 @@ jobs:
           printf '\n\nIn-game smoke (5 min): log in with no Lua errors; hover an item on each spec; open Settings and Combat tabs; /reload keeps saved settings.\n' >> notes.md
           gh release create "${{ steps.new.outputs.tag }}" dist/*.zip --prerelease --target "$(git rev-parse HEAD)" \
             --title "${{ steps.new.outputs.tag }}" --notes-file notes.md
-      - name: CurseForge (beta, because of the -beta tag)
-        if: steps.new.outputs.tag != '' && vars.CF_PROJECT_ID != ''
-        run: |
-          git fetch --tags
-          git checkout "${{ steps.new.outputs.tag }}"
-      - uses: BigWigsMods/packager@v2
-        if: steps.new.outputs.tag != '' && vars.CF_PROJECT_ID != ''
+      # No CurseForge upload here: players get a build only after Amnon's in-game check
+      # (ingame-check.yml publishes the stable release).
+      - name: Open or update the in-game check issue
+        if: steps.new.outputs.tag != ''
         env:
-          CF_API_KEY: ${{ secrets.CF_API_KEY }}
-          GITHUB_OAUTH: ${{ secrets.PROJECT_PAT }}
-        with:
-          args: -p ${{ vars.CF_PROJECT_ID }}
+          GH_TOKEN: ${{ github.token }}   # not the owner's PAT: GitHub won't notify the owner of their own issue
+        run: python tools/release_check.py collect
       - uses: ./.github/actions/notify
         if: failure()
         with:

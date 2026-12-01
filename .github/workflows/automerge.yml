@@ -1,0 +1,43 @@
+name: Auto-merge
+# Merges an open PR into main when it is labeled `reviewed` (not `needs-human`) and CI passed on
+# its head commit. The build session adds `reviewed` only after its review approved (an Opus
+# review for `hard`), so the label is the approval: GitHub won't let the owner approve their own
+# PR, and this private repo has no branch protection or native auto-merge on the free plan.
+# Amnon gates releases (the in-game check issue), not merges.
+# Runs on both orders: label added after CI passed, or CI passing after the label.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  pull_request:
+    types: [labeled]
+permissions:
+  contents: write
+  pull-requests: write
+  actions: read
+jobs:
+  merge:
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'pull_request') ||
+      (github.event_name == 'pull_request' && github.event.label.name == 'reviewed')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Merge if eligible
+        env:
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha }}
+        run: |
+          pr=$(gh pr list --state open --base main --json number,headRefOid \
+                 --jq ".[] | select(.headRefOid == \"$HEAD_SHA\") | .number" | head -1)
+          if [ -z "$pr" ]; then echo "no open PR into main at $HEAD_SHA"; exit 0; fi
+          labels=$(gh pr view "$pr" --json labels --jq '[.labels[].name] | join(",")')
+          echo "PR #$pr labels: $labels"
+          case ",$labels," in *,reviewed,*) ;; *) echo "not reviewed"; exit 0 ;; esac
+          case ",$labels," in *,needs-human,*) echo "needs-human: left for Amnon"; exit 0 ;; esac
+          ci=$(gh api "repos/$GH_REPO/actions/runs?head_sha=$HEAD_SHA&event=pull_request" \
+                 --jq '[.workflow_runs[] | select(.name == "CI")] | sort_by(.created_at) | last | .conclusion')
+          if [ "$ci" != "success" ]; then echo "CI on $HEAD_SHA is '$ci', not success"; exit 0; fi
+          gh pr merge "$pr" --merge --match-head-commit "$HEAD_SHA"
