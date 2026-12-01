@@ -41,11 +41,11 @@ Issue (you, one line)
   -> Build                Sonnet session in a worktree; test first, then code
   -> Review               /code-review in-session; Opus review only for Hard tier
   -> CI                   ci.yml: suite + static checks, required to merge
-  -> Merge                Light: on green CI + review      [GATE 2: your call, see end]
-                          Full / Hard: waits for you
-  -> Release candidate    deploy.ps1 installs main, prints .toc version + hash MATCH
-  -> In-game check        you play it, one test plan per batch     [GATE 3]
-  -> Release              tag + release.yml
+  -> Merge                automerge.yml: label `reviewed` + green CI (no human)
+  -> Release candidate    nightly pre-release, installed on the PC; opens/updates the
+                          `in-game` issue: what changed + tick boxes from every PR
+  -> In-game check        you play it and tick the boxes              [GATE 2]
+  -> Release              last tick: bump .toc, tag, GitHub release, CurseForge (automatic)
 ```
 
 **Intake.** GitHub Issues with labels instead of a Project board: `inbox`, `ready`, `hard`,
@@ -78,11 +78,13 @@ validation lock needed: there is one candidate at a time.
 | Gate | What | How often | Why only you |
 |---|---|---|---|
 | 1. Priority | approve the batch order from the spec session | per batch | product call |
-| 2. Merge | Full / Hard / `needs-human` PRs | per PR of that kind | changes what players get |
-| 3. In-game | play the release candidate: OK, or file a bug | per release | only you can play |
+| 2. In-game | tick the boxes in the `in-game` issue; the last tick releases | per release | only you can play |
 
-You are **not** needed for: filling card fields, moving cards, Light merges (if you choose
-so below), review rounds, non-semantic conflicts, deploying the candidate.
+Merges need no human: a bad change reaches only your PC (pre-releases never go to
+CurseForge) and `git revert` undoes it. `needs-human` PRs are the exception.
+
+You are **not** needed for: filling card fields, moving cards, merges, review rounds,
+non-semantic conflicts, deploying the candidate, tagging or publishing the release.
 
 Outside the gates you are pinged only for: a semantic merge conflict, a review loop that
 failed twice, or a weights question that is really a product question.
@@ -113,13 +115,15 @@ Ordered by expected saving.
 1. **Snapshot:** tag `pre-cleanslate`, close Projects, convert open cards to labeled issues.
 2. **Remove** the process files in one PR (Light; suite unchanged).
 3. **Add** lean CLAUDE.md, `docs/engineering.md`, labels, PR template, `tools/map.py`,
-   quiet test mode, `automerge-light.yml` (branch protection and native auto-merge need
-   GitHub Pro on a private repo, so a workflow merges `light` PRs on green CI instead).
+   quiet test mode, `automerge.yml` (branch protection and native auto-merge need GitHub
+   Pro on a private repo, so a workflow merges `reviewed` PRs on green CI instead),
+   `tools/release_check.py` + `ingame-check.yml` (the in-game issue and the stable release).
 4. **Pilot** on 3 real issues (one Hard). Record tokens per issue and pings to you. Adjust.
 5. **Extract** later, only if the lean version holds up: small enough to be a template,
    not a framework.
 
 ## Decided
 
-- 2026-12-01: Light PRs that aren't `hard` auto-merge on green CI + an APPROVE review.
-  Full and Hard PRs wait for Amnon.
+- 2026-12-01: every PR merges on green CI + review approval (label `reviewed`); Amnon
+  gates releases, not merges. Pre-releases stop going to CurseForge. The in-game check is
+  a GitHub issue; ticking its last box releases automatically.

@@ -29,10 +29,11 @@ Everything else is normal: Sonnet, reviewed in the same session.
 
 ## Verification level (per PR)
 
-- **Full**: Amnon can see the change in game after a `/reload`. Waits for Amnon to merge.
+- **Full**: Amnon can see the change in game after a `/reload`. Its PR has a "Check in
+  game" list; those items become tick boxes in the in-game check issue.
 - **Light**: he can't (tests, tooling, docs, refactors, dark slices: code with no caller
-  or behind a setting that defaults off). Auto-merges on green CI after review, unless
-  it is also `hard`.
+  or behind a setting that defaults off). No in-game items.
+- Both merge the same way (step 5). Amnon gates releases, not merges.
 - A dark slice that turns out reachable is mislabeled: make it Full. The PR that turns a
   feature on is Full and its test plan covers the dark slices it exposes.
 - Split a feature only when it can't fit one PR; every PR has a fixed cost.
@@ -48,18 +49,23 @@ Everything else is normal: Sonnet, reviewed in the same session.
    failure twice in a row: stop, label the PR `needs-human`, say why in one comment.
    Hard tier: one Opus review pass before merge.
 5. **PR**: says what changed for the player (or "none: dark slice"), how, why (`Closes
-   #n`), the level, the count line, and for Full a short "Check in game" list. Light and
-   not hard: add label `light` only after the review approved; that label is the approval,
-   and `automerge-light.yml` merges once CI is green. Otherwise leave it for Amnon.
-6. **Candidate**: merged Full work gets label `in-game` on its issue. The nightly
-   pre-release (`release.yml`) packages main; `deploy-local.yml` or `tools/deploy.ps1`
-   installs it and prints `.toc` version and hash MATCH lines.
-7. **In-game check** (Amnon, batched): one combined list from the merged PRs' "Check in
-   game" sections. OK: bump `.toc`, tag a stable release. Not OK: he files a bug.
+   #n`), the level, the count line, and for Full a short "Check in game" list of
+   `- [ ]` items Amnon can do in a minute each. Once the review approved (Opus for
+   `hard`), add label `reviewed`: that label is the approval, and `automerge.yml` merges
+   when CI is green. Never add it while a finding is open.
+6. **Candidate** (nightly, `release.yml`): packages main as a GitHub pre-release (never
+   CurseForge), `deploy-local.yml` installs it on the PC through `tools/deploy.ps1`, and
+   `tools/release_check.py` opens or updates the one `in-game` issue: what changed, plus
+   every merged PR's checks as tick boxes, assigned to Amnon.
+7. **In-game check** (Amnon): ticking the last box, or closing the issue as completed,
+   runs `ingame-check.yml`: bumps `.toc` on the candidate commit, tags `vX.Y.0`, merges
+   it back to main, publishes the release and uploads it to CurseForge. A failed check:
+   he comments; that becomes a bug issue.
 
 ## Rules that are guards, not preferences
 
-- Commit and push only on a branch, never to `main`. Merge only per step 5.
+- Commit and push only on a branch, never to `main`. Merge only per step 5; tag only per
+  step 7.
 - Never deploy by copying into AddOns; only `tools/deploy.ps1`. On a hash MISMATCH or
   deploy failure, report verbatim and stop.
 - Merge conflicts: merge main into the branch (no rebase or force-push of a pushed

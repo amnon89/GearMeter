@@ -1,0 +1,82 @@
+name: Stable release on in-game OK
+# The in-game check issue (label `in-game`, opened by release.yml) releases when the owner ticks
+# its last box or closes it as completed. Tags the stable version from the candidate commit
+# recorded in the issue (the build Amnon actually played), not from the tip of main.
+# Steps: bump .toc on top of the candidate, tag vX.Y.0, merge that back into main, publish the
+# GitHub release, upload to CurseForge as a release, close the issue.
+on:
+  issues:
+    types: [edited, closed]
+permissions:
+  contents: write
+  issues: write
+concurrency:
+  group: stable-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: >-
+      vars.AUTOMATION_ENABLED == 'true' &&
+      contains(github.event.issue.labels.*.name, 'in-game') &&
+      github.event.sender.login == github.repository_owner
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.PROJECT_PAT }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          fetch-tags: true
+          token: ${{ secrets.PROJECT_PAT }}
+      - name: Ready?
+        id: r
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          STATE_REASON: ${{ github.event.issue.state_reason }}
+        run: |
+          read -r ok sha ver <<< "$(python3 tools/release_check.py ready)"
+          if [ "$ok" != yes ]; then echo "not ready"; exit 0; fi
+          if git rev-parse -q --verify "refs/tags/v$ver" >/dev/null; then echo "v$ver already tagged"; exit 0; fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"; echo "ver=$ver" >> "$GITHUB_OUTPUT"
+      - name: Bump .toc on the candidate, tag, merge back into main
+        if: steps.r.outputs.ver != ''
+        env:
+          SHA: ${{ steps.r.outputs.sha }}
+          VER: ${{ steps.r.outputs.ver }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q "$SHA"
+          sed -i "s/^## Version:.*/## Version: $VER/" GearMeter.toc
+          git commit -qam "Release v$VER"
+          git tag -a "v$VER" -m "v$VER (in-game check #${{ github.event.issue.number }})"
+          git checkout -q main
+          git merge --no-ff -q -m "Merge release v$VER" "v$VER"
+          git push -q origin main "v$VER"
+      - name: Test, package, publish
+        if: steps.r.outputs.ver != ''
+        env:
+          VER: ${{ steps.r.outputs.ver }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: |
+          git checkout -q "v$VER"
+          pip install -q lupa
+          python3 tests/run_all.py
+          PKG_VERSION="v$VER" python3 tools/ci/cli.py package dist
+          printf '%s\n' "$ISSUE_BODY" | sed -n '/^## What changed/,/^## Check in game/p' | sed '$d' > notes.md
+          gh release create "v$VER" dist/*.zip --title "v$VER" --notes-file notes.md --verify-tag
+          rm -rf dist notes.md   # keep them out of the CurseForge package below
+      - uses: BigWigsMods/packager@v2
+        if: steps.r.outputs.ver != '' && vars.CF_PROJECT_ID != ''
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          GITHUB_OAUTH: ${{ secrets.PROJECT_PAT }}
+        with:
+          args: -p ${{ vars.CF_PROJECT_ID }}
+      - name: Close the check issue
+        if: steps.r.outputs.ver != ''
+        run: |
+          gh issue comment ${{ github.event.issue.number }} --body "Released v${{ steps.r.outputs.ver }}."
+          gh issue close ${{ github.event.issue.number }} --reason completed || true
