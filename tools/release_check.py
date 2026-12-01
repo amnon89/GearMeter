@@ -50,8 +50,8 @@ def build_body(prs, sha, version, old_body=""):
     ticked = {t.strip() for s, t in BOX.findall(old_body or "") if s in "xX"}
     lines = [f"Candidate for **v{version}**, installed on the PC by the nightly pre-release.",
              "Tick every box once it works in game; the last tick tags the stable release.",
-             "Something wrong: leave it unticked and comment, naming the PR (e.g. \"#87 still too wide\");"
-             " every comment you post here is filed as a bug.", "",
+             "Something wrong: leave it unticked and comment `bug: ...` naming the PR"
+             " (e.g. \"bug: #87 still too wide\"); it is filed as a bug. Other comments are just comments.", "",
              "## What changed", ""]
     checks = []
     for pr in prs:
