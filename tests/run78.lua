@@ -15,6 +15,6 @@ ok(GearMeterDB.bags == false, "bags setting lost: " .. tostring(GearMeterDB.bags
 ok(GearMeterDB.bagThreshold == 3, "bagThreshold lost: " .. tostring(GearMeterDB.bagThreshold))
 ok(GearMeterDB.doll == false and GearMeterDB.minimap == false, "doll/minimap settings lost")
 ok(GearMeterDB.overrides.enhancement and GearMeterDB.overrides.enhancement.agi == 2.5, "manual weight override lost")
-ok(GearMeterDB.calOn == true, "defaults were not filled in for keys the old table lacked")
+ok(GearMeterDB.scale == true, "defaults were not filled in for keys the old table lacked")
 ok(UpgradeScoutDB == nil, "UpgradeScoutDB still set after adoption (would be saved again)")
 print("run78 OK")
