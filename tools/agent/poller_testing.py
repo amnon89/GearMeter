@@ -3,7 +3,8 @@
 Owner drags a card with an open agent PR to Testing ->
   PR head checked out (fast-forward) in the card worktree -> full suite, which must print
   `X/Y regression tests passed.` with X == Y and `All clear.` -> SHA-256 of <addon>.lua/.toc (the
-  addon name is the single root *.toc of the card worktree) recorded -> tools/deploy.ps1 -Task <n> -> its per-file source hashes must equal the recorded ones
+  addon name is the single root *.toc of the card worktree) recorded -> tools/deploy.ps1 -Task <n> -> its per-file source hashes must equal the recorded ones (the .toc: the
+  recorded file with deploy.ps1's version stamp applied)
   and every file must MATCH -> version + MATCH lines posted on the issue.
 deploy exit 2 (validation lock held by another task) -> card to Blocked naming the holder. The lock is
 never deleted or forced here.
@@ -42,6 +43,24 @@ def sha256_file(path):
         for chunk in iter(lambda: f.read(1 << 16), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+# deploy.ps1's Get-StampedTocBytes: the value after the first "## Version:" line becomes
+# "<version>-<suffix>" (suffix t<n> for a numeric task); every other byte is kept.
+TOC_VERSION_RE = re.compile(rb"(?m)^(##\s*Version:\s*)(\S+)")
+
+
+def stamped_toc_sha(path, task):
+    """SHA-256 of the .toc as deploy.ps1 -Task <task> installs it, or None when it has no
+    "## Version:" line (deploy.ps1 refuses that case)."""
+    with open(path, "rb") as f:
+        data = f.read()
+    m = TOC_VERSION_RE.search(data)
+    if not m:
+        return None
+    suffix = ("t%s" % task) if str(task).isdigit() else str(task)
+    stamped = data[:m.start(2)] + m.group(2) + b"-" + suffix.encode("utf-8") + data[m.end(2):]
+    return hashlib.sha256(stamped).hexdigest()
 
 
 def addon_files(root):
@@ -188,7 +207,11 @@ class TestingMixin:
             self.ledger("testing_lock_held", card=n, detail=holder[:300])
             return self._testing_block(c, "validation lock held by another task, lock left in place: " + holder)
         blocks, raw = match_blocks(out)
-        bad = [f for f in shipped if f not in blocks or blocks[f][2] != "MATCH" or blocks[f][0] != hashes[f]]
+        # deploy.ps1 -Task reports the stamped .toc as its source: expect exactly that stamp of the
+        # verified file; every other shipped file must equal the verified hash byte for byte.
+        want = dict(hashes)
+        want[shipped[1]] = stamped_toc_sha(os.path.join(wt, shipped[1]), n)
+        bad = [f for f in shipped if f not in blocks or blocks[f][2] != "MATCH" or blocks[f][0] != want[f]]
         if rc != 0 or bad:
             if rc in (0, 124):  # hashes off, or timed out after deploy.ps1 may have taken the lock
                 rec["locked"] = True  # -Release on a lock this task doesn't hold is harmless
