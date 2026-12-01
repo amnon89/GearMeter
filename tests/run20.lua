@@ -79,5 +79,5 @@ for i = 1, 40 do now = now + 2
 scripts.OnEvent(nil, "PLAYER_REGEN_ENABLED")
 key, prof = A.ActiveProfile(); c = A.GetChar(prof)
 print("=================== WARLOCK"); print(clean(A.Cal.Tab(key, prof, c)):sub(1, 1100))
-A.HandleSlash("log dungeon"); A.HandleSlash("log auto"); A.HandleSlash("log off"); A.HandleSlash("log on"); A.HandleSlash("log reset")
+A.HandleSlash("log dungeon"); A.HandleSlash("log auto"); A.HandleSlash("log reset")
 print("errors:", #A.Errs()); for _, e in ipairs(A.Errs()) do print(e) end

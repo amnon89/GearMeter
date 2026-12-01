@@ -13,7 +13,6 @@ C_EquipmentSet = { GetEquipmentSetIDs=function() return {} end }
 for k,v in pairs({["Stormstrike"]=1,["Improved Stormstrike"]=2,["Mental Quickness"]=1}) do T[k]=v end
 H.set("SHAMAN","Dwarf",30,302,20)
 A.HandleSlash("profile enhancement")
-A.HandleSlash("log on")
 local Cal = A.Cal
 print("--- feeding 400 incoming swings: 18 dodged (4.5%), rest landed")
 IsInInstance = function() return false end

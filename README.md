@@ -255,7 +255,7 @@ Hovering an equipped item shows what it's worth. `/gm doll on|off|adjusted|raw`.
 Left-click opens the GearMeter window, right-click turns the character pane numbers on or off, drag moves it around the minimap. Works with minimap button collector addons. `/gm minimap off` hides it.
 
 ## Combat tab (measurements)
-GearMeter measures how you actually play: where your damage comes from (read from the game's own damage meter after each fight, since WoW Forever doesn't let addons read the combat log), buff uptime and mana. Solo, dungeon and raid are kept apart, per character. For now it only shows the numbers; item scores don't use them yet. `/gm log on|off`, `/gm log reset`, `/gm log solo`, `dungeon`, `raid` or `auto`.
+GearMeter measures how you actually play: where your damage comes from (read from the game's own damage meter after each fight, since WoW Forever doesn't let addons read the combat log), buff uptime and mana. Solo, dungeon and raid are kept apart, per character. For now it only shows the numbers; item scores don't use them yet. `/gm log reset`, `/gm log solo`, `dungeon`, `raid` or `auto`.
 
 ## License
 MIT — see [LICENSE](LICENSE).
