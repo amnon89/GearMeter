@@ -55,10 +55,6 @@ ok(empty(DB.overrides[KEY]), "criterion 9: accepting did not clear the profile's
 ok(DB.overrides["other_profile"] and DB.overrides["other_profile"].sta == 4, "criterion 9: clearing overrides touched another profile")
 DB.overrides["other_profile"] = nil
 
--- character-pane panel position
-DB.dollPanelX, DB.dollPanelY = 120, -40
-p = ask(GearMeterOptDangerDollPos, "reset panel position", function() return DB.dollPanelX == 120 and DB.dollPanelY == -40 end)
-UI.accept(p)
-ok(DB.dollPanelX == nil and DB.dollPanelY == nil, "criterion 9: accepting did not reset the panel position")
+-- the character-pane position reset is a plain Settings button now (run83)
 
 print("run57 ok")
