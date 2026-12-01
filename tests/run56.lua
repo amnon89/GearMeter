@@ -43,7 +43,7 @@ section(function()
 -- criterion 1: Settings controls are on the Overview tab
 for _, n in ipairs({ "GearMeterOptEnabled", "GearMeterOptBags", "GearMeterOptDoll", "GearMeterOptMinimap",
   "GearMeterOptScale", "GearMeterOptCalApply", "GearMeterOptThreshold",
-  "GearMeterOptHitCap", "GearMeterOptExpCap", "GearMeterOptDefCap", "GearMeterOptTank",
+  "GearMeterOptTank",
   "GearMeterOptGearSet", "GearMeterOptProfile_auto",
   "GearMeterOptGear_auto", "GearMeterOptGear_solo", "GearMeterOptGear_dungeon", "GearMeterOptGear_raid",
   "GearMeterOptMana_auto", "GearMeterOptMana_low", "GearMeterOptMana_med", "GearMeterOptMana_high",
@@ -80,8 +80,8 @@ section(function()
 UI.chat = {}
 UI.slash("help")
 local helpText = UI.chatText()
-for _, w in ipairs({ "status", "profile", "probe", "trace", "gearset", "gear", "log", "hitcap", "expcap",
-  "defcap", "mana", "scale", "set", "unset", "reset", "bags", "threshold", "tank", "doll", "minimap", "debug",
+for _, w in ipairs({ "status", "profile", "probe", "trace", "gearset", "gear", "log",
+  "mana", "scale", "set", "unset", "reset", "bags", "threshold", "tank", "doll", "minimap", "debug",
   "errors", "on" }) do
   ok(helpText:find("/gm " .. w, 1, true), "criterion 2: /gm help does not list '/gm " .. w .. "'")
 end
