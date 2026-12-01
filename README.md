@@ -53,6 +53,7 @@ The **Weights** tab has an editor for individual stat weights. It starts locked;
 - `/gm gearset`: which equipment set each profile is judged against
 - `/gm gearset <profile> <set name>|auto`: bind one by hand, or give it back to name matching
 - `/gm gear solo|dungeon|raid|auto`: what you are gearing for
+- `/gm toast on|off|lock|unlock|reset`: the gear-swap toast. After you change a piece of gear, a small panel at the top centre of the screen shows "new replaces old", the score change in colour (green up, red down, grey under 0.1%), the biggest stat changes and one line per other profile. It works in combat, fades after a few seconds, and a new swap replaces it. Unlock it to drag it; the position is saved.
 - `/gm hitcap <n>`, `/gm expcap <n>`, `/gm defcap <n>`: caps for the current profile (for example 5 while leveling, 8 melee or 17 spell vs raid bosses; defense 440 for raid-boss uncrittable)
 - `/gm mana auto|low|med|high`: how much mana matters to you
 - `/gm combat`: the Combat tab's measurements in chat
