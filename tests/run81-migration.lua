@@ -1,4 +1,4 @@
--- run81: combat measurement is always on (card #101). A player upgrading from a version
+-- run81-migration: combat measurement is always on (card #101). A player upgrading from a version
 -- where they unticked "Record combat measurements" has calOn=false saved; recording must
 -- still happen, the Settings checkbox must be gone, and /gm log off must not stop it.
 GearMeterDB = { calOn = false }
