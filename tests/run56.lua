@@ -45,7 +45,7 @@ for _, n in ipairs({ "GearMeterOptEnabled", "GearMeterOptBags", "GearMeterOptDol
   "GearMeterOptScale", "GearMeterOptCalApply", "GearMeterOptThreshold",
   "GearMeterOptTank",
   "GearMeterOptGearSet", "GearMeterOptProfile_auto",
-  "GearMeterOptGear_auto", "GearMeterOptGear_solo", "GearMeterOptGear_dungeon", "GearMeterOptGear_raid",
+  "GearMeterOptContexts", "GearMeterOptDollReset",
   "GearMeterOptMana_auto", "GearMeterOptMana_low", "GearMeterOptMana_med", "GearMeterOptMana_high",
   "GearMeterOptDangerToggle" }) do
   local f = _G[n]
@@ -164,7 +164,7 @@ section(function()
 -- criterion 8: Danger zone starts collapsed, every time the window opens
 local function dangerShown()
   return UI.visible(GearMeterOptDangerCalChar) or UI.visible(GearMeterOptDangerCalAll)
-    or UI.visible(GearMeterOptDangerOverrides) or UI.visible(GearMeterOptDangerDollPos)
+    or UI.visible(GearMeterOptDangerOverrides)
 end
 ok(GearMeterOptDangerCalAll and GearMeterOptDangerToggle, "criterion 8: danger zone widgets missing")
 ok(not dangerShown(), "criterion 8: danger buttons are visible when the window opens")
