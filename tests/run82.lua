@@ -95,4 +95,59 @@ ok(p.y <= 0 and p.y >= -1080, "y not clamped: " .. tostring(p.y))
 local pt = UI.lastPoint(f)
 ok(pt and pt.point == "TOP", "toast not anchored top-centre")
 ok(f:IsClampedToScreen(), "toast not clamped to screen")
+
+-- saved position loads, clamps and is placed top-centre (Equip.Place with out-of-range values)
+GearMeterDB.equipDiffPos = { x = 99999, y = 99999 }
+Q.Place()
+local pt2 = UI.lastPoint(f)
+ok(pt2 and pt2.point == "TOP", "Place: not anchored top-centre")
+ok(pt2.x <= 960 and pt2.x >= -960, "Place: saved x not clamped on load: " .. tostring(pt2.x))
+ok(pt2.y <= 0, "Place: saved y not clamped on load: " .. tostring(pt2.y))
+GearMeterDB.equipDiffPos = { x = -99999, y = -99999 }
+Q.Place()
+pt2 = UI.lastPoint(f)
+ok(pt2.x >= -960 and pt2.y >= -1080, "Place: negative saved values not clamped: " .. tostring(pt2.x) .. "," .. tostring(pt2.y))
+GearMeterDB.equipDiffPos = { x = 40, y = -200 }
+Q.Place()
+pt2 = UI.lastPoint(f)
+ok(pt2.x == 40 and pt2.y == -200, "Place: in-range saved position altered")
+
+-- /gm toast through the real slash handler (Equip must be in scope there)
+local function gm(m) SlashCmdList.GEARMETER(m) end
+GearMeterDB.equipDiffLock = true
+gm("toast unlock")
+ok(GearMeterDB.equipDiffLock == false, "/gm toast unlock did not unlock")
+ok(f:IsShown(), "/gm toast unlock should show the toast for placing")
+gm("toast lock")
+ok(GearMeterDB.equipDiffLock == true and not f:IsShown(), "/gm toast lock did not lock and hide")
+gm("toast off")
+ok(GearMeterDB.equipDiff == false, "/gm toast off did not turn it off")
+gm("toast on")
+ok(GearMeterDB.equipDiff == true, "/gm toast on did not turn it on")
+GearMeterDB.equipDiffPos = { x = 300, y = -300 }
+gm("toast reset")
+local rp = GearMeterDB.equipDiffPos
+ok(rp and rp.x == nil and rp.y == nil, "/gm toast reset did not clear the position")
+pt2 = UI.lastPoint(f)
+ok(pt2.x == 0 and pt2.y == -120, "/gm toast reset did not return to default: " .. tostring(pt2.x) .. "," .. tostring(pt2.y))
+gm("toast")   -- usage line; must not error
+
+-- stat lines come from #55 StatLines: biggest contribution first, no conditional stats
+GearMeterDB.equipDiff = true
+GearMeterDB.equipDiffLock = true
+local rec2 = swap(plain, dog)
+local want = Q.StatLines(rec2.entries[1], 5)
+ok(#want > 0, "StatLines returned nothing for plain->dog")
+ok(f.stats:GetText() == table.concat(want, "\n"), "toast stats differ from StatLines: " .. f.stats:GetText())
+ok(not f.stats:GetText():find("Beasts", 1, true) and not f.stats:GetText():find("+30", 1, true), "conditional stat shown: " .. f.stats:GetText())
+ok(not f.stats:GetText():find("[+-]0 "), "zero stat line shown: " .. f.stats:GetText())
+ok(f.stats:GetText():find("+14 Attack Power", 1, true), "expected +14 Attack Power line: " .. f.stats:GetText())
+local nl = select(2, f.stats:GetText():gsub("\n", "\n")) + 1
+ok(nl <= 5, "more than 5 stat lines: " .. nl)
+
+-- enchant-only swap shows one Enchant line
+local plainEnch = plain:gsub("item:7757:0", "item:7757:250")
+I["7757"] = I["7757"]
+swap(plain, plainEnch)
+ok(f.stats:GetText() == "Enchant", "enchant-only toast stats: " .. tostring(f.stats:GetText()))
 print("run82 OK")

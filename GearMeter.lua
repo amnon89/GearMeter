@@ -5564,6 +5564,9 @@ local function SetMinimapShown(show)
   end
 end
 
+-- Declared before HandleSlash (which the /gm toast branch captures); filled in below.
+local Equip = { window = 0.3, retryDelay = 1, history = {}, keep = 20 }
+
 local function HandleSlash(msg)
   local cmd, a, b = (msg or ""):lower():match("^(%S*)%s*(%S*)%s*(%S*)")
   local key, prof = ActiveProfile()
@@ -5782,7 +5785,6 @@ end
 -- Record: { entries = { {slot, oldLink, newLink, pct, parts, oldParts, enchantOnly} },
 --           pct, profKey, D, alt = { {profKey, pct, D} } }
 ------------------------------------------------------------------------
-local Equip = { window = 0.3, retryDelay = 1, history = {}, keep = 20 }
 do
   -- shirt (4) and tabard (19) are not in SLOT_IDS, so they are never read or diffed
   function Equip.Read()
