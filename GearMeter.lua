@@ -1370,6 +1370,21 @@ do -- scoped: only ActiveProfile reads these (main chunk's 200-local cap, see CL
     MAGE    = { false, "fire", false },         -- Arcane and Frost have no profile yet
   }
 
+  -- Equipped gear leans healer: healing + Intellect + mp5 outweigh AP + Strength +
+  -- Agility. "damage and healing" items count once (as healing). Ties go melee.
+  local function HealGeared()
+    local heal, melee = 0, 0
+    for s = 1, 18 do
+      local l = GetInventoryItemLink("player", s)
+      local st = l and ParseItem(l)
+      if st then
+        heal = heal + (st.heal or 0) + (st.int or 0) + 4 * (st.mp5 or 0)
+        melee = melee + (st.ap or 0) + (st.str or 0) + (st.agi or 0)
+      end
+    end
+    return heal > melee
+  end
+
   function ActiveProfile()
     local _, class = UnitClass("player")
     local manual = DB.profiles[CharKey()]
@@ -1387,8 +1402,9 @@ do -- scoped: only ActiveProfile reads these (main chunk's 200-local cap, see CL
     -- a warrior with a shield on is tanking, whatever the talents say
     if class == "WARRIOR" and ShieldEquipped() then key = "protection" end
     if not key then return nil end
-    -- Enhancement with a shield equipped = tanking
-    if key == "enhancement" and ShieldEquipped() then key = "enhtank" end
+    -- Enhancement with a shield equipped = tanking, unless the gear is healing gear:
+    -- shamans heal with a shield too, so the shield alone doesn't say which (#119)
+    if key == "enhancement" and ShieldEquipped() then key = HealGeared() and "healing" or "enhtank" end
     return key, PROFILES[key], false
   end
 end

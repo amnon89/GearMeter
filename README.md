@@ -73,7 +73,7 @@ On login, GearMeter reads the in-game tooltip of every talent its math uses and 
 - Small differences of a few score are close calls; large ones are reliable.
 
 ## Enhancement tank
-With a shield equipped as Enhancement, GearMeter switches to the **Enhancement Tank** profile automatically (or `/gm profile enhtank`). Its score mixes threat and survival (effective health); `/gm tank <survival %>` sets the mix (default 50). 10 score = 1% overall.
+With a shield equipped as Enhancement, GearMeter switches to the **Enhancement Tank** profile automatically (or `/gm profile enhtank`), unless your equipped gear is healing gear (more healing, Intellect and mp5 than attack power, Strength and Agility): then it picks **Healing**, since shamans heal with a shield too. Its score mixes threat and survival (effective health); `/gm tank <survival %>` sets the mix (default 50). 10 score = 1% overall.
 
 ## Protection Warrior
 Chosen automatically with most points in Protection, or whenever a warrior has a shield on. Score = 45% survival + 55% threat by default (`/gm tank <survival %>`); 10 score = 1% overall.
@@ -97,7 +97,7 @@ Every damage profile's level 60 weights are compared with MythicSim's published 
 - Sims assume short raid fights where mana hardly matters; `/gm mana low` matches them.
 
 ## Healing (shaman)
-Written for an off-spec healer: it reads the talents you actually have, so it works on Enhancement or Elemental points, not just Restoration ones. Chosen automatically with most points in Restoration; otherwise pick it with `/gm profile healing`, which sticks even with a shield on.
+Written for an off-spec healer: it reads the talents you actually have, so it works on Enhancement or Elemental points, not just Restoration ones. Chosen automatically with most points in Restoration, or with Enhancement points, a shield and healing gear on; otherwise pick it with `/gm profile healing`, which sticks even with a shield on.
 
 - 10 score = 1% more healing. Heals never miss, so hit and expertise score 0.
 - One cast heals for the spell's own base plus your healing power times the spell's share of it (Healing Wave's is about 86% — its 3 second cast / 3.5). The highest Healing Wave rank your level allows sets the base.
