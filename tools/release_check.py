@@ -18,6 +18,9 @@ import sys
 LABEL = "in-game"
 MARK = re.compile(r"<!-- candidate: (\w+) (\S+) -->")
 BOX = re.compile(r"^- \[( |x|X)\] (.+)$", re.M)
+# The cleanslate merge (#108): PRs before it predate this process, so until the first stable
+# release a candidate lists PRs from here, not from the start of history.
+BASELINE = "b8231341f0020b10d6ae643f4bc0632f9e46dcd6"
 
 
 def sh(*cmd):
@@ -74,10 +77,14 @@ def ready(body, state_reason=None):
     return (m.group(1), m.group(2)) if done else None
 
 
-def merged_prs_since_stable():
-    tags = sh("git", "tag", "--list", "v*", "--sort=-creatordate").split()
+def log_range(tags):
+    """git range holding this candidate's PRs; tags newest first."""
     stable = next((t for t in tags if "-" not in t), None)
-    rng = f"{stable}..HEAD" if stable else "HEAD"
+    return f"{stable}..HEAD" if stable else f"{BASELINE}..HEAD"
+
+
+def merged_prs_since_stable():
+    rng = log_range(sh("git", "tag", "--list", "v*", "--sort=-creatordate").split())
     nums = re.findall(r"Merge pull request #(\d+)", sh("git", "log", "--first-parent", "--merges", "--format=%s", rng))
     prs = [json.loads(sh("gh", "pr", "view", n, "--json", "number,title,body")) for n in reversed(nums)]
     return prs

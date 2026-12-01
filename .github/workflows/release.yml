@@ -10,6 +10,7 @@ on:
 permissions:
   contents: write
   issues: write
+  pull-requests: read   # release_check.py reads the merged PRs (gh pr view)
 jobs:
   release:
     if: vars.AUTOMATION_ENABLED == 'true'
