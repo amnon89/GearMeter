@@ -30,9 +30,9 @@ Everything else is normal: Sonnet, reviewed in the same session.
 ## Verification level (per PR)
 
 - **Full**: Amnon can see the change in game after a `/reload`. Waits for Amnon to merge.
-- **Light** (label `light`): he can't (tests, tooling, docs, refactors, dark slices: code
-  with no caller or behind a setting that defaults off). Auto-merges on green CI plus an
-  APPROVE review, unless it is also `hard`.
+- **Light**: he can't (tests, tooling, docs, refactors, dark slices: code with no caller
+  or behind a setting that defaults off). Auto-merges on green CI after review, unless
+  it is also `hard`.
 - A dark slice that turns out reachable is mislabeled: make it Full. The PR that turns a
   feature on is Full and its test plan covers the dark slices it exposes.
 - Split a feature only when it can't fit one PR; every PR has a fixed cost.
@@ -49,7 +49,8 @@ Everything else is normal: Sonnet, reviewed in the same session.
    Hard tier: one Opus review pass before merge.
 5. **PR**: says what changed for the player (or "none: dark slice"), how, why (`Closes
    #n`), the level, the count line, and for Full a short "Check in game" list. Light and
-   not hard: `gh pr merge --auto --merge`. Otherwise leave it for Amnon.
+   not hard: add label `light` only after the review approved; that label is the approval,
+   and `automerge-light.yml` merges once CI is green. Otherwise leave it for Amnon.
 6. **Candidate**: merged Full work gets label `in-game` on its issue. The nightly
    pre-release (`release.yml`) packages main; `deploy-local.yml` or `tools/deploy.ps1`
    installs it and prints `.toc` version and hash MATCH lines.

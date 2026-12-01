@@ -113,7 +113,8 @@ Ordered by expected saving.
 1. **Snapshot:** tag `pre-cleanslate`, close Projects, convert open cards to labeled issues.
 2. **Remove** the process files in one PR (Light; suite unchanged).
 3. **Add** lean CLAUDE.md, `docs/engineering.md`, labels, PR template, `tools/map.py`,
-   quiet test mode, branch protection requiring `ci.yml`.
+   quiet test mode, `automerge-light.yml` (branch protection and native auto-merge need
+   GitHub Pro on a private repo, so a workflow merges `light` PRs on green CI instead).
 4. **Pilot** on 3 real issues (one Hard). Record tokens per issue and pings to you. Adjust.
 5. **Extract** later, only if the lean version holds up: small enough to be a template,
    not a framework.
