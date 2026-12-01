@@ -51,7 +51,8 @@ do -- scoped: only InitDB reads these (main chunk's 200-local cap, see CLAUDE.md
       if type(v) ~= "table" then GearMeterDB.overrides[k] = nil end
     end
     GearMeterDB.hitCap, GearMeterDB.expCap = nil, nil
-    -- combat measurement is always on now: drop an old "off" so it can't linger
+    -- the "record combat measurements" setting was removed in 0.29.0 (measuring is the
+    -- point of the addon): drop a saved "off" so it can't keep recording switched off
     GearMeterDB.calOn = nil
     DB = GearMeterDB
   end
