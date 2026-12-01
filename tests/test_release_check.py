@@ -39,6 +39,11 @@ ok(rc.ready(light_only) is None, "a Light-only batch released without the issue 
 ok(rc.ready(light_only, "completed") == ("aaa", "0.30.0"), "closing a Light-only batch did not release")
 ok(rc.ready("no marker", "completed") is None, "released without a candidate marker")
 
+# no stable tag yet: PRs from the cleanslate merge (#108), not all of history (#7 onward)
+ok(rc.log_range(["v0.30.0-beta.20261201"]) == rc.BASELINE + "..HEAD", "listed PRs before the cleanslate baseline")
+ok(rc.log_range([]) == rc.BASELINE + "..HEAD", "no tags: not from the baseline")
+ok(rc.log_range(["v0.31.0-beta.1", "v0.30.0", "v0.30.0-beta.1"]) == "v0.30.0..HEAD", "stable tag not used")
+
 if fails:
     print("\n".join(fails))
     sys.exit(1)
