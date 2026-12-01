@@ -27,6 +27,7 @@ do -- scoped: only InitDB reads these (main chunk's 200-local cap, see CLAUDE.md
     bagThreshold = 1,   -- minimum % damage gain to mark an item in bags
     doll = true,        -- numbers, colours and glow on the character pane
     minimap = true,     -- minimap button
+    contexts = false,   -- keep solo, dungeon and raid measurements apart (off: one pool, kept in "solo")
     dollMode = "adjusted", -- "adjusted" (for its slot) or "raw" (plain %)  -- tank profile: % of the score that is survival (rest is threat)
   }
 
@@ -3678,10 +3679,13 @@ do
   local function Context()
     local inInst, kind = false, nil
     if IsInInstance then inInst, kind = IsInInstance() end
-    if not inInst then return "solo" end
-    if kind == "party" then return "dungeon" end
-    if kind == "raid" then return "raid" end
-    return nil -- battlegrounds and arenas aren't recorded
+    local ctx
+    if not inInst then ctx = "solo"
+    elseif kind == "party" then ctx = "dungeon"
+    elseif kind == "raid" then ctx = "raid" end
+    -- battlegrounds and arenas aren't recorded; with the split off every fight pools in "solo"
+    if ctx and not DB.contexts then return "solo" end
+    return ctx
   end
   Cal.Context = Context
 
@@ -4139,6 +4143,7 @@ do
   end
   -- the context your scores are for: your choice (/gm gear), else where you have fought the most
   function Cal.GearCtx(key)
+    if not DB.contexts then return "solo", false end
     local pick = DB.gearFor and DB.gearFor[CharKey()]
     if pick then return pick, false end
     local best, bt = "solo", 0
@@ -4232,6 +4237,7 @@ do
   end
   CalHook.Others = function(key, mine)
     local t = {}
+    if not DB.contexts then return t end
     for _, ctx in ipairs(CTXS) do
       if ctx ~= mine and Measure(key, ctx) then t[#t + 1] = ctx end
     end
@@ -4252,11 +4258,14 @@ do
   -- the Combat tab
   function Cal.Tab(key, prof, c)
     local t = {}
-    local ctx = DB.calView or (Cal.GearCtx and Cal.GearCtx(key)) or Context() or "solo"
+    local split = DB.contexts and true or false
+    local ctx = split and (DB.calView or (Cal.GearCtx and Cal.GearCtx(key)) or Context()) or "solo"
     local s = DB.cal and DB.cal[CharKey()] and DB.cal[CharKey()][key] and DB.cal[CharKey()][key][ctx]
-    t[#t + 1] = H("Combat measurements (" .. prof.name .. ", " .. ctx .. ")")
+    t[#t + 1] = H("Combat measurements (" .. prof.name .. (split and (", " .. ctx) or "") .. ")")
     t[#t + 1] = "GearMeter measures how you actually play and adjusts your weights to it (/gm log apply off for the model only)."
-    t[#t + 1] = GRAY .. "Damage is read from the game's own damage meter after each fight (addons can't read the combat log in WoW Forever). Solo, dungeon and raid are kept apart: /gm log solo, dungeon, raid or auto. /gm log reset clears this character.|r"
+    t[#t + 1] = GRAY .. "Damage is read from the game's own damage meter after each fight (addons can't read the combat log in WoW Forever). "
+      .. (split and "Solo, dungeon and raid are kept apart: /gm log solo, dungeon, raid or auto. " or "")
+      .. "/gm log reset clears this character.|r"
 
     -- Avoidance, counted rather than read off the character sheet. The sheet's dodge %
     -- says what would happen if something swung at you; this says what actually did.
@@ -4311,12 +4320,17 @@ do
       local gs = CtxStore(key, g)
       local gt = gs and gs.time or 0
       local state2 = (DB.calApply == false and "|cfff0a35aoff|r")
-        or (gt < MIN_TIME and string.format("|cfff0a35anot yet: %d of 5 minutes of %s combat|r", math.floor(gt / 60), g))
+        or (gt < MIN_TIME and string.format("|cfff0a35anot yet: %d of 5 minutes of %scombat|r", math.floor(gt / 60), split and (g .. " ") or ""))
         or (gt < FULL_TIME and string.format("|cfff0a35apartly (%d%%): full weight after 30 minutes|r", math.floor(gt / FULL_TIME * 100)))
         or "|cff7fe08afully|r"
-      t[#t + 1] = string.format("\nItem scores are for: %s%s|r%s. Measurements applied: %s", WHITE, g,
-        auto and " (where you have fought the most)" or "", state2)
-      t[#t + 1] = GRAY .. "Pick with the buttons above (or /gm gear). Scores don't change with where you are standing. This tab shows the measurements for your pick. The Weights tab lists what was adjusted.|r"
+      if split then
+        t[#t + 1] = string.format("\nItem scores are for: %s%s|r%s. Measurements applied: %s", WHITE, g,
+          auto and " (where you have fought the most)" or "", state2)
+        t[#t + 1] = GRAY .. "Pick with the buttons above (or /gm gear). Scores don't change with where you are standing. This tab shows the measurements for your pick. The Weights tab lists what was adjusted.|r"
+      else
+        t[#t + 1] = "\nMeasurements applied: " .. state2
+        t[#t + 1] = GRAY .. "Every fight counts together, wherever you fight. The Weights tab lists what was adjusted.|r"
+      end
     end
     local status = string.format("%sDamage meter: %s. Reads this session: %d.%s|r", GRAY, state.meter, state.reads,
       state.carry and " Older damage left in the meter at login was ignored." or "")
@@ -4678,7 +4692,7 @@ local function RefreshWindow()
     end
   end
   local explain = currentTab == #TABS
-  local gearTab = (currentTab == 6) and prof ~= nil
+  local gearTab = (currentTab == 6) and prof ~= nil and DB.contexts and true or false
   if win.explainBox then
     win.explainBox:SetShown(explain)
     win.scroll:SetPoint("TOPLEFT", 14, (explain or gearTab) and -92 or -60)
@@ -5079,7 +5093,9 @@ local function BuildWindow()
     Check("GearMeterOptMinimap", "Minimap button", function() return DB.minimap ~= false end, function(v) f.Run("minimap " .. OnOff(v)) end),
     Check("GearMeterOptScale", "Ratings worth more below 60", function() return DB.scale end, function(v) f.Run("scale " .. OnOff(v)) end),
     Check("GearMeterOptCalApply", "Adjust weights to measurements", function() return DB.calApply ~= false end, function(v) f.Run("log apply " .. OnOff(v)) end),
+    Check("GearMeterOptContexts", "Separate solo, dungeons, raids", function() return DB.contexts end, function(v) f.Run("contexts " .. OnOff(v)) end),
   }
+  local dollReset = Btn(s, "GearMeterOptDollReset", "Reset character pane position", 220, function() f.Run("doll reset") end)
 
   local function Row(label, name, w, scoring, get, commit)
     return { lbl = Lbl(s, label, nil, 290), box = Box(s, name, w, get, commit), scoring = scoring }
@@ -5170,8 +5186,6 @@ local function BuildWindow()
       return "Delete the combat measurements of ALL your characters? Their weights go back to the model's values until new data is gathered. This can't be undone." end },
     { "GearMeterOptDangerOverrides", "Clear manual weights (this profile)", "reset", function()
       return "Remove every stat weight you set by hand for " .. ProfName() .. "? They go back to GearMeter's calculated values. This can't be undone." end },
-    { "GearMeterOptDangerDollPos", "Reset character pane panel position", "doll reset", function()
-      return "Move the character pane numbers panel back to its default position? Your current position is forgotten and can't be restored." end },
   }
   local dangerBtns = {}
   for i, d in ipairs(dangers) do
@@ -5214,8 +5228,8 @@ local function BuildWindow()
         Light(b, (b.opt == "auto" and not forced) or b.opt == forced)
       end
     end
-    y = PlaceGroup(gGear, prof ~= nil, y)
-    if prof and key then
+    y = PlaceGroup(gGear, prof ~= nil and DB.contexts and true or false, y)
+    if prof and key and DB.contexts then
       local g, auto = Cal.GearCtx(key)
       for _, b in ipairs(gGear.btns) do
         b:SetText((b.opt == "auto" and auto) and ("Auto: " .. g) or b.label)
@@ -5229,6 +5243,7 @@ local function BuildWindow()
       Light(b, (b.opt == "auto" and auto) or (not auto and ((b.opt == "low" and mc <= 0.005)
         or (b.opt == "med" and mc > 0.005 and mc <= 0.015) or (b.opt == "high" and mc > 0.015))))
     end
+    Pos(s, dollReset, 4, y); y = y - 30
     Pos(s, note, 4, y); y = y - note:GetStringHeight() - 8
     Pos(s, dangerToggle, 4, y)
     dangerToggle:SetText(RED .. (f.dangerOpen and "Danger zone (hide)" or "Danger zone (show)") .. "|r")
@@ -5567,7 +5582,8 @@ local function HandleSlash(msg)
 /gm trace on||off  record raw swing and cast events, then /gm trace to read them
 /gm gearset  which equipment set each profile is judged against
 /gm gearset <profile> <set name>||auto  bind one by hand, or back to matching by name
-/gm gear solo||dungeon||raid||auto  which kind of play your item scores are for (default: where you have fought the most)
+/gm contexts on||off  keep solo, dungeon and raid measurements apart (default off: one pool)
+/gm gear solo||dungeon||raid||auto  with contexts on: which kind of play your item scores are for
 /gm log apply on||off  adjust weights to your combat measurements
 /gm mana auto||low||med||high  how much mana matters (auto = measured from whether you actually run dry)
 /gm scale on||off  ratings worth more below 60
@@ -5631,6 +5647,8 @@ local function HandleSlash(msg)
   elseif cmd == "log" or cmd == "combat" then
     if a == "reset" then Cal.Reset(false); Print("combat measurements cleared for this character")
     elseif a == "resetall" then Cal.Reset(true); Print("all combat measurements cleared")
+    elseif (a == "solo" or a == "dungeon" or a == "raid") and not DB.contexts then
+      Print("solo, dungeons and raids count together; /gm contexts on to keep them apart")
     elseif a == "solo" or a == "dungeon" or a == "raid" then DB.calView = a; Print("Combat tab shows: " .. a)
     elseif a == "auto" then DB.calView = nil; Print("Combat tab shows what you score items for")
     elseif a == "apply" then
@@ -5690,10 +5708,19 @@ local function HandleSlash(msg)
     if a == "solo" or a == "dungeon" or a == "raid" then DB.gearFor[CharKey()] = a
     elseif a == "auto" then DB.gearFor[CharKey()] = nil
     else Print("/gm gear solo||dungeon||raid||auto  which kind of play your item scores are for") end
-    if key then
+    if not DB.contexts then
+      Print("solo, dungeons and raids count together; /gm contexts on to keep them apart")
+    elseif key then
       local g, auto = Cal.GearCtx(key)
       Print("item scores are for: " .. g .. (auto and " (where you have fought the most)" or ""))
     end
+    InvalidateUpgrades()
+    if win and win:IsShown() then SafeCall("window", RefreshWindow) end
+  elseif cmd == "contexts" then
+    if a == "on" or a == "off" then DB.contexts = (a == "on") else DB.contexts = not DB.contexts end
+    DB.calView = nil
+    Print(DB.contexts and "solo, dungeon and raid measurements are kept apart (/gm gear picks which one scores items)"
+      or "solo, dungeon and raid measurements count together")
     InvalidateUpgrades()
     if win and win:IsShown() then SafeCall("window", RefreshWindow) end
   elseif cmd == "minimap" then
