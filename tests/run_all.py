@@ -8,6 +8,10 @@ Needs: python3, the `lupa` package (a real Lua 5.x runtime, not a
 reimplementation -- a past regression was invisible under lupa.lua51
 because it silently tolerated a chunk over Lua's 200-local ceiling that
 the real interpreter rejects).
+
+Output is quiet by default: a test's or check's own output is shown only
+when it fails, so a green run is a few lines (cheap for agents to read).
+`-v` shows everything.
 """
 import glob
 import os
@@ -18,9 +22,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ADDON_LUA = os.path.join(HERE, "..", "GearMeter.lua")
 
 
-def run_lua(path):
+VERBOSE = "-v" in sys.argv[1:]
+
+
+def run_lua(path, out):
+    """Runs one test; its print() output goes to `out` (a list) unless VERBOSE."""
     import lupa
     L = lupa.LuaRuntime()
+    if not VERBOSE:
+        fmt = lambda x: "nil" if x is None else (("true" if x else "false") if isinstance(x, bool) else str(x))
+        L.globals().print = lambda *a: out.append("\t".join(fmt(x) for x in a))
+        L.globals().io.write = lambda *a: out.append("".join(fmt(x) for x in a))
     old_cwd = os.getcwd()
     os.chdir(HERE)  # run*.lua dofile("./harness.lua") relative to tests/
     try:
@@ -30,8 +42,10 @@ def run_lua(path):
 
 
 def main():
-    print("Rebuilding test harness from GearMeter.lua ...")
-    subprocess.run([sys.executable, os.path.join(HERE, "build.py")], check=True)
+    if VERBOSE:
+        print("Rebuilding test harness from GearMeter.lua ...")
+    subprocess.run([sys.executable, os.path.join(HERE, "build.py")], check=True,
+                   stdout=None if VERBOSE else subprocess.DEVNULL)
 
     failures = []
     run_files = sorted(
@@ -40,20 +54,24 @@ def main():
     )
     for path in run_files:
         name = os.path.basename(path)
+        out = []
         try:
-            run_lua(path)
+            run_lua(path, out)
         except Exception as e:
             failures.append((name, str(e)))
-            print(f"=== FAIL: {name} ===\n{e}\n")
+            tail = "\n".join(out[-40:])  # the test's own output leading up to the failure
+            print(f"=== FAIL: {name} ===\n{tail}\n{e}\n")
 
-    print(f"\n{len(run_files) - len(failures)}/{len(run_files)} regression tests passed.")
+    print(f"{len(run_files) - len(failures)}/{len(run_files)} regression tests passed.")
 
-    print("\n-- static checks --")
     checks_failed = False
-    for check in ["check_locals.py", "check_crit.py", "check_pipes.py", "test_ci_gates.py", "test_rename.py", "test_launcher_policy.py", "test_launcher_board.py", "test_launcher_worker.py", "test_launcher_progress.py", "test_launcher_poller.py", "test_launcher_poller_claim.py", "test_launcher_poller_stages.py", "test_launcher_poller_lifecycle.py", "test_launcher_poller_progress.py", "test_launcher_poller_comments.py", "test_launcher_poller_resume.py", "test_launcher_poller_testing.py", "test_launcher_control_setup.py", "test_launcher_age.py", "test_launcher_poller_age.py", "test_launcher_scripts_tracked.py", "test_launcher_plan.py"]:
-        r = subprocess.run([sys.executable, os.path.join(HERE, check), ADDON_LUA])
+    for check in ["check_locals.py", "check_crit.py", "check_pipes.py", "test_ci_gates.py", "test_rename.py", "test_map.py", "test_release_check.py"]:
+        r = subprocess.run([sys.executable, os.path.join(HERE, check), ADDON_LUA],
+                           capture_output=not VERBOSE, text=True)
         if r.returncode != 0:
             checks_failed = True
+            if not VERBOSE:
+                print(f"=== FAIL: {check} ===\n{r.stdout[-3000:]}{r.stderr[-3000:]}")
 
     if failures or checks_failed:
         print("\nFAILED -- see above.")

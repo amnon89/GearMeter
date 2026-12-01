@@ -1,22 +1,18 @@
 name: Bug
-description: Lands in Triage. Never auto-launched; a human turns it into a task.
-labels: ["type:bug", "triage"]
+description: Something in game is wrong. One line is enough; the spec session fills in the rest.
+labels: ["bug", "inbox"]
 body:
   - type: textarea
     id: repro
     attributes:
-      label: Repro
+      label: What happened
     validations:
       required: true
-  - type: textarea
-    id: expected
-    attributes:
-      label: Expected
   - type: input
     id: item
     attributes:
-      label: Item link or ID
+      label: Item link or ID (if any)
   - type: input
     id: profile
     attributes:
-      label: Profile
+      label: Class / spec (if relevant)
