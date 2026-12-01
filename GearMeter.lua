@@ -2510,13 +2510,27 @@ local function HookBaganator()
   if api.RegisterUpgradePlugin then
     pcall(api.RegisterUpgradePlugin, "GearMeter", "gearmeter", function(link) return IsBagUpgrade(link) end)
   end
+  -- A score that isn't ready (item data still loading) answers nil, and Baganator doesn't
+  -- re-ask on its own: ask it to redraw the buttons shortly, a few times at most.
+  local retryPending, retries = false, 0
+  local function RetryLater()
+    if retryPending or retries >= 5 then return end
+    retryPending = true
+    local function run()
+      retryPending = false
+      retries = retries + 1
+      if RefreshBags then pcall(RefreshBags) end
+    end
+    if C_Timer and C_Timer.After then C_Timer.After(1, run) else run() end
+  end
   if api.RegisterCornerWidget then
     pcall(api.RegisterCornerWidget, "GearMeter: upgrade %", "gearmeter_pct",
       function(corner, details)
         local link = details and details.itemLink
         if not link then return false end
         local v = BagUpgradePct(link)
-        if v == nil then return nil end
+        if v == nil then RetryLater(); return nil end
+        retries = 0
         if v and v >= (DB.bagThreshold or 1) then corner:SetText(string.format("+%.0f%%", v)); return true end
         return false
       end,
