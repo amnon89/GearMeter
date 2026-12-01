@@ -1,8 +1,9 @@
-name: Auto-merge Light
-# Merges an open PR into main when it is labeled `light`, not `hard` or `needs-human`, and CI
-# passed on its head commit. The build session adds `light` only after its review approved,
-# so the label is the approval (GitHub won't let the owner approve their own PR, and this
-# private repo has no branch protection or native auto-merge on the free plan).
+name: Auto-merge
+# Merges an open PR into main when it is labeled `reviewed` (not `needs-human`) and CI passed on
+# its head commit. The build session adds `reviewed` only after its review approved (an Opus
+# review for `hard`), so the label is the approval: GitHub won't let the owner approve their own
+# PR, and this private repo has no branch protection or native auto-merge on the free plan.
+# Amnon gates releases (the in-game check issue), not merges.
 # Runs on both orders: label added after CI passed, or CI passing after the label.
 on:
   workflow_run:
@@ -19,7 +20,7 @@ jobs:
     if: >-
       (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event == 'pull_request') ||
-      (github.event_name == 'pull_request' && github.event.label.name == 'light')
+      (github.event_name == 'pull_request' && github.event.label.name == 'reviewed')
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -34,8 +35,8 @@ jobs:
           if [ -z "$pr" ]; then echo "no open PR into main at $HEAD_SHA"; exit 0; fi
           labels=$(gh pr view "$pr" --json labels --jq '[.labels[].name] | join(",")')
           echo "PR #$pr labels: $labels"
-          case ",$labels," in *,light,*) ;; *) echo "not light"; exit 0 ;; esac
-          case ",$labels," in *,hard,*|*,needs-human,*) echo "hard or needs-human: left for Amnon"; exit 0 ;; esac
+          case ",$labels," in *,reviewed,*) ;; *) echo "not reviewed"; exit 0 ;; esac
+          case ",$labels," in *,needs-human,*) echo "needs-human: left for Amnon"; exit 0 ;; esac
           ci=$(gh api "repos/$GH_REPO/actions/runs?head_sha=$HEAD_SHA&event=pull_request" \
                  --jq '[.workflow_runs[] | select(.name == "CI")] | sort_by(.created_at) | last | .conclusion')
           if [ "$ci" != "success" ]; then echo "CI on $HEAD_SHA is '$ci', not success"; exit 0; fi
