@@ -3229,31 +3229,6 @@ local function Why(k, prof, c, hitCap, expCap)
   return ""
 end
 
-local function TabOverview(expanded)
-  local t = {}
-  t[#t + 1] = H("TL;DR")
-  t[#t + 1] = "- Hover any item: GearMeter shows whether it's an upgrade for your spec, as a " .. WHITE .. "score|r and an estimated % damage change."
-  t[#t + 1] = "- Score = all of an item's stats combined into one number for your character. Higher is better; the % is the estimated change."
-  t[#t + 1] = "- Hold " .. WHITE .. "Shift|r on a tooltip for the stat-by-stat breakdown. " .. WHITE .. "Weights|r = your stat priority, " .. WHITE .. "Explain|r = the full math for any item."
-  t[#t + 1] = "- Items in your bags that are upgrades of at least " .. (DB.bagThreshold or 1) .. "% damage get an upgrade mark (change the threshold in Settings below)."
-  t[#t + 1] = "- Big differences are reliable; a few score either way is a close call."
-  t[#t + 1] = "- Every setting below is also a chat command: type " .. WHITE .. "/gm help|r to list them."
-  if not expanded then return table.concat(t, "\n") end
-  t[#t + 1] = H("What GearMeter does")
-  t[#t + 1] = "When you hover an item, it compares it with what you're wearing in that slot and shows whether it's an upgrade for your spec, using your actual level, talents and gear."
-  t[#t + 1] = H("Reading the tooltip")
-  t[#t + 1] = "  " .. GREEN .. "Upgrade: +12.4 score (+1.3% dmg)|r\n  " .. GRAY .. "vs [your current item]|r"
-  t[#t + 1] = "\nEvery stat on both items is converted into one number, the " .. WHITE .. "score|r, so different stats can be added up. Higher is better. The % is the estimated change (damage for damage profiles, overall tank value for the tank profile)."
-  t[#t + 1] = "\nHold " .. WHITE .. "Shift|r while hovering to see the breakdown: what each stat difference does and how much score it's worth."
-  t[#t + 1] = H("How the profile is chosen")
-  t[#t + 1] = "Your class plus the talent tree with the most points (for example, most points in Affliction = Affliction profile). Talents outside that tree are still counted where they matter. You can force a profile with /gm profile <name>."
-  t[#t + 1] = H("What is NOT counted")
-  t[#t + 1] = "- Enchants (they stay on your old item), set bonuses, \"Use:\" effects and chance-on-hit procs (the tooltip tells you when an item has one)\n- Items your class can't wear or wield are skipped\n- Hit and expertise above your cap"
-  t[#t + 1] = H("How much to trust it")
-  t[#t + 1] = "The conversions (Strength to AP, rating to %, talent effects) come from WoW Forever's talent data and stat guides. Some values are estimates, marked in the Math tab: how much 1% crit or 1% damage is worth, and the caster base damage. Small differences (a few score) are close calls; big ones are reliable. Every weight can be overridden in the Weights tab (Edit weights)."
-  return table.concat(t, "\n")
-end
-
 local function TalentValue(name, v)
   if not v then return "?" end
   if name == "Reverberation" then return string.format("%.1f sec", v) end
@@ -4508,7 +4483,7 @@ end
 
 
 
-local TABS = { "Overview", "Character", "Weights", "Talents", "Math", "Combat", "Explain" }
+local TABS = { "Settings", "Character", "Weights", "Talents", "Math", "Combat", "Explain" }
 local win, winText, winScrollChild, tabButtons, currentTab = nil, nil, nil, {}, 1
 
 -- Text layout: each line is its own text block so bullets ("- ") and numbered
@@ -4649,13 +4624,13 @@ local function Layout(text, y)
   end
   return y
 end
-local function ShowText(text, overviewMore)
+local function ShowText(text)
   for i = 1, fsUsed do fsPool[i]:Hide() end
   fsUsed = 0
   for i = 1, texUsed do texPool[i]:Hide() end
   texUsed = 0
-  local y = Layout(text, -4)
-  -- Settings block (Overview) and stat-weight editor (Weights) sit under the text; their
+  local y = text == "" and 2 or Layout(text, -4)
+  -- Settings block (Settings tab) and stat-weight editor (Weights) sit under the text; their
   -- heights come from win.SyncSettings / win.SyncWeights, run by RefreshWindow just before
   local showS = currentTab == 1 and type(win.settingsH) == "number"
   local showW = currentTab == 3 and type(win.weightH) == "number"
@@ -4670,27 +4645,15 @@ local function ShowText(text, overviewMore)
     win.weightEd:ClearAllPoints(); win.weightEd:SetPoint("TOPLEFT", 4, y)
     y = y - win.weightH
   end
-  if win.moreBtn then
-    win.moreBtn:SetShown(overviewMore ~= nil)
-    if overviewMore ~= nil then
-      y = y - 14
-      win.moreBtn:ClearAllPoints()
-      win.moreBtn:SetPoint("TOPLEFT", 4, y)
-      win.moreBtn:SetText(win.overviewExpanded and "Show less" or "Click to read more")
-      y = y - 22 - 10
-      if win.overviewExpanded then y = Layout(overviewMore, y) end
-    end
-  end
   winScrollChild:SetHeight(-y + 20)
 end
 
 local function RefreshWindow()
   if not win then return end
   local key, prof, manual = ActiveProfile()
-  local text, more, swt
+  local text, swt
   if currentTab == 1 then
-    text = TabOverview(false)
-    more = TabOverview(true):sub(#text + 1)
+    text = "" -- the Settings frame is the whole tab (ShowText places it)
   elseif not prof then
     text = H("No profile") .. "GearMeter doesn't have a profile for your class yet. Supported: Enhancement and Elemental Shaman, Feral Druid, Affliction and Destruction Warlock, Combat Rogue, Beast Mastery Hunter."
   else
@@ -4729,7 +4692,7 @@ local function RefreshWindow()
     if currentTab == 1 then win.SyncSettings(key, prof) end
     if currentTab == 3 then win.SyncWeights(key, prof, swt) end
   end
-  ShowText(text, more)
+  ShowText(text)
   for i, b in ipairs(tabButtons) do
     if b.usSideTab == true then
       b:SetChecked(i == currentTab)
@@ -5007,17 +4970,9 @@ local function BuildWindow()
   child:SetSize(550, 400)
   scroll:SetScrollChild(child)
   winScrollChild = child
-  -- Overview: "Click to read more" button, placed under the TL;DR by ShowText
-  local more = CreateFrame("Button", nil, child, "UIPanelButtonTemplate")
-  more:SetSize(170, 22); Doll.ForeverButton(more)
-  more:SetScript("OnClick", function()
-    win.overviewExpanded = not win.overviewExpanded
-    SafeCall("window", RefreshWindow)
-  end)
-  f.moreBtn = more
 
   ----------------------------------------------------------------------
-  -- Settings (Overview tab) and the stat-weight editor (Weights tab).
+  -- Settings (Settings tab) and the stat-weight editor (Weights tab).
   -- No setting logic lives here: every control runs the matching slash command
   -- (f.Run), so the window and chat can never disagree. Widgets are laid out by
   -- f.SyncSettings / f.SyncWeights on every RefreshWindow; ShowText places the frames.
@@ -5090,7 +5045,6 @@ local function BuildWindow()
   local s = CreateFrame("Frame", nil, child)
   s:SetSize(WIDTH, 400); s:Hide()
   f.settings = s
-  local hdr = Lbl(s, GOLD .. "Settings|r", "GameFontNormal", 300)
 
   local function Check(name, text, get, fn)
     local cb = CreateFrame("CheckButton", name, s, "UICheckButtonTemplate")
@@ -5212,7 +5166,6 @@ local function BuildWindow()
 
   f.SyncSettings = function(key, prof)
     local y = 0
-    Pos(s, hdr, 4, y); y = y - 22
     for i, cb in ipairs(checks) do
       Pos(s, cb, (i % 2 == 1) and 0 or 270, y)
       cb:SetChecked(cb.get() and true or false)
