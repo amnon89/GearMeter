@@ -1,6 +1,6 @@
 name: Nightly pre-release
 # 04:30 UTC (06:30 Israel in winter, 07:30 in summer: GitHub cron is UTC only).
-# Bundles everything merged since the last tag into ONE -beta pre-release, uploads to CurseForge as a beta
+# Bundles everything merged since the last tag into ONE -beta pre-release, uploads to CurseForge as an Alpha
 # (BigWigs packager: the tag name decides the release type), then deploy-local.yml installs it on the PC.
 # Needs: secrets PROJECT_PAT (so the release event triggers deploy-local), CF_API_KEY, NTFY_TOPIC; variable CF_PROJECT_ID.
 on:
@@ -51,13 +51,26 @@ jobs:
           printf '\n\nIn-game smoke (5 min): log in with no Lua errors; hover an item on each spec; open Settings and Combat tabs; /reload keeps saved settings.\n' >> notes.md
           gh release create "${{ steps.new.outputs.tag }}" dist/*.zip --prerelease --target "$(git rev-parse HEAD)" \
             --title "${{ steps.new.outputs.tag }}" --notes-file notes.md
-      # No CurseForge upload here: players get a build only after Amnon's in-game check
-      # (ingame-check.yml publishes the stable release).
       - name: Open or update the in-game check issue
         if: steps.new.outputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}   # not the owner's PAT: GitHub won't notify the owner of their own issue
         run: python tools/release_check.py collect
+      # CurseForge gets the nightly as Alpha (Amnon installs it with the CurseForge app set to Alpha);
+      # the signed-off build goes up as Beta/Release from ingame-check.yml. The packager reads the
+      # file type from the tag on HEAD, so tag HEAD locally (never pushed) with an -alpha name.
+      - name: CurseForge alpha tag
+        if: steps.new.outputs.tag != '' && vars.CF_PROJECT_ID != ''
+        run: |
+          git tag "$(python tools/release_check.py alpha-tag "${{ steps.new.outputs.tag }}")"
+          git tag --points-at HEAD
+          rm -rf dist notes.md   # keep them out of the CurseForge package
+      - uses: BigWigsMods/packager@v2
+        if: steps.new.outputs.tag != '' && vars.CF_PROJECT_ID != ''
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}   # no GITHUB_OAUTH: the -alpha tag exists only on this runner
+        with:
+          args: -p ${{ vars.CF_PROJECT_ID }}
       - uses: ./.github/actions/notify
         if: failure()
         with:
