@@ -45,7 +45,7 @@ for _, n in ipairs({ "GearMeterOptEnabled", "GearMeterOptBags", "GearMeterOptDol
   "GearMeterOptScale", "GearMeterOptCalApply", "GearMeterOptThreshold",
   "GearMeterOptTank",
   "GearMeterOptGearSet", "GearMeterOptProfile_auto",
-  "GearMeterOptContexts", "GearMeterOptDollReset",
+  "GearMeterOptDollReset",
   "GearMeterOptMana_auto", "GearMeterOptMana_low", "GearMeterOptMana_med", "GearMeterOptMana_high",
   "GearMeterOptDangerToggle" }) do
   local f = _G[n]
