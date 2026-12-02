@@ -70,6 +70,7 @@ end)
 section(function()
   ok(GearMeterOptBags and UI.visible(GearMeterOptBags), "criterion 3 setup: Settings section missing")
   ok(not UI.text():lower():find("baganator", 1, true), "criterion 3: Baganator line shown although Baganator is absent")
+  ok(not (GearMeterOptBagsHelp and UI.visible(GearMeterOptBagsHelp)), "criterion 3: Baganator '?' shown although Baganator is absent")
 end)
 
 if #failures > 0 then error(table.concat(failures, "\n"), 0) end
