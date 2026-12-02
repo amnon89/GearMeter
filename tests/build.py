@@ -22,11 +22,41 @@ function __EC_ALL() return { Cal=Cal, PROFILES=PROFILES, ItemValue=ItemValue, Pa
     if b:IsShown() then t[#t+1]=b:GetText() end end return table.concat(t," | ") end,
   ProfMenuClick=function(i) local b=profMenu.buttons[i]; b:GetScript("OnClick")(b) end,
   BDRows=function() return bdRows end,
-  BDCapture=function(link, prof, owner, placed)
+  BDCapture=function(link, prof, owner, placed, rows, noMin)
     local out = {}
-    bd.AddLine = function(_, x) out[#out+1] = tostring(x) end
-    bd.AddDoubleLine = function(_, l, r) out[#out+1] = tostring(l) .. "   " .. tostring(r) end
-    bd.Show = function() end
+    bd.AddLine = function(_, x, _, _, _, wrap)
+      out[#out+1] = tostring(x)
+      if placed and tostring(x):find("%S") and not wrap then placed.unwrapped = (placed.unwrapped or 0) + 1 end
+    end
+    if placed then
+      bd.SetWidth = function(_, w) placed.width = w; placed.seq[#placed.seq+1] = "W" end
+      bd.SetMinimumWidth = function(_, w) placed.minWidth = w end
+      if noMin then bd.SetMinimumWidth = nil end
+    end
+    local nlines = 0
+    if placed then
+      placed.seq, placed.fs = {}, {}
+      bd.NumLines = function() return nlines end
+      local a1 = bd.AddLine
+      bd.AddLine = function(s, ...) nlines = nlines + 1; return a1(s, ...) end
+    end
+    bd.AddDoubleLine = function(_, l, r)
+      out[#out+1] = tostring(l) .. "   " .. tostring(r)
+      if placed then
+        nlines = nlines + 1
+        local i = nlines
+        local L = { text = tostring(l) }
+        function L:GetText() return self.text end
+        function L:SetWordWrap(v) self.wrap = v end
+        function L:SetWidth(w) self.width = w; placed.seq[#placed.seq+1] = "L" .. i end
+        local R = { text = tostring(r) }
+        function R:GetText() return self.text end
+        function R:GetWidth() return 80 end
+        _G["GearMeterBreakdownTipTextLeft" .. i], _G["GearMeterBreakdownTipTextRight" .. i] = L, R
+        placed.fs[i] = L
+      end
+    end
+    bd.Show = function() if placed then placed.seq[#placed.seq+1] = "show" end end
     bd.IsShown = function() return false end
     if placed then
       bd.SetPoint = function(_, _, _, _, x, y) placed.x, placed.y = x, y end
@@ -34,7 +64,7 @@ function __EC_ALL() return { Cal=Cal, PROFILES=PROFILES, ItemValue=ItemValue, Pa
       bd.SetFrameLevel = function(_, v) placed.level = v end
     end
     owner = owner or setmetatable({ IsShown = function() return true end }, { __index = function() return function() end end })
-    SetBreakdown(owner, {}, prof, link)
+    SetBreakdown(owner, rows or {}, prof, link)
     BuildBreakdown()
     return table.concat(out, "\\n")
   end,

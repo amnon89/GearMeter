@@ -49,4 +49,49 @@ local ench = "|Hitem:7757:2564|h[7757]|h"
 got = lines(plain, ench)
 ok(#got == 1 and got[1] == "Enchant", "enchant-only: got " .. table.concat(got, "|"))
 
+-- card 87: the shift breakdown panel is exactly as wide as the item tooltip it sits under,
+-- even with a very long row; lines wrap instead of widening it
+do
+  local placed = {}
+  local owner = setmetatable({ IsShown = function() return true end, GetWidth = function() return 287 end },
+    { __index = function() return function() end end })
+  local longRow = { "x", 1.5, "Equip: +20 Attack Power while standing in the middle of a very long and winding label that would never fit" }
+  local text = A.BDCapture(dog, A.PROFILES.enhancement, owner, placed, { longRow })
+  ok(text:find("very long and winding"), "long row missing from breakdown")
+  ok(placed.width == 287, "breakdown width " .. tostring(placed.width) .. " ~= owner width 287")
+  ok(placed.minWidth == 287, "breakdown min width " .. tostring(placed.minWidth) .. " ~= owner width 287")
+  ok(not placed.unwrapped, "single-column breakdown lines are not set to wrap")
+  -- two-column rows: left text wraps in the room the right text leaves (owner 287 - right 80 - 24)
+  local nfs = 0
+  for i, L in pairs(placed.fs) do
+    nfs = nfs + 1
+    ok(L.wrap == true, "double row " .. i .. " left text not word-wrapped")
+    ok(L.width and L.width <= 287 - 80 - 24, "double row " .. i .. " left width " .. tostring(L.width) .. " too wide")
+  end
+  ok(nfs >= 1, "no two-column rows captured")
+  ok(placed.fs[2] and placed.fs[2].text:find("very long and winding"), "long row not the first double row")
+  ok(nfs >= 2, "no other-profile double rows captured")
+  -- the final width pin comes after Show and every left-text SetWidth
+  local seq = placed.seq
+  ok(seq[#seq] == "W", "last call is not the final SetWidth: " .. table.concat(seq, ","))
+  local showAt
+  for i, s in ipairs(seq) do if s == "show" then showAt = i end end
+  ok(showAt and showAt < #seq, "Show missing or not before final SetWidth")
+  for i, s in ipairs(seq) do
+    if s:sub(1, 1) == "L" then ok(i > showAt, "left SetWidth before Show") end
+  end
+end
+
+-- a client tooltip without SetMinimumWidth must not error on Shift hover
+do
+  local placed = {}
+  local owner = setmetatable({ IsShown = function() return true end, GetWidth = function() return 287 end },
+    { __index = function() return function() end end })
+  local ok2, err = pcall(function()
+    A.BDCapture(dog, A.PROFILES.enhancement, owner, placed, { { "x", 1.5, "row" } }, true)
+  end)
+  ok(ok2, "BuildBreakdown errors without SetMinimumWidth: " .. tostring(err))
+  ok(placed.width == 287 and placed.minWidth == nil, "width not set, or min width set, without SetMinimumWidth")
+end
+
 print("run77 ok")
