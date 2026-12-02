@@ -4931,7 +4931,7 @@ local function BuildWindow()
     cb:SetScript("OnClick", function(self) fn(self:GetChecked() and true or false) end)
     local l = Lbl(s, text, nil, 230)
     l:SetPoint("LEFT", cb, "RIGHT", 2, 0)
-    cb.get = get
+    cb.get = get; cb.lbl = l
     return cb
   end
   local function OnOff(v) return v and "on" or "off" end
@@ -5016,8 +5016,21 @@ local function BuildWindow()
   end
   local function Light(b, on) if on then b:LockHighlight() else b:UnlockHighlight() end end
 
-  local bagNote = Lbl(s, GRAY .. "Using Baganator: to see the marks, enable GearMeter in Baganator's settings - pick it as the upgrade"
-    .. " source for the arrow, and turn on the \"GearMeter: upgrade %\" corner icon for the number.|r")
+  -- "?" beside the bag-marks box (Baganator only): Baganator draws the marks itself, and only once
+  -- the player turns them on there, so the tooltip says where
+  local bagHelp = CreateFrame("Button", "GearMeterOptBagsHelp", s)
+  bagHelp:SetSize(18, 18)
+  local q = bagHelp:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  q:SetPoint("CENTER"); q:SetText("(?)")
+  bagHelp.tip = "To see the marks, enable GearMeter in Baganator's settings: pick it as the upgrade source for the arrow,"
+    .. " and turn on the \"GearMeter: upgrade %\" corner icon for the number."
+  bagHelp:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText("Using Baganator", 1, 1, 1)
+    GameTooltip:AddLine(self.tip, nil, nil, nil, true)
+    GameTooltip:Show()
+  end)
+  bagHelp:SetScript("OnLeave", function() GameTooltip:Hide() end)
   local note = Lbl(s, GRAY .. "Diagnostics (debug, trace, probe, errors) and every setting above: /gm help|r")
 
   -- danger zone: each button only asks; the command runs when the player accepts
@@ -5050,10 +5063,12 @@ local function BuildWindow()
       cb:SetChecked(cb.get() and true or false)
       if i % 2 == 0 or i == #checks then y = y - 26 end
     end
-    -- Baganator draws the bag marks itself, and only once the player turns them on there
     local bag = (Baganator and Baganator.API) and true or false
-    bagNote:SetShown(bag)
-    if bag then Pos(s, bagNote, 4, y); y = y - bagNote:GetStringHeight() - 6 end
+    bagHelp:SetShown(bag)
+    if bag then
+      local l = GearMeterOptBags.lbl
+      bagHelp:ClearAllPoints(); bagHelp:SetPoint("LEFT", l, "LEFT", (l:GetStringWidth() or 0) + 4, 0)
+    end
     y = y - 4
     if prof then
       setRow.lbl:SetText("Equipment set for " .. prof.name
