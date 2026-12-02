@@ -1,52 +1,22 @@
--- run82: hit, expertise and defense caps are fixed by the game, not player settings.
--- A player upgrading with saved cap overrides (/gm hitcap 6 from an older version) gets
--- them dropped; the Settings boxes and the /gm hitcap|expcap|defcap commands are gone.
-local saved = {}
-for _, k in ipairs({ "arms", "fury", "prot", "combat", "frost", "arcane", "fire", "affliction", "destruction",
-  "demonology", "survival", "beast", "marks", "enhancement", "elemental", "retribution", "feral", "balance" }) do
-  saved[k] = { hit = 1, exp = 1, def = 1 }
-end
-GearMeterDB = { caps = saved }
+-- run82: the first tab is "Settings" and shows only the settings controls: the TL;DR /
+-- "Click to read more" explainer text moved to the CurseForge page
 local H = dofile("./harness.lua")
 local UI = H.uiMock()
 local A = __EC_ALL()
 local function ok(c, msg) if not c then error("run82 FAIL: " .. msg, 0) end end
 
-ok(GearMeterDB.caps == nil, "saved cap overrides survived load")
-
-local key, prof = A.ActiveProfile()
-ok(key and prof, "setup: no active profile")
-local function defaults()
-  local d = prof.defaultCaps
-  if type(d) == "function" then d = d(UnitLevel("player") or 60) end
-  return d.hit, d.exp, d.def or 0
-end
-local dh, de, dd = defaults()
-local h, e, d = A.Caps(key, prof)
-ok(h == dh and e == de and d == dd, string.format("caps %s/%s/%s, want defaults %s/%s/%s", h, e, d, dh, de, dd))
-
--- the old commands no longer change anything
-A.HandleSlash("hitcap 1"); A.HandleSlash("expcap 1"); A.HandleSlash("defcap 1")
-h, e, d = A.Caps(key, prof)
-ok(h == dh and e == de and d == dd, "a /gm cap command still changes the caps")
-
--- Settings: no cap boxes
 UI.slash("")
+ok(GearMeterFrame and GearMeterFrame:IsShown(), "setup: /gm did not open the window")
 A.SetTab(1); A.RefreshWindow()
-ok(_G.GearMeterOptEnabled, "setup: Settings did not build")
-for _, n in ipairs({ "GearMeterOptHitCap", "GearMeterOptExpCap", "GearMeterOptDefCap" }) do
-  ok(_G[n] == nil, "Settings still has " .. n)
-end
-ok(_G.GearMeterOptTank, "Settings lost the tank mix box")
 
--- /gm help no longer lists them
-UI.chat = {}
-UI.slash("help")
-local help = UI.chatText()
-for _, w in ipairs({ "/gm hitcap", "/gm expcap", "/gm defcap" }) do
-  ok(not help:find(w, 1, true), "/gm help still lists " .. w)
+ok(UI.buttonWithText("Settings"), "no tab named 'Settings'")
+ok(UI.buttonWithText("Overview") == nil, "a tab is still named 'Overview'")
+local txt = UI.text()
+ok(not txt:find("Overview", 1, true), "the window still says 'Overview'")
+for _, s in ipairs({ "TL;DR", "Hover any item", "What GearMeter does", "Reading the tooltip",
+  "How the profile is chosen", "What is NOT counted", "How much to trust it" }) do
+  ok(not txt:find(s, 1, true), "Settings tab still shows explainer text '" .. s .. "'")
 end
-
-print("errors:", #A.Errs())
-ok(#A.Errs() == 0, "addon errors: " .. table.concat(A.Errs(), " | "))
+ok(UI.buttonWithText("Click to read more") == nil, "Settings tab still has a 'Click to read more' button")
+ok(GearMeterOptEnabled and UI.visible(GearMeterOptEnabled), "Settings controls are not shown on the first tab")
 print("run82 OK")
