@@ -1,8 +1,8 @@
 name: Nightly pre-release
 # 04:30 UTC (06:30 Israel in winter, 07:30 in summer: GitHub cron is UTC only).
 # Bundles everything merged since the last tag into ONE -beta pre-release, uploads to CurseForge as an Alpha
-# (BigWigs packager: the tag name decides the release type), then deploy-local.yml installs it on the PC.
-# Needs: secrets PROJECT_PAT (so the release event triggers deploy-local), CF_API_KEY, NTFY_TOPIC; variable CF_PROJECT_ID.
+# (BigWigs packager: the tag name decides the release type); Amnon installs it with the CurseForge app on Alpha.
+# Needs: secrets PROJECT_PAT, CF_API_KEY, NTFY_TOPIC; variable CF_PROJECT_ID.
 on:
   schedule:
     - cron: "30 4 * * *"
