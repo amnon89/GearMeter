@@ -68,11 +68,24 @@ jobs:
           printf '%s\n' "$ISSUE_BODY" | sed -n '/^## What changed/,/^## Check in game/p' | sed '$d' > notes.md
           gh release create "v$VER" dist/*.zip --title "v$VER" --notes-file notes.md --verify-tag
           rm -rf dist notes.md   # keep them out of the CurseForge package below
+      # The packager takes the CurseForge file type from the tag on HEAD only. Until the repo
+      # variable CF_RELEASE_TYPE is 'release', swap the stable tag for a local, unpushed -beta one
+      # (the pushed vX.Y.0 tag and GitHub release are untouched).
+      - name: CurseForge file type
+        if: steps.r.outputs.ver != '' && vars.CF_PROJECT_ID != ''
+        env:
+          VER: ${{ steps.r.outputs.ver }}
+          CF_RELEASE_TYPE: ${{ vars.CF_RELEASE_TYPE }}
+        run: |
+          CF_TAG=$(python3 tools/release_check.py cf-tag "$VER")
+          if [ "$CF_TAG" != "v$VER" ]; then git tag -d "v$VER" && git tag "$CF_TAG"; fi
+          git tag --points-at HEAD
       - uses: BigWigsMods/packager@v2
         if: steps.r.outputs.ver != '' && vars.CF_PROJECT_ID != ''
         env:
           CF_API_KEY: ${{ secrets.CF_API_KEY }}
-          GITHUB_OAUTH: ${{ secrets.PROJECT_PAT }}
+          # GitHub upload only for a stable CurseForge release: a beta tag exists only on this runner
+          GITHUB_OAUTH: ${{ vars.CF_RELEASE_TYPE == 'release' && secrets.PROJECT_PAT || '' }}
         with:
           args: -p ${{ vars.CF_PROJECT_ID }}
       - name: Close the check issue
