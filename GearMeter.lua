@@ -2742,7 +2742,7 @@ local INFO = {
       "Intellect is worth more than it looks: mana, spell crit, and with Mental Quickness 2/2 another 30% of it straight into healing power.",
       "Mana weights (Intellect, Spirit, mana per 5) are a judgment call, not sim output: there is no published Forever resto sim to check them against. /gm mana low||med||high moves them - 'low' for short fights where you never run dry, 'high' for long ones.",
       "Stamina and armor count: a healer who dies heals nothing. Crit counts at +50% per crit, diluted by the crit you already have.",
-      "Not modeled: Chain Heal and overhealing, Healing Stream Totem, downranking, or which spell you actually cast. The Combat tab can't help here either - the game's meter reports damage, not healing.",
+      "Not modeled: Chain Heal and overhealing, Healing Stream Totem, downranking, or which spell you actually cast. The Measurements tab can't help here either - the game's meter reports damage, not healing.",
     },
   },
   enhtank = {
@@ -3976,6 +3976,22 @@ do
   -- counted. Improved Stormstrike is priced off exactly this.
   local AV_IN  = { DODGE = "dodge", PARRY = "parry", BLOCK = "block", MISS = "miss", WOUND = "hit" }
   local AV_OUT = { DODGE = "dodged", PARRY = "parried", MISS = "missed", WOUND = "hit" }
+  Cal.OUT_V = 2 -- s.out version: 2 = counted solo only
+
+  -- true when every hit on your target is yours: not in an instance, no group, no pet
+  function Cal.Solo()
+    if IsInInstance and IsInInstance() then return false end
+    if IsInGroup and IsInGroup() then return false end
+    if GetNumGroupMembers and (GetNumGroupMembers() or 0) > 0 then return false end
+    if UnitExists and UnitExists("pet") then return false end
+    -- a damaging fire totem hits your target too, and isn't a pet
+    if GetTotemInfo then
+      local ok, have, name = pcall(GetTotemInfo, 1)
+      if ok and have and type(name) == "string" and not secret(name)
+        and (name:find("Searing") or name:find("Magma") or name:find("Fire Nova")) then return false end
+    end
+    return true
+  end
 
   local function Avoid(unit, action, descriptor, amount)
     local s = Store(true)
@@ -3990,6 +4006,11 @@ do
     elseif unit == "target" then
       local k = AV_OUT[action]
       if not k then return end
+      -- UNIT_COMBAT on "target" is every hit that lands on the mob, from anyone. Only solo
+      -- (no instance, no group, no pet) is it all yours, so nothing else is counted.
+      if not Cal.Solo() then return end
+      -- counts from before this rule may hold other players' hits: start over once
+      if s.outV ~= Cal.OUT_V then s.out, s.outV = nil, Cal.OUT_V end
       s.out = s.out or {}
       if k == "hit" then
         local crit = (descriptor == "CRITICAL")
@@ -4246,66 +4267,50 @@ do
     return string.format("%d min", math.floor(t / 60 + 0.5))
   end
 
-  -- the Combat tab
+  -- the Measurements tab
   function Cal.Tab(key, prof, c)
     local t = {}
     local split = DB.contexts and true or false
     local ctx = split and (DB.calView or (Cal.GearCtx and Cal.GearCtx(key)) or Context()) or "solo"
     local s = DB.cal and DB.cal[CharKey()] and DB.cal[CharKey()][key] and DB.cal[CharKey()][key][ctx]
-    t[#t + 1] = H("Combat measurements (" .. prof.name .. (split and (", " .. ctx) or "") .. ")")
+    t[#t + 1] = H("Measurements (" .. prof.name .. (split and (", " .. ctx) or "") .. ")")
     t[#t + 1] = "GearMeter measures how you actually play and adjusts your weights to it (/gm log apply off for the model only)."
-    t[#t + 1] = GRAY .. "Damage is read from the game's own damage meter after each fight (addons can't read the combat log in WoW Forever). "
-      .. (split and "Solo, dungeon and raid are kept apart: /gm log solo, dungeon, raid or auto. " or "")
-      .. "/gm log reset clears this character.|r"
 
     -- Avoidance, counted rather than read off the character sheet. The sheet's dodge %
     -- says what would happen if something swung at you; this says what actually did.
-    do
-      local a = Cal.Avoidance and Cal.Avoidance()
-      if a then
-        t[#t + 1] = H("What actually hit you")
-        t[#t + 1] = string.format("%d incoming attacks, %.1f per fight.", a.swings, a.perFight)
-        t[#t + 1] = string.format("@@chips~dodged=%d (%.1f%%);parried=%d (%.1f%%);blocked=%d;they missed=%d;landed=%d",
-          a.dodge, a.dodgePct, a.parry, a.parryPct, a.block, a.miss, a.hit)
-        local sheet = (c and c.dodge or 0) + (c and c.parry or 0)
-        if sheet > 0 then
-          t[#t + 1] = string.format("%sYour character sheet says %.1f%% dodge + parry; you actually avoided %.1f%%.|r",
-            GRAY, sheet, a.avoidPct)
-        end
-        if a.avoidPct < 0.5 and a.swings >= 50 then
-          t[#t + 1] = "|cfff0a35aAlmost nothing is swinging at you, so talents that key off dodging or parrying (Improved Stormstrike) are worth close to nothing as you play now.|r"
-        end
-        local o = a.out
-        if o and ((o.crit or 0) + (o.hit or 0)) > 0 then
-          local n = (o.crit or 0) + (o.hit or 0)
-          t[#t + 1] = H("Your own hits (on your current target)")
-          t[#t + 1] = string.format("@@chips~crit=%.1f%%;biggest hit=%d;biggest crit=%d;missed/dodged/parried=%d",
-            (o.crit or 0) / n * 100, o.max or 0, o.maxCrit or 0, (o.missed or 0) + (o.dodged or 0) + (o.parried or 0))
-          t[#t + 1] = GRAY .. "Counted only while the mob is your target, so this is accurate solo and partial in a group.|r"
-        end
-      elseif Cal.sawUnitCombat == false then
-        t[#t + 1] = "\n" .. GRAY .. "No avoidance counted yet - fight something and come back.|r"
+    -- Read from the store this tab shows, so every section is about the same play.
+    local a = s and Cal.AvoidFrom(s)
+    if a then
+      t[#t + 1] = H("What actually hit you")
+      t[#t + 1] = string.format("%d incoming attacks, %.1f per fight.", a.swings, a.perFight)
+      t[#t + 1] = string.format("@@chips~dodged=%d (%.1f%%);parried=%d (%.1f%%);blocked=%d;they missed=%d;landed=%d",
+        a.dodge, a.dodgePct, a.parry, a.parryPct, a.block, a.miss, a.hit)
+      local sheet = (c and c.dodge or 0) + (c and c.parry or 0)
+      if sheet > 0 then
+        t[#t + 1] = string.format("%sYour character sheet says %.1f%% dodge + parry; you actually avoided %.1f%%.|r",
+          GRAY, sheet, a.avoidPct)
       end
+      if a.avoidPct < 0.5 and a.swings >= 50 then
+        t[#t + 1] = "|cfff0a35aAlmost nothing is swinging at you, so talents that key off dodging or parrying (Improved Stormstrike) are worth close to nothing as you play now.|r"
+      end
+    elseif Cal.sawUnitCombat == false then
+      t[#t + 1] = "\n" .. GRAY .. "No avoidance counted yet - fight something and come back.|r"
     end
-    -- Flurry uptime and Lightning Bolt casts, next to your own hits
-    if s then
-      local chips = {}
-      for _, wb in ipairs(WATCH[key] or {}) do
-        if wb[2] == "Flurry" and (s.samples or 0) > 0 then
-          local n = s.buffN and s.buffN.Flurry or 0
-          chips[#chips + 1] = n > 0 and string.format("Flurry up=%d%%", Pct((s.buffs.Flurry or 0) / n)) or "Flurry up=hidden in combat"
-        end
-      end
-      if (s.lb or 0) > 0 then
-        chips[#chips + 1] = string.format("Lightning Bolt=%d casts", math.floor(s.lb + 0.5))
-        if (s.time or 0) > 0 then chips[#chips + 1] = string.format("per minute=%.1f", s.lb / (s.time / 60)) end
-      end
-      if #chips > 0 then
-        t[#t + 1] = H("Flurry and Lightning Bolt")
-        t[#t + 1] = "@@chips~" .. table.concat(chips, ";")
-        t[#t + 1] = GRAY .. "Every Lightning Bolt is counted: the game doesn't say which ones a Maelstrom Weapon proc made instant.|r"
-      end
+
+    -- your own hits: counted only solo (see Cal.Avoid); counts from before that rule may
+    -- hold other players' hits, so only the current version is shown
+    local o = s and s.outV == Cal.OUT_V and s.out
+    local landed = o and ((o.crit or 0) + (o.hit or 0)) or 0
+    t[#t + 1] = H("Your own hits (solo only)")
+    if landed > 0 then
+      local avoided = (o.missed or 0) + (o.dodged or 0) + (o.parried or 0)
+      t[#t + 1] = string.format("@@chips~swings=%d;crit=%.1f%%;biggest hit=%d;biggest crit=%d;missed/dodged/parried=%d",
+        landed + avoided, (o.crit or 0) / landed * 100, o.max or 0, o.maxCrit or 0, avoided)
+    else
+      t[#t + 1] = "Nothing counted yet."
     end
+    t[#t + 1] = GRAY .. "Counted only outside dungeons and raids, with no group, pet or fire totem out: the game doesn't say whose hit landed on your target, so anyone else's would count as yours. Swings include your spell hits; the game doesn't tell them apart here.|r"
+
     do
       local g, auto = Cal.GearCtx(key)
       local gs = CtxStore(key, g)
@@ -4323,11 +4328,10 @@ do
         t[#t + 1] = GRAY .. "Every fight counts together, wherever you fight. The Weights tab lists what was adjusted.|r"
       end
     end
-    local status = string.format("%sDamage meter: %s. Reads this session: %d.%s|r", GRAY, state.meter, state.reads,
-      state.carry and " Older damage left in the meter at login was ignored." or "")
+    local disclaimer = GRAY .. "Not measurable in WoW Forever: your hits in a group, and procs per swing (the game doesn't give addons per-hit data).|r"
     if not s or s.time <= 0 then
       t[#t + 1] = "\nNothing recorded yet for this profile here. Go fight something, then come back."
-      t[#t + 1] = status
+      t[#t + 1] = "\n" .. disclaimer
       return table.concat(t, "\n")
     end
     local conf = (s.time < 300 and "|cffe3725flow: under 5 min|r") or (s.time < 1800 and "|cfff0a35aok|r") or "|cff7fe08agood|r"
@@ -4336,7 +4340,8 @@ do
       s.fights > 0 and math.floor(s.time / s.fights + 0.5) or 0)
     t[#t + 1] = "Confidence: " .. conf .. GRAY .. "  (30+ minutes of combat gives stable numbers)|r"
 
-    -- sources recorded before GearMeter knew their damage type
+    -- sources recorded before GearMeter knew their damage type. No longer shown, but the
+    -- scoring reads the stored sources, so this one-time cleanup stays.
     local renames = {}
     for name, e in pairs(s.src or {}) do
       if e.school == "Other" and SCHOOL_OF[name] then e.school = SCHOOL_OF[name] end
@@ -4349,141 +4354,15 @@ do
       if s.src[new] then s.src[new].d = s.src[new].d + e.d else s.src[new] = e end
       s.src[name] = nil
     end
-    -- damage shares
-    local total, groups, list = 0, {}, {}
-    for name, e in pairs(s.src or {}) do
-      total = total + e.d
-      local g
-      if e.kind == "pet" then g = "Pet"
-      elseif e.kind == "guardian" then g = "Totems and guardians"
-      elseif name == "Melee (white hits)" then g = "White hits"
-      elseif e.school == "Physical" then g = "Weapon attacks"
-      elseif e.school == "Other" then g = "Other"
-      else g = e.school .. " spells" end
-      groups[g] = (groups[g] or 0) + e.d
-      list[#list + 1] = { name = name, e = e }
-    end
-    if total > 0 then
-      t[#t + 1] = H("Where your damage really comes from")
-      local order, segs = {}, {}
-      for g, d in pairs(groups) do order[#order + 1] = { g, d } end
-      table.sort(order, function(a, b) return a[2] > b[2] end)
-      local gcol = { ["White hits"] = COL.gold, ["Weapon attacks"] = COL.orange, Pet = COL.teal, ["Totems and guardians"] = "b08a5a", Other = COL.gray }
-      for _, g in ipairs(order) do
-        local col = gcol[g[1]] or SCHOOL_COL[(g[1]:gsub(" spells", ""))] or COL.blue
-        segs[#segs + 1] = string.format("%s:%.4f:%s", g[1], g[2] / total, col)
-      end
-      t[#t + 1] = "@@stack~" .. table.concat(segs, ";")
-      -- what the math assumes today
-      if prof.petShare then
-        t[#t + 1] = string.format("Pet share: measured %s%d%%|r, the math assumes %d%%", WHITE, Pct((groups.Pet or 0) / total), Pct(prof.petShare(c)))
-      end
-      if key == "affliction" or key == "destruction" then
-        local sh, fi = groups["Shadow spells"] or 0, groups["Fire spells"] or 0
-        if sh + fi > 0 then
-          t[#t + 1] = string.format("Shadow / Fire: measured %s%d / %d|r, the math assumes %s", WHITE, Pct(sh / (sh + fi)), Pct(fi / (sh + fi)), (key == "affliction" and (c.level >= 60 and "100 / 0" or "85 / 15")) or (c.t("Incinerate") > 0 and "35 / 65" or "78 / 22"))
-        end
-      end
-      if prof.unit == "Attack Power" then
-        local spell = 0
-        for g, d in pairs(groups) do if g:find(" spells") or g == "Totems and guardians" then spell = spell + d end end
-        t[#t + 1] = string.format("Spells and totems are %s%d%%|r of your damage %s(this will set how much spell power and Intellect are worth)|r", WHITE, Pct(spell / total), GRAY)
-      end
-      if groups.Other then
-        t[#t + 1] = GRAY .. "\"Other\" = sources GearMeter can't place in a damage type yet. Tell Claude their names from the list below.|r"
-      end
-      t[#t + 1] = H("Top damage sources")
-      table.sort(list, function(a, b) return a.e.d > b.e.d end)
-      local top = list[1].e.d
-      for i = 1, math.min(#list, 10) do
-        local e = list[i].e
-        local col = (e.kind == "pet" and COL.teal) or SCHOOL_COL[e.school] or COL.blue
-        t[#t + 1] = string.format("@@bar~%s~%.3f~%s~%d%%  %.0f per min", list[i].name:sub(1, 22), e.d / top, col, Pct(e.d / total), e.d / (s.time / 60))
-      end
-      -- procs: damage from things that aren't your spells
-      local procs = {}
-      for _, it in ipairs(list) do if it.e.proc then procs[#procs + 1] = it end end
-      if #procs > 0 then
-        t[#t + 1] = H("Procs and weapon imbues (not in your spellbook)")
-        for i = 1, math.min(#procs, 5) do
-          local e = procs[i].e
-          t[#t + 1] = string.format("- %s: %s%.1f%%|r of your damage, %.1f damage per second of combat", procs[i].name, WHITE, e.d / total * 100, e.d / s.time)
-        end
-        t[#t + 1] = GRAY .. "This is what a chance-on-hit effect really gives you; it will be used to score items with procs.|r"
-      end
-    else
-      t[#t + 1] = "\n|cfff0a35aNo damage read from the game's meter yet.|r It's read about 2 seconds after a fight ends; the first read after login only sets a starting point."
-    end
 
-    -- buffs
-    local watch = WATCH[key]
-    if watch and s.samples > 0 then
-      t[#t + 1] = H("Buff uptime in combat")
-      for _, wb in ipairs(watch) do
-        local n = s.buffN and s.buffN[wb[2]] or 0
-        if n > 0 then
-          local f = math.min(1, (s.buffs[wb[2]] or 0) / n)
-          t[#t + 1] = string.format("@@bar~%s~%.3f~%s~%d%%", wb[2], f, COL.green, Pct(f))
-        else
-          t[#t + 1] = string.format("@@bar~%s~0~%s~hidden in combat (the game doesn't show it to addons)", wb[2], COL.gray)
-        end
-      end
-    end
-
-    -- healing
-    local healTot = 0
-    for _, e in pairs(s.heal or {}) do healTot = healTot + e.h end
-    if healTot > 0 then
-      t[#t + 1] = H("Healing you did")
-      local list = {}
-      for name, e in pairs(s.heal) do list[#list + 1] = { name, e.h } end
-      table.sort(list, function(x, y) return x[2] > y[2] end)
-      for i = 1, math.min(#list, 6) do
-        local f = list[i][2] / healTot
-        t[#t + 1] = string.format("@@bar~%s~%.3f~%s~%d%%  %d per min", list[i][1], f, COL.teal, Pct(f),
-          math.floor(list[i][2] / math.max(s.time / 60, 0.1)))
-      end
-    elseif state.healType == false then
-      t[#t + 1] = GRAY .. "\nThe game's meter on this client reports damage only, so healing can't be measured.|r"
-    end
-
-    -- mana
-    if s.manaEndN > 0 and s.samples > 0 then
-      t[#t + 1] = H("Mana")
-      local low, left = s.manaLow / s.samples, s.manaEnd / s.manaEndN
-      t[#t + 1] = string.format("@@bar~Time under 20%%~%.3f~%s~%d%% of combat", low, COL.red, Pct(low))
-      t[#t + 1] = string.format("@@bar~Left after a fight~%.3f~%s~%d%% on average", left, COL.blue, Pct(left))
-      local score, parts = Cal.ManaScore(s)
-      if parts and parts.startAvg then
-        t[#t + 1] = string.format("@@bar~Back up by the next fight~%.3f~%s~%d%% on average%s", parts.startAvg, COL.green,
-          Pct(parts.startAvg), parts.down and string.format(", after %d sec out of combat", math.floor(parts.down)) or "")
-      end
-      if score then
-        local care = 0.005 + score * 0.025
-        local name = (care <= 0.008 and "low") or (care <= 0.02 and "medium") or "high"
-        if DB.manaAuto ~= false then
-          t[#t + 1] = string.format("Mana is set to %s%s|r from this, not from a setting. Fight length is deliberately left out: "
-            .. "burning your bar to kill something fast is a short fight and a mana problem at once.", WHITE, name)
-        else
-          local now = (DB.manaCare <= 0.005 and "low") or (DB.manaCare <= 0.015 and "medium") or "high"
-          t[#t + 1] = string.format("This reads as %s%s|r; you have it set to %s%s|r by hand%s", WHITE, name, WHITE, now,
-            name ~= now and " (/gm mana auto measures it instead)." or ".")
-        end
-      else
-        t[#t + 1] = GRAY .. "Not enough fights yet to judge how much mana limits you.|r"
-      end
-    end
-    t[#t + 1] = "\n" .. status
-    t[#t + 1] = string.format("%sAverage fight: %.0f sec over %d fights. Mana deliberately does not use it: a fast kill that empties your bar is a short fight and a mana problem at once.|r",
-      GRAY, s.time / math.max(s.fights or 1, 1), math.floor(s.fights or 0))
-    t[#t + 1] = GRAY .. "Not measurable in WoW Forever: misses, dodges, crit counts and procs per swing (the game doesn't give addons per-hit data).|r"
+    t[#t + 1] = "\n" .. disclaimer
     return table.concat(t, "\n")
   end
 end
 
 
 
-local TABS = { "Settings", "Character", "Weights", "Talents", "Math", "Combat", "Explain" }
+local TABS = { "Settings", "Character", "Weights", "Talents", "Math", "Measurements", "Explain" }
 local win, winText, winScrollChild, tabButtons, currentTab = nil, nil, nil, {}, 1
 
 -- Text layout: each line is its own text block so bullets ("- ") and numbered
@@ -4926,7 +4805,7 @@ local function BuildWindow()
   box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
   f.explainBox = box
 
-  -- Combat tab: which kind of play your item scores are for
+  -- Measurements tab: which kind of play your item scores are for
   local gear = CreateFrame("Frame", nil, f)
   gear:SetSize(560, 24); gear:SetPoint("TOPLEFT", 18, -60)
   local gl = gear:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -5561,7 +5440,7 @@ local function HandleSlash(msg)
 /gm tank <0-100>  tank profile: % survival vs threat (default 50; Protection Warrior 45)
 /gm doll on||off||reset  character pane numbers, reset the panel position
 /gm minimap on||off  show or hide the minimap button
-/gm log reset||resetall  combat measurements (Combat tab)
+/gm log reset||resetall  combat measurements (Measurements tab)
 /gm talents  re-read the talent data
 /gm debug  show the stats read from each item
 /gm errors  show recent errors
@@ -5617,8 +5496,8 @@ local function HandleSlash(msg)
     elseif a == "resetall" then Cal.Reset(true); Print("all combat measurements cleared")
     elseif (a == "solo" or a == "dungeon" or a == "raid") and not DB.contexts then
       Print("solo, dungeons and raids count together; /gm contexts on to keep them apart")
-    elseif a == "solo" or a == "dungeon" or a == "raid" then DB.calView = a; Print("Combat tab shows: " .. a)
-    elseif a == "auto" then DB.calView = nil; Print("Combat tab shows what you score items for")
+    elseif a == "solo" or a == "dungeon" or a == "raid" then DB.calView = a; Print("Measurements tab shows: " .. a)
+    elseif a == "auto" then DB.calView = nil; Print("Measurements tab shows what you score items for")
     elseif a == "apply" then
       if b == "on" or b == "off" then DB.calApply = (b == "on") else DB.calApply = (DB.calApply == false) end
       InvalidateUpgrades()
