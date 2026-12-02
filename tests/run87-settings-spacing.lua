@@ -48,3 +48,8 @@ for _, b in ipairs(UI.buttons) do
 end
 ok(top(firstBox) <= lastCheck - 24 - 10, string.format("first box (y=%s) crowds the last checkbox row (y=%s)", top(firstBox), lastCheck))
 print("run87 OK")
+
+-- footer: a short pointer to /gm help, not the diagnostics list
+local txt = UI.text()
+ok(txt:find("Type /gm help for all commands.", 1, true), "Settings footer does not say 'Type /gm help for all commands.'")
+ok(not txt:find("Diagnostics (debug", 1, true), "Settings footer still lists the diagnostics")
