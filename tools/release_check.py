@@ -4,6 +4,8 @@ the last stable release and the in-game checks, as tick boxes, collected from th
 
     release_check.py collect <candidate_tag>   (nightly, after the pre-release) open or update it
     release_check.py ready                     (issue event) print "yes <sha> <version>" or "no"
+    release_check.py cf-tag <version>          tag for the CurseForge upload (beta unless CF_RELEASE_TYPE=release)
+    release_check.py alpha-tag <nightly_tag>   tag for the nightly's CurseForge upload (Alpha)
 
 When Amnon ticks every box (or closes the issue as completed), ingame-check.yml tags the stable
 release from the candidate commit recorded in the issue.
@@ -114,10 +116,26 @@ def collect():
                  "--assignee", owner, "--body", body))
 
 
+def cf_tag(version, release_type=None):
+    """Tag the CurseForge packager sees: its name alone sets the file type there. Beta until the
+    repo variable CF_RELEASE_TYPE is 'release' (Amnon's call that the addon is stable)."""
+    return f"v{version}" if (release_type or "").strip().lower() == "release" else f"v{version}-beta"
+
+
+def alpha_tag(nightly_tag):
+    """Local tag the packager sees for a nightly: v0.31.0-beta.20261203 -> v0.31.0-alpha.20261203,
+    so CurseForge files it as Alpha (the GitHub pre-release keeps its -beta tag)."""
+    return nightly_tag.replace("-beta", "-alpha", 1)
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "collect":
         collect()
+    elif cmd == "cf-tag":
+        print(cf_tag(sys.argv[2], os.environ.get("CF_RELEASE_TYPE")))
+    elif cmd == "alpha-tag":
+        print(alpha_tag(sys.argv[2]))
     elif cmd == "ready":
         r = ready(os.environ.get("ISSUE_BODY", ""), os.environ.get("STATE_REASON"))
         print(f"yes {r[0]} {r[1]}" if r else "no")

@@ -44,6 +44,12 @@ ok(rc.log_range(["v0.30.0-beta.20261201"]) == rc.BASELINE + "..HEAD", "listed PR
 ok(rc.log_range([]) == rc.BASELINE + "..HEAD", "no tags: not from the baseline")
 ok(rc.log_range(["v0.31.0-beta.1", "v0.30.0", "v0.30.0-beta.1"]) == "v0.30.0..HEAD", "stable tag not used")
 
+# CurseForge file type: beta until Amnon sets CF_RELEASE_TYPE=release
+ok(rc.cf_tag("0.31.0") == "v0.31.0-beta", "unset CF_RELEASE_TYPE did not upload as beta")
+ok(rc.cf_tag("0.31.0", "beta") == "v0.31.0-beta", "CF_RELEASE_TYPE=beta did not upload as beta")
+ok(rc.cf_tag("0.31.0", "Release ") == "v0.31.0", "CF_RELEASE_TYPE=release did not upload as release")
+ok(rc.alpha_tag("v0.31.0-beta.20261203") == "v0.31.0-alpha.20261203", "nightly not uploaded as alpha")
+
 if fails:
     print("\n".join(fails))
     sys.exit(1)
