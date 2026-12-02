@@ -55,7 +55,7 @@ The **Weights** tab has an editor for individual stat weights. It starts locked;
 - `/gm contexts on|off`: keep solo, dungeon and raid measurements apart (default off: every fight counts together)
 - `/gm gear solo|dungeon|raid|auto`: with contexts on, what you are gearing for
 - `/gm mana auto|low|med|high`: how much mana matters to you
-- `/gm combat`: the Combat tab's measurements in chat
+- `/gm combat`: the Measurements tab in chat
 - `/gm log apply on|off`: whether measurements feed the weights
 - `/gm scale on|off`: whether ratings are worth more below 60
 - `/gm set <stat> <value>`, `/gm unset <stat>`, `/gm reset`: override weights (stats: str agi int sta spi ap sp critr critp hitr hitp expr expp haster mp5 pierce armor wdps)
@@ -105,7 +105,7 @@ Written for an off-spec healer: it reads the talents you actually have, so it wo
 - `+healing` and `+spell power` both count; spell damage on its own scores nothing.
 - Intellect is strong with Mental Quickness 2/2: 30% of it becomes healing power, on top of mana and spell crit.
 - Mana weights are a judgment call, not sim output — there is no published Forever resto sim. `/gm mana low|normal|high` moves them.
-- Not modeled: Chain Heal, overhealing, Healing Stream Totem, downranking. The Combat tab can't help either: the game's meter reports damage, not healing.
+- Not modeled: Chain Heal, overhealing, Healing Stream Totem, downranking. The Measurements tab can't help either: the game's meter reports damage, not healing.
 
 ## Picking a profile, and seeing all of them at once
 - **Shift-click the minimap button** for a menu of every profile your class has, plus Auto. The icon's tooltip lists all its clicks.
@@ -202,14 +202,16 @@ so GearMeter takes a copy each time you visit and uses that afterwards.
 ## What actually hit you (and what you hit)
 The combat log is closed to addons in Forever, but UNIT_COMBAT is a plain unit event and
 still works. It reports every incoming swing as a dodge, parry, block, miss or hit, so the
-Combat tab can show what *happened* rather than what your character sheet says *would*
+Measurements tab can show what *happened* rather than what your character sheet says *would*
 happen. A 4.5% dodge chance tells you nothing about whether anything is swinging at you.
 
 - **Incoming:** attacks taken per fight, and how many you dodged, parried, blocked, or
   that simply missed. Compared against your sheet's dodge + parry so the gap is visible.
-- **Your own hits**, counted on your current target: crit rate, biggest hit, biggest crit,
-  and how often the mob avoided you. Accurate solo; partial in a group, since it only
-  counts while the mob is your target.
+- **Your own hits**, counted on your current target: swings, crit rate, biggest hit,
+  biggest crit, and how often the mob avoided you. Counted only solo (outside dungeons
+  and raids, no group, no pet out): the game doesn't say whose hit landed on your target,
+  so in a group everyone's hits would count as yours. Counts from earlier versions,
+  which could hold other players' hits, are dropped.
 - **Improved Stormstrike is priced from this.** It resets off *your* dodges and parries, so
   to a damage build it is worth exactly as much as things actually swing at you. With no
   measurement the damage profiles value it at zero rather than assuming you are tanking;
@@ -227,21 +229,21 @@ Your own combat measurements are **not** cleared by a patch and still override t
 researched baseline. A patch does not make what you recorded about your own play untrue.
 
 ## Mana, buffs and healing measured from your play
-Phase 3 of the dynamic weights. The Combat tab already recorded these; now they feed the weights.
+Phase 3 of the dynamic weights. These are recorded after each fight and feed the weights.
 
 - **Mana.** How much mana limits you is measured, not set: mana left when a fight ends, time spent under 20%, and how much you had to get back before the next fight. Fight length is deliberately *not* part of it — blowing your bar to kill something fast is a short fight and a mana problem at the same time. `/gm mana auto` (default) or `low|med|high` to pin it yourself.
 - **Buff uptime.** Measured Shield Block uptime sets what block value is worth to a Protection Warrior (it used to be a hardcoded 70%), and Flurry, Lightning Shield and Heating Up do the same for their profiles.
-- **Healing.** If the game's meter reports healing on your client, the Combat tab shows where your healing went, and healing that doesn't grow with your gear (totems, Water Shield) lowers what healing power is worth.
-- **Fight length and the gap between fights** are recorded and shown on the Combat tab. Mana deliberately does not use them: a fast kill that empties your bar is a short fight and a mana problem at once.
+- **Healing.** If the game's meter reports healing on your client, healing that doesn't grow with your gear (totems, Water Shield) lowers what healing power is worth.
+- **Fight length and the gap between fights** are recorded (the Measurements tab shows combat time, fights and time per fight). Mana deliberately does not use them: a fast kill that empties your bar is a short fight and a mana problem at once.
 
 The Weights tab lists model vs measured vs used for every one of these.
 
 ## Weights that follow how you play
-The Combat tab records where your damage comes from, per character. By default every fight counts together; tick "Separate solo, dungeons, raids" in Settings (or `/gm contexts on`) to keep them apart. From 0.13 those measurements adjust your weights:
+GearMeter records where your damage comes from, per character. By default every fight counts together; tick "Separate solo, dungeons, raids" in Settings (or `/gm contexts on`) to keep them apart. From 0.13 those measurements adjust your weights:
 
 - **What is adjusted:** which school your spell damage is (Shadow / Fire / Nature ...), your pet's or demon's share, and for Enhancement the spell share. Crit, hit and haste values stay model-based (the game's meter has no hit or crit counts).
 - **When:** nothing under 5 minutes of combat, then gradually, fully from 30 minutes. Past 3 hours old data is halved, so recent play counts more.
-- **Which play your scores are for** (only with them kept apart): buttons on the Combat tab, or `/gm gear solo|dungeon|raid|auto`. Default is where you have fought the most. Scores do not change with where you are standing.
+- **Which play your scores are for** (only with them kept apart): buttons on the Measurements tab, or `/gm gear solo|dungeon|raid|auto`. Default is where you have fought the most. Scores do not change with where you are standing.
 - With them kept apart, if an item is an upgrade for one kind of play and a downgrade for another you have data for, the tooltip adds a line saying so.
 - The Weights tab lists model vs measured vs used. `/gm log apply off` goes back to the model only.
 
@@ -254,8 +256,8 @@ Hovering an equipped item shows what it's worth. `/gm doll on|off|adjusted|raw`.
 ## Minimap button
 Left-click opens the GearMeter window, right-click turns the character pane numbers on or off, drag moves it around the minimap. Works with minimap button collector addons. `/gm minimap off` hides it.
 
-## Combat tab (measurements)
-GearMeter measures how you actually play: where your damage comes from (read from the game's own damage meter after each fight, since WoW Forever doesn't let addons read the combat log), buff uptime and mana. Solo, dungeon and raid are kept apart, per character. For now it only shows the numbers; item scores don't use them yet. `/gm log reset`, `/gm log solo`, `dungeon`, `raid` or `auto`.
+## Measurements tab
+GearMeter measures how you actually play (damage sources from the game's own damage meter after each fight, buff uptime, mana) and adjusts your weights to it. The tab shows what hit you, your own hits (solo only), whether item scores are adjusted yet, and combat time, fights and time per fight with a confidence level. `/gm log reset` clears this character; with contexts on, `/gm log solo`, `dungeon`, `raid` or `auto` picks which play it shows.
 
 ## License
 MIT — see [LICENSE](LICENSE).
