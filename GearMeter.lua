@@ -5016,12 +5016,13 @@ local function BuildWindow()
   end
   local function Light(b, on) if on then b:LockHighlight() else b:UnlockHighlight() end end
 
-  -- "?" beside the bag-marks box (Baganator only): Baganator draws the marks itself, and only once
+  -- info icon beside the bag-marks box (Baganator only): Baganator draws the marks itself, and only once
   -- the player turns them on there, so the tooltip says where
   local bagHelp = CreateFrame("Button", "GearMeterOptBagsHelp", s)
-  bagHelp:SetSize(18, 18)
-  local q = bagHelp:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  q:SetPoint("CENTER"); q:SetText("(?)")
+  bagHelp:SetSize(16, 16)
+  -- the client's own info icon, as WoW Forever's ForeverForge addon uses it
+  bagHelp:SetNormalTexture("Interface\\FriendsFrame\\InformationIcon")
+  bagHelp:SetHighlightTexture("Interface\\FriendsFrame\\InformationIcon-Highlight", "ADD")
   bagHelp.tip = "To see the marks, enable GearMeter in Baganator's settings: pick it as the upgrade source for the arrow,"
     .. " and turn on the \"GearMeter: upgrade %\" corner icon for the number."
   bagHelp:SetScript("OnEnter", function(self)

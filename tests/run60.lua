@@ -14,6 +14,9 @@ local A = __EC_ALL()
 H.fire("PLAYER_LOGIN")
 ok(registered.plugin and registered.corner, "setup: addon did not register with Baganator at login")
 
+-- record button textures (the mock ignores them otherwise)
+local Frame = getmetatable(CreateFrame("Frame"))
+Frame.SetNormalTexture = function(self, t) rawset(self, "__normal", t) end
 UI.slash("")
 ok(GearMeterFrame and GearMeterFrame:IsShown(), "/gm did not open the window")
 A.SetTab(1); A.RefreshWindow()
@@ -23,6 +26,8 @@ ok(GearMeterOptBags and UI.visible(GearMeterOptBags), "setup: Settings section m
 ok(not txt:lower():find("baganator", 1, true), "the Baganator note is still a text line in Settings")
 local help = GearMeterOptBagsHelp
 ok(help and UI.visible(help), "no visible '?' beside the bag-marks setting")
+ok(rawget(help, "__normal") == "Interface\\FriendsFrame\\InformationIcon",
+  "the help button is not the client's info icon: " .. tostring(rawget(help, "__normal")))
 local said = {}
 GameTooltip.SetText = function(_, t) said[#said + 1] = t end
 GameTooltip.AddLine = function(_, t) said[#said + 1] = t end
