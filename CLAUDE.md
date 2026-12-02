@@ -71,13 +71,15 @@ The spec session writes these into the issue body, then labels it `ready`:
    `- [ ]` items Amnon can do in a minute each. Once the review approved (Opus for
    `hard`), add label `reviewed`: that label is the approval, and `automerge.yml` merges
    when CI is green. Never add it while a finding is open.
-6. **Candidate** (nightly, `release.yml`): packages main as a GitHub pre-release (never
-   CurseForge), `deploy-local.yml` installs it on the PC through `tools/deploy.ps1`, and
+6. **Candidate** (nightly, `release.yml`): packages main as a GitHub pre-release and uploads
+   it to CurseForge as Alpha (Amnon installs it with the CurseForge app on Alpha), and
    `tools/release_check.py` opens or updates the one `in-game` issue: what changed, plus
    every merged PR's checks as tick boxes, assigned to Amnon.
 7. **In-game check** (Amnon): ticking the last box, or closing the issue as completed,
    runs `ingame-check.yml`: bumps `.toc` on the candidate commit, tags `vX.Y.0`, merges
-   it back to main, publishes the release and uploads it to CurseForge. A failed check:
+   it back to main, publishes the release and uploads it to CurseForge as Beta (Release once the
+   repo variable `CF_RELEASE_TYPE=release`; Amnon can also flip a file on its CurseForge
+   page). A failed check:
    he comments `bug: ...` on the issue and `ingame-bug.yml` files it as a bug (`bug`,
    `inbox`). Other comments are just comments.
 
@@ -85,7 +87,8 @@ The spec session writes these into the issue body, then labels it `ready`:
 
 - Commit and push only on a branch, never to `main`. Merge only per step 5; tag only per
   step 7.
-- Never deploy by copying into AddOns; only `tools/deploy.ps1`. On a hash MISMATCH or
+- Never deploy by copying into AddOns; Amnon installs builds with the CurseForge app, and the
+  only scripted install is `tools/deploy.ps1` (run by hand). On a hash MISMATCH or
   deploy failure, report verbatim and stop.
 - Merge conflicts: merge main into the branch (no rebase or force-push of a pushed
   branch), keep both intents, rerun the suite. Semantic conflict: `needs-human`.
