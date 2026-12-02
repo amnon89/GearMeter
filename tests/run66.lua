@@ -29,7 +29,7 @@ CreateFrame = function() return Proxy() end
 C_Timer = { After = function() end }
 GetTime = function() return 1 end
 IsInInstance = function() return false, "none" end
-UnitGUID = function() return "P" end; UnitExists = function() return true end
+UnitGUID = function() return "P" end; UnitExists = function(u) return u ~= "pet" end -- solo, no pet: own hits are counted
 
 H.set("SHAMAN", "Dwarf", 30, 300, 40, 150)
 local secret = false

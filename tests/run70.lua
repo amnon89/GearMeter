@@ -49,32 +49,30 @@ local function tab()
   return (A.Cal.Tab(key, prof, A.GetChar(prof)):gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r",""))
 end
 
+-- The Measurements tab no longer shows Flurry (issue: trimmed tab); uptime is still
+-- recorded because the weights read it. Checked on the stored numbers.
+local function flurry()
+  local st = A.Cal.Store(false)
+  local n = st.buffN and st.buffN.Flurry or 0
+  return n, st.buffs.Flurry
+end
 -- Scenario 1: readable, up half the ticks
 secret = false
 fights(4, 60, true)
-local t = tab()
-local pct = t:match("Flurry up=(%d+)%%")
-assert(pct, "criterion 1: Combat tab has no 'Flurry up=NN%' line")
-pct = tonumber(pct)
-assert(pct >= 40 and pct <= 60, "criterion 1: Flurry up=" .. pct .. "% expected about 50")
-local b = A.Cal.Store(false).buffs.Flurry
+local n, b = flurry()
+assert(n > 0, "criterion 1: no Flurry samples recorded")
 assert(type(b) == "number" and b > 0, "criterion 1: stored buffs.Flurry should be a number > 0, got " .. tostring(b))
-local frac = t:match("@@bar~Flurry~[^\n]*")
-assert(frac, "criterion 2: no '@@bar~Flurry~' line in Buff uptime section")
-local nums = {}
-for n in frac:gmatch("%d*%.%d+") do nums[#nums+1] = tonumber(n) end
-local ok = false
-for _, n in ipairs(nums) do if n > 0.4 and n < 0.6 then ok = true end end
-assert(ok, "criterion 2: Flurry bar fraction not around 0.5: " .. frac)
+local f = b / n
+assert(f > 0.4 and f < 0.6, "criterion 2: Flurry uptime " .. f .. " expected about 0.5")
+assert(not tab():find("Flurry", 1, true), "Measurements tab should not show Flurry any more")
 assert(#A.Errs() == 0, "criterion 4: errors after scenario 1: " .. tostring(A.Errs()[1]))
 
--- Scenario 3: hidden in combat, never visible
+-- Scenario 3: hidden in combat, never visible: no samples, never a false 0%
 A.Cal.Reset()
 secret, flurryUp = true, false
 fights(4, 60, false)
-t = tab()
-assert(not t:find("Flurry up=0%%"), "criterion 3: tab claims 'Flurry up=0%' while buff is hidden")
-assert(t:find("Flurry up=hidden in combat", 1, true), "criterion 3: tab lacks 'Flurry up=hidden in combat'")
-assert(A.Cal.Store(false).buffs.Flurry == nil, "criterion 3: buffs.Flurry should stay nil, got " .. tostring(A.Cal.Store(false).buffs.Flurry))
+n, b = flurry()
+assert(n == 0, "criterion 3: hidden Flurry must not be sampled as down, got " .. n .. " samples")
+assert(b == nil, "criterion 3: buffs.Flurry should stay nil, got " .. tostring(b))
 assert(#A.Errs() == 0, "criterion 4: errors after scenario 3: " .. tostring(A.Errs()[1]))
 print("run70 ok")
