@@ -70,7 +70,7 @@ ok(tabs[3]:GetChecked() == true and tabs[1]:GetChecked() == false, "tab 3 is not
 ok(win.pageTitle and win.pageTitle:GetText() == "Weights", "page heading is not 'Weights'")
 rawget(tabs[6], "__up")(tabs[6], "LeftButton", true)
 ok(tabs[6]:GetChecked() == true and tabs[3]:GetChecked() == false, "clicking tab 6 did not check it")
-ok(win.pageTitle:GetText() == "Combat", "page heading did not follow the click")
+ok(win.pageTitle:GetText() == "Measurements", "page heading did not follow the click")
 rawget(tabs[2], "__up")(tabs[2], "RightButton", true)
 ok(tabs[6]:GetChecked() == true, "a right click switched tabs")
 
