@@ -5063,7 +5063,8 @@ local function BuildWindow()
     Check("GearMeterOptMinimap", "Minimap button", function() return DB.minimap ~= false end, function(v) f.Run("minimap " .. OnOff(v)) end),
     Check("GearMeterOptScale", "Ratings worth more below 60", function() return DB.scale end, function(v) f.Run("scale " .. OnOff(v)) end),
     Check("GearMeterOptCalApply", "Adjust weights to measurements", function() return DB.calApply ~= false end, function(v) f.Run("log apply " .. OnOff(v)) end),
-    Check("GearMeterOptContexts", "Separate solo, dungeons, raids", function() return DB.contexts end, function(v) f.Run("contexts " .. OnOff(v)) end),
+    -- the solo/dungeon/raid split (DB.contexts, default off) is hidden on purpose: no box here,
+    -- not in /gm help or the README. /gm contexts on brings it back.
   }
   local dollReset = Btn(s, "GearMeterOptDollReset", "Reset character pane position", 220, function() f.Run("doll reset") end)
 
@@ -5551,8 +5552,6 @@ local function HandleSlash(msg)
 /gm trace on||off  record raw swing and cast events, then /gm trace to read them
 /gm gearset  which equipment set each profile is judged against
 /gm gearset <profile> <set name>||auto  bind one by hand, or back to matching by name
-/gm contexts on||off  keep solo, dungeon and raid measurements apart (default off: one pool)
-/gm gear solo||dungeon||raid||auto  with contexts on: which kind of play your item scores are for
 /gm log apply on||off  adjust weights to your combat measurements
 /gm mana auto||low||med||high  how much mana matters (auto = measured from whether you actually run dry)
 /gm scale on||off  ratings worth more below 60
@@ -5562,7 +5561,7 @@ local function HandleSlash(msg)
 /gm tank <0-100>  tank profile: % survival vs threat (default 50; Protection Warrior 45)
 /gm doll on||off||reset  character pane numbers, reset the panel position
 /gm minimap on||off  show or hide the minimap button
-/gm log reset||resetall||solo||dungeon||raid||auto  combat measurements (Combat tab)
+/gm log reset||resetall  combat measurements (Combat tab)
 /gm talents  re-read the talent data
 /gm debug  show the stats read from each item
 /gm errors  show recent errors

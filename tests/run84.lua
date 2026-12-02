@@ -20,20 +20,18 @@ ok(Cal.Context() == nil, "split off: battlegrounds are recorded")
 DB.gearFor = { [A.CharKey and A.CharKey() or "Tester-PvE"] = "raid" }
 ok(Cal.GearCtx(KEY) == "solo", "split off: scores follow a saved raid pick")
 
--- off: no pickers in Settings or on the Combat tab, the toggle is there
+-- off: no pickers in Settings or on the Combat tab
 UI.slash("")
 A.SetTab(1); A.RefreshWindow()
-ok(GearMeterOptContexts and UI.visible(GearMeterOptContexts), "no visible contexts checkbox")
-ok(GearMeterOptContexts:GetChecked() == false, "contexts checkbox starts checked")
 ok(not UI.visible(GearMeterOptGear_solo), "split off: Settings still shows Score items for")
 A.SetTab(6); A.RefreshWindow()
 ok(not GearMeterFrame.gearRow:IsShown(), "split off: Combat tab still shows Score items for")
 ok(not UI.text():find("Solo, dungeon and raid are kept apart", 1, true), "split off: Combat tab says contexts are kept apart")
 
--- on: the checkbox turns the whole feature back
+-- on: /gm contexts on turns the whole feature back
 A.SetTab(1); A.RefreshWindow()
-UI.check(GearMeterOptContexts, true)
-ok(DB.contexts == true, "checking the box did not turn the split on")
+A.HandleSlash("contexts on")
+ok(DB.contexts == true, "/gm contexts on did not turn the split on")
 A.RefreshWindow()
 ok(UI.visible(GearMeterOptGear_solo), "split on: Settings hides Score items for")
 IsInInstance = function() return true, "party" end
