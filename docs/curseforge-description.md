@@ -2,11 +2,15 @@
 
 ## What you get
 
-- **Tooltip score** for the hovered item against your equipped one. Hold **Shift** for a stat-by-stat breakdown.
-- **Bag marks** on items that are at least a 1% upgrade (threshold adjustable). Works with Baganator (its upgrade arrow and a corner % readout) and with the default bags.
-- **A window (`/gm`)** that explains the math instead of hiding it: your detected profile, current stat weights and recommended stat priority, which talents change the numbers, and a per-item Explain tab. Every option is in its Settings tab.
-- **Talent and racial aware.** Talents that change stat values and racial passives are counted automatically.
-- **Manual overrides** for any stat weight, if you disagree with the model.
+**Tooltip score** for the hovered item against your equipped one. Hold **Shift** for a stat-by-stat breakdown.
+
+**Bag marks** on items that are at least a 1% upgrade (threshold adjustable). Works with Baganator (its upgrade arrow and a corner % readout) and with the default bags.
+
+**A window (`/gm`)** that explains the math instead of hiding it: your detected profile, current stat weights and recommended stat priority, which talents change the numbers, and a per-item Explain tab. Every option is in its Settings tab.
+
+**Talent and racial aware.** Talents that change stat values and racial passives are counted automatically.
+
+**Manual overrides** for any stat weight, if you disagree with the model.
 
 ## Reading the tooltip
 
@@ -23,9 +27,11 @@ The profile is picked from your class plus the talent tree with the most points 
 
 ## What is not counted
 
-- Enchants (they stay on your old item), set bonuses, "Use:" effects and chance-on-hit procs. The tooltip tells you when an item has one.
-- Items your class can't wear or wield are skipped.
-- Hit and expertise above your cap.
+**Enchants** (they stay on your old item), **set bonuses**, **"Use:" effects** and **chance-on-hit procs**. The tooltip tells you when an item has one.
+
+**Hit and expertise above your cap.**
+
+Items your class can't wear or wield are skipped.
 
 ## How it works, honestly
 
