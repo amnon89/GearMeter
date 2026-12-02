@@ -50,6 +50,13 @@ ok(rc.cf_tag("0.31.0", "beta") == "v0.31.0-beta", "CF_RELEASE_TYPE=beta did not 
 ok(rc.cf_tag("0.31.0", "Release ") == "v0.31.0", "CF_RELEASE_TYPE=release did not upload as release")
 ok(rc.alpha_tag("v0.31.0-beta.20261203") == "v0.31.0-alpha.20261203", "nightly not uploaded as alpha")
 
+# builds reach the PC through the CurseForge app: no workflow waits on a self-hosted runner
+# (deploy-local.yml queued forever on amnon-pc, which never had one)
+wf = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".github", "workflows")
+for name in os.listdir(wf):
+    ok("self-hosted" not in open(os.path.join(wf, name), encoding="utf-8").read(),
+       f"{name} needs a self-hosted runner")
+
 if fails:
     print("\n".join(fails))
     sys.exit(1)

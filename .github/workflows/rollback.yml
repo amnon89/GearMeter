@@ -2,7 +2,8 @@ name: Rollback
 # partial: revert named PRs (plus PRs that declare "Depends on #N" of them, newest first) via a revert PR that
 #          goes through the normal gate; a conflicting revert becomes a fix-forward issue instead.
 # full:    re-publish the zip of the latest STABLE release (never a pre-release) and mark the bad build withdrawn.
-# Both then reach the PC through deploy-local.yml (release published) and wowsync.
+# Neither reaches CurseForge or the PC by itself: install an older file with the CurseForge app,
+# or the rolled-back build with tools/deploy.ps1.
 on:
   workflow_dispatch:
     inputs:
