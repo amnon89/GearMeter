@@ -5036,7 +5036,7 @@ local function BuildWindow()
     GameTooltip:Show()
   end)
   bagHelp:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  local note = Lbl(s, GRAY .. "Diagnostics (debug, trace, probe, errors) and every setting above: /gm help|r")
+  local note = Lbl(s, GRAY .. "Type /gm help for all commands.|r")
 
   -- danger zone: each button only asks; the command runs when the player accepts
   local RED = "|cffe3725f"
