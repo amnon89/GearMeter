@@ -37,7 +37,7 @@ Type `/gm` to open the GearMeter window:
 - **Weights** also shows a recommended stat priority for your character right now
 
 ## Settings
-The **Settings** tab holds every option, so you rarely need chat commands: tick boxes for the addon, bag marks, character pane numbers, minimap button, level scaling, combat measurements and keeping solo, dungeons and raids apart (off by default); number boxes for the bag-mark threshold, tank mix and equipment set (press Enter or click away to apply; bad input is ignored); buttons for the profile, what you score items for (only with solo/dungeons/raids kept apart), mana importance and resetting the character pane panel position. Changes made by chat commands show up in the window too.
+The **Settings** tab holds every option, so you rarely need chat commands: tick boxes for the addon, bag marks, character pane numbers, minimap button, level scaling and combat measurements; number boxes for the bag-mark threshold, tank mix and equipment set (press Enter or click away to apply; bad input is ignored); buttons for the profile, mana importance and resetting the character pane panel position. Changes made by chat commands show up in the window too.
 
 A collapsed **Danger zone** at the bottom holds the things that delete data: clearing combat measurements (this character or all) and clearing manual weights. Each one asks you to confirm first, in plain words, and can't be undone.
 
@@ -52,8 +52,6 @@ The **Weights** tab has an editor for individual stat weights. It starts locked;
 - `/gm profile auto|enhancement|enhtank|healing|protection|elemental|feral|affliction|destruction|combat|beastmastery|fire` (or Shift-click the minimap button)
 - `/gm gearset`: which equipment set each profile is judged against
 - `/gm gearset <profile> <set name>|auto`: bind one by hand, or give it back to name matching
-- `/gm contexts on|off`: keep solo, dungeon and raid measurements apart (default off: every fight counts together)
-- `/gm gear solo|dungeon|raid|auto`: with contexts on, what you are gearing for
 - `/gm mana auto|low|med|high`: how much mana matters to you
 - `/gm combat`: the Measurements tab in chat
 - `/gm log apply on|off`: whether measurements feed the weights
@@ -239,12 +237,10 @@ Phase 3 of the dynamic weights. These are recorded after each fight and feed the
 The Weights tab lists model vs measured vs used for every one of these.
 
 ## Weights that follow how you play
-GearMeter records where your damage comes from, per character. By default every fight counts together; tick "Separate solo, dungeons, raids" in Settings (or `/gm contexts on`) to keep them apart. From 0.13 those measurements adjust your weights:
+GearMeter records where your damage comes from, per character. From 0.13 those measurements adjust your weights:
 
 - **What is adjusted:** which school your spell damage is (Shadow / Fire / Nature ...), your pet's or demon's share, and for Enhancement the spell share. Crit, hit and haste values stay model-based (the game's meter has no hit or crit counts).
 - **When:** nothing under 5 minutes of combat, then gradually, fully from 30 minutes. Past 3 hours old data is halved, so recent play counts more.
-- **Which play your scores are for** (only with them kept apart): buttons on the Measurements tab, or `/gm gear solo|dungeon|raid|auto`. Default is where you have fought the most. Scores do not change with where you are standing.
-- With them kept apart, if an item is an upgrade for one kind of play and a downgrade for another you have data for, the tooltip adds a line saying so.
 - The Weights tab lists model vs measured vs used. `/gm log apply off` goes back to the model only.
 
 ## Character pane
@@ -257,7 +253,7 @@ Hovering an equipped item shows what it's worth. `/gm doll on|off|adjusted|raw`.
 Left-click opens the GearMeter window, right-click turns the character pane numbers on or off, drag moves it around the minimap. Works with minimap button collector addons. `/gm minimap off` hides it.
 
 ## Measurements tab
-GearMeter measures how you actually play (damage sources from the game's own damage meter after each fight, buff uptime, mana) and adjusts your weights to it. The tab shows what hit you, your own hits (solo only), whether item scores are adjusted yet, and combat time, fights and time per fight with a confidence level. `/gm log reset` clears this character; with contexts on, `/gm log solo`, `dungeon`, `raid` or `auto` picks which play it shows.
+GearMeter measures how you actually play (damage sources from the game's own damage meter after each fight, buff uptime, mana) and adjusts your weights to it. The tab shows what hit you, your own hits (solo only), whether item scores are adjusted yet, and combat time, fights and time per fight with a confidence level. `/gm log reset` clears this character.
 
 ## License
 MIT — see [LICENSE](LICENSE).
