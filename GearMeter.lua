@@ -4997,22 +4997,26 @@ local function BuildWindow()
   for _, k in ipairs(ClassProfiles()) do
     profSpecs[#profSpecs + 1] = { "GearMeterOptProfile_" .. k, PROFILES[k].name, "profile " .. k, k }
   end
-  local gProf = Group("Profile (which spec scores your gear)", true, 126, 4, profSpecs)
-  local gGear = Group("Score items for", true, 100, 5, {
+  local gProf = Group("Profile (which spec scores your gear)", true, 176, 3, profSpecs)
+  local gGear = Group("Score items for", true, 130, 4, {
     { "GearMeterOptGear_auto", "Auto", "gear auto", "auto" }, { "GearMeterOptGear_solo", "Solo", "gear solo", "solo" },
     { "GearMeterOptGear_dungeon", "Dungeons", "gear dungeon", "dungeon" }, { "GearMeterOptGear_raid", "Raids", "gear raid", "raid" } })
-  local gMana = Group("How much mana matters", false, 100, 5, {
+  local gMana = Group("How much mana matters", false, 130, 4, {
     { "GearMeterOptMana_auto", "Auto", "mana auto", "auto" }, { "GearMeterOptMana_low", "Low", "mana low", "low" },
     { "GearMeterOptMana_med", "Medium", "mana med", "med" }, { "GearMeterOptMana_high", "High", "mana high", "high" } })
+  -- vertical rhythm of the Settings tab: a row of checkboxes or boxes, a row of buttons, and the
+  -- gap above each section (group heading, the boxes, the reset button, the footer)
+  local SP = { check = 28, row = 30, button = 28, section = 14 }
   local function PlaceGroup(g, show, y)
     g.lbl:SetShown(show)
     for _, b in ipairs(g.btns) do b:SetShown(show) end
     if not show then return y end
+    y = y - SP.section
     Pos(s, g.lbl, 4, y); y = y - 20
     for i, b in ipairs(g.btns) do
-      Pos(s, b, 4 + ((i - 1) % g.per) * (g.w + 4), y - math.floor((i - 1) / g.per) * 25)
+      Pos(s, b, 4 + ((i - 1) % g.per) * (g.w + 4), y - math.floor((i - 1) / g.per) * SP.button)
     end
-    return y - math.ceil(#g.btns / g.per) * 25 - 6
+    return y - math.ceil(#g.btns / g.per) * SP.button
   end
   local function Light(b, on) if on then b:LockHighlight() else b:UnlockHighlight() end end
 
@@ -5062,7 +5066,7 @@ local function BuildWindow()
     for i, cb in ipairs(checks) do
       Pos(s, cb, (i % 2 == 1) and 0 or 270, y)
       cb:SetChecked(cb.get() and true or false)
-      if i % 2 == 0 or i == #checks then y = y - 26 end
+      if i % 2 == 0 or i == #checks then y = y - SP.check end
     end
     local bag = (Baganator and Baganator.API) and true or false
     bagHelp:SetShown(bag)
@@ -5070,7 +5074,7 @@ local function BuildWindow()
       local l = GearMeterOptBags.lbl
       bagHelp:ClearAllPoints(); bagHelp:SetPoint("LEFT", l, "LEFT", (l:GetStringWidth() or 0) + 4, 0)
     end
-    y = y - 4
+    y = y - SP.section + 6
     if prof then
       setRow.lbl:SetText("Equipment set for " .. prof.name
         .. (SetChoice(key) and " (your choice; blank = match by name)" or " (matched by name)"))
@@ -5079,9 +5083,11 @@ local function BuildWindow()
       local show = prof ~= nil or not r.scoring
       r.lbl:SetShown(show); r.box:SetShown(show)
       if show then
-        Pos(s, r.lbl, 4, y - 3); Pos(s, r.box, 300, y)
+        -- a label that wraps (the equipment-set one) gets the room it needs
+        local lh = r.lbl:GetStringHeight() or 12
+        Pos(s, r.lbl, 4, y - 4); Pos(s, r.box, 300, y)
         if not r.box:HasFocus() then r.box:SetText(r.box.get()) end
-        y = y - 26
+        y = y - math.max(SP.row, lh + 14)
       end
     end
     y = PlaceGroup(gProf, prof ~= nil, y)
@@ -5107,14 +5113,15 @@ local function BuildWindow()
       Light(b, (b.opt == "auto" and auto) or (not auto and ((b.opt == "low" and mc <= 0.005)
         or (b.opt == "med" and mc > 0.005 and mc <= 0.015) or (b.opt == "high" and mc > 0.015))))
     end
-    Pos(s, dollReset, 4, y); y = y - 30
-    Pos(s, note, 4, y); y = y - note:GetStringHeight() - 8
+    y = y - SP.section
+    Pos(s, dollReset, 4, y); y = y - 22 - SP.section
+    Pos(s, note, 4, y); y = y - note:GetStringHeight() - 10
     Pos(s, dangerToggle, 4, y)
     dangerToggle:SetText(RED .. (f.dangerOpen and "Danger zone (hide)" or "Danger zone (show)") .. "|r")
-    y = y - 26
+    y = y - SP.button
     for i, b in ipairs(dangerBtns) do
       b:SetShown(f.dangerOpen)
-      if f.dangerOpen then Pos(s, b, 20, y); y = y - 26 end
+      if f.dangerOpen then Pos(s, b, 20, y); y = y - SP.button end
     end
     f.settingsH = -y + 4
     s:SetHeight(f.settingsH)
