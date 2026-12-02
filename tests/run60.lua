@@ -14,14 +14,25 @@ local A = __EC_ALL()
 H.fire("PLAYER_LOGIN")
 ok(registered.plugin and registered.corner, "setup: addon did not register with Baganator at login")
 
+-- record button textures (the mock ignores them otherwise)
+local Frame = getmetatable(CreateFrame("Frame"))
+Frame.SetNormalTexture = function(self, t) rawset(self, "__normal", t) end
 UI.slash("")
 ok(GearMeterFrame and GearMeterFrame:IsShown(), "/gm did not open the window")
 A.SetTab(1); A.RefreshWindow()
 local txt = UI.text()
 ok(GearMeterOptBags and UI.visible(GearMeterOptBags), "setup: Settings section missing")
-local line
-for l in (txt .. "\n"):gmatch("(.-)\n") do if l:lower():find("baganator", 1, true) then line = l end end
-ok(line, "criterion 3: Overview Settings has no line mentioning Baganator")
-ok(line:lower():find("enable", 1, true) or line:lower():find("settings", 1, true),
-  "criterion 3: Baganator line does not tell the player to enable it in Baganator's settings: " .. line)
+-- the Baganator hint is a "?" beside the bag-marks box, not a line of text
+ok(not txt:lower():find("baganator", 1, true), "the Baganator note is still a text line in Settings")
+local help = GearMeterOptBagsHelp
+ok(help and UI.visible(help), "no visible '?' beside the bag-marks setting")
+ok(rawget(help, "__normal") == "Interface\\FriendsFrame\\InformationIcon",
+  "the help button is not the client's info icon: " .. tostring(rawget(help, "__normal")))
+local said = {}
+GameTooltip.SetText = function(_, t) said[#said + 1] = t end
+GameTooltip.AddLine = function(_, t) said[#said + 1] = t end
+help:GetScript("OnEnter")(help)
+local tip = table.concat(said, " "):lower()
+ok(tip:find("baganator", 1, true) and tip:find("enable", 1, true) and tip:find("upgrade %", 1, true),
+  "the '?' tooltip does not tell the player to enable GearMeter in Baganator: " .. tip)
 print("run60 ok")
