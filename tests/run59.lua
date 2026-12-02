@@ -68,7 +68,7 @@ end)
 
 -- criterion 3 (negative half): no Baganator, no Baganator line
 section(function()
-  ok(GearMeterOptBags and UI.text():find("Settings", 1, true), "criterion 3 setup: Settings section missing")
+  ok(GearMeterOptBags and UI.visible(GearMeterOptBags), "criterion 3 setup: Settings section missing")
   ok(not UI.text():lower():find("baganator", 1, true), "criterion 3: Baganator line shown although Baganator is absent")
 end)
 

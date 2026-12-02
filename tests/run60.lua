@@ -18,7 +18,7 @@ UI.slash("")
 ok(GearMeterFrame and GearMeterFrame:IsShown(), "/gm did not open the window")
 A.SetTab(1); A.RefreshWindow()
 local txt = UI.text()
-ok(txt:find("Settings", 1, true), "setup: Settings section missing")
+ok(GearMeterOptBags and UI.visible(GearMeterOptBags), "setup: Settings section missing")
 local line
 for l in (txt .. "\n"):gmatch("(.-)\n") do if l:lower():find("baganator", 1, true) then line = l end end
 ok(line, "criterion 3: Overview Settings has no line mentioning Baganator")

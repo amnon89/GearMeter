@@ -28,7 +28,7 @@ The profile is picked automatically from your class and the talent tree with the
 
 ## Learn how it works
 Type `/gm` to open the GearMeter window:
-- **Overview**: what the tooltip means, what's not counted, how far to trust it
+- **Settings**: every option (see below)
 - **Character**: your detected profile, stats, hit and caps
 - **Weights**: what each stat is worth to you right now, and why
 - **Talents**: which of your talents change the math
@@ -37,7 +37,7 @@ Type `/gm` to open the GearMeter window:
 - **Weights** also shows a recommended stat priority for your character right now
 
 ## Settings
-The **Overview** tab has a Settings section, so you rarely need chat commands: tick boxes for the addon, bag marks, character pane numbers, minimap button, level scaling, combat measurements and keeping solo, dungeons and raids apart (off by default); number boxes for the bag-mark threshold, tank mix and equipment set (press Enter or click away to apply; bad input is ignored); buttons for the profile, what you score items for (only with solo/dungeons/raids kept apart), mana importance and resetting the character pane panel position. Changes made by chat commands show up in the window too.
+The **Settings** tab holds every option, so you rarely need chat commands: tick boxes for the addon, bag marks, character pane numbers, minimap button, level scaling, combat measurements and keeping solo, dungeons and raids apart (off by default); number boxes for the bag-mark threshold, tank mix and equipment set (press Enter or click away to apply; bad input is ignored); buttons for the profile, what you score items for (only with solo/dungeons/raids kept apart), mana importance and resetting the character pane panel position. Changes made by chat commands show up in the window too.
 
 A collapsed **Danger zone** at the bottom holds the things that delete data: clearing combat measurements (this character or all) and clearing manual weights. Each one asks you to confirm first, in plain words, and can't be undone.
 
