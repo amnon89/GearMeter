@@ -134,6 +134,7 @@ flush()
 ok(count() == 4, "zoning recorded a diff")
 ok(Q.snap[2] == neck2, "zoning did not refresh the snapshot")
 
+Q.grace = nil   -- the login grace (#159) is not what this section tests; the mock clock never advances
 -- uncached item: retried once, then dropped
 local unk = "|Hitem:7699:0|h[7699]|h"
 E[6] = unk
