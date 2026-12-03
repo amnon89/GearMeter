@@ -6599,11 +6599,13 @@ local function BuildWindow()
   local function Drop(label, name, scoring, w, specs)
     local d = { lbl = Lbl(s, label, nil, 290), scoring = scoring, w = w, opts = {}, open = false }
     d.btn = Btn(s, name, "", w, function() d.open = not d.open; SafeCall("window", RefreshWindow) end, 24)
-    d.menu = CreateFrame("Frame", nil, s)
+    d.menu = CreateFrame("Frame", nil, s, BackdropTemplateMixin and "BackdropTemplate" or nil)
     d.menu:SetFrameStrata("DIALOG"); d.menu:SetSize(w + 8, #specs * 24 + 8)
-    d.menu:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    if d.menu.SetBackdrop then d.menu:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
       edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-    d.menu:SetBackdropColor(0, 0, 0, 1); d.menu:Hide()
+      d.menu:SetBackdropColor(0, 0, 0, 1)
+    end
+    d.menu:Hide()
     for i, sp in ipairs(specs) do
       local b = Btn(d.menu, sp[1], sp[2], w, function() d.open = false; f.Run(sp[3]) end, 22)
       b:SetPoint("TOPLEFT", d.menu, "TOPLEFT", 4, -4 - (i - 1) * 24)
