@@ -65,7 +65,7 @@ def main():
     print(f"{len(run_files) - len(failures)}/{len(run_files)} regression tests passed.")
 
     checks_failed = False
-    for check in ["check_locals.py", "check_client_globals.py","check_crit.py", "check_pipes.py", "test_ci_gates.py", "test_rename.py", "test_map.py", "test_release_check.py", "test_automerge.py", "test_discord_bugs.py"]:
+    for check in ["check_locals.py", "check_client_globals.py","check_crit.py", "check_pipes.py", "test_ci_gates.py", "test_rename.py", "test_map.py", "test_release_check.py", "test_automerge.py", "test_discord_bugs.py", "test_public_tree.py"]:
         r = subprocess.run([sys.executable, os.path.join(HERE, check), ADDON_LUA],
                            capture_output=not VERBOSE, text=True)
         if r.returncode != 0:
