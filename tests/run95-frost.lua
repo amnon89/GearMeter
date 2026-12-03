@@ -48,7 +48,8 @@ local function setTalents(t)
   A.ResetTalents(); A.Invalidate()
 end
 local function auto() A.HandleSlash("profile auto"); A.Invalidate() end
-local function setup(level, talents, sp, race)
+local function setup(level, talents, sp, race, crit)
+  CRIT = crit or 20
   setTalents(talents)
   for k in pairs(E) do E[k] = nil end
   DB.cal = {}; DB.contexts = nil; DB.gearFor = nil
@@ -120,13 +121,11 @@ end)
 -- 3: the draft's reference character (§6): Gnome, 600 spell damage, 18.2% crit, 6% gear hit +
 -- Precision 3, 18/0/33, raid boss, /gm mana low. Tolerances are the draft's own (§12.3).
 section("3 (reference level 60 raid character)", function()
-  CRIT = 18.2
-  setup(60, REF, 600, "Gnome")
+  setup(60, REF, 600, "Gnome", 18.2)
   gearHit("INVTYPE_HEAD", 1, 3); gearHit("INVTYPE_HAND", 10, 3)
   DB.manaCare = 0.005
   A.Invalidate()
   local w, D, c = weigh()
-  CRIT = 20
   within(c.hitNow, 12, 1e-9, "hit now (6% gear + 6% Precision)")
   within(w.hitp, 16.2, 0.6, "1% hit")
   within(w.critp, 8.9, 0.4, "1% crit")
@@ -144,10 +143,8 @@ end)
 
 -- 4: level 30 solo: Precision 2 and Ice Shards, no Shatter yet
 section("4 (level 30 solo weights)", function()
-  CRIT = 7
-  setup(30, { Precision = 1, ["Ice Shards"] = 5, ["Improved Frostbolt"] = 5 }, 60)
+  setup(30, { Precision = 1, ["Ice Shards"] = 5, ["Improved Frostbolt"] = 5 }, 60, nil, 7)
   local w, D, c = weigh()
-  CRIT = 20
   ok(c.hitNow == 2 and A.Caps("frost", select(2, A.ActiveProfile())) == 4, "setup: expected 2% hit under a 4% cap")
   for _, k in ipairs({ "sp", "sp_Frost", "int", "spi", "mp5", "critp", "critr", "hitp", "hitr", "haster", "pierce" }) do
     ok(finite(w[k]) and w[k] > 0, "level 30 weight '" .. k .. "' should be positive and finite, got " .. tostring(w[k]))
@@ -268,14 +265,45 @@ section("8 (encounters)", function()
   c.cal = { ctx = "raid", b = 1, srcShare = { Frostbolt = 0.7, Shoot = 0.3 } }
   local wo, Do = prof.weights(c, 0.03)
   ok(wo.pierce / (Do / 100) < 0.185, "an unknown spell should lower piercing below 0.185 per %")
+  -- Fireball and Scorch scale with spell power and count as Fire, not as 'other'
+  c.cal = { ctx = "raid", b = 1, srcShare = { Frostbolt = 0.5, Fireball = 0.4, Scorch = 0.1 } }
+  local wf, Df = prof.weights(c, 0.03)
+  ok(wf.sp_Fire > 0.4 and math.abs(wf.pierce / (Df / 100) - 0.185) < 1e-9,
+    string.format("Fireball/Scorch: Fire share %.3f, piercing per %% %.4f (want 0.185)", wf.sp_Fire, wf.pierce / (Df / 100)))
   -- secret mana values fall back to the level estimate without throwing
   local oldMax, oldSecret = UnitPowerMax, issecretvalue
+  c.cal = { ctx = "solo", b = 0 }   -- solo: the pool sets how many fights one bar lasts
+  UnitPowerMax = nil
+  local wbase = prof.weights(c, 0.03)
   UnitPowerMax = function() return 9999 end
   issecretvalue = function() return true end
-  c.cal = nil
   local s, wsec = pcall(prof.weights, c, 0.03)
+  issecretvalue = function() return false end
+  local wreal = prof.weights(c, 0.03)
   UnitPowerMax, issecretvalue = oldMax, oldSecret
-  ok(s and finite(wsec.int), "secret UnitPowerMax: weights should fall back, got " .. tostring(wsec))
+  ok(s and math.abs(wsec.haster - wbase.haster) < 1e-12, "secret UnitPowerMax: the pool should fall back to the level estimate, got " .. tostring(s and wsec.haster))
+  ok(math.abs(wreal.haster - wbase.haster) > 1e-9, "setup: a readable 9999 mana pool should change the weights")
+end)
+
+-- 8b: the hit cap follows the encounter (contexts on, measured dungeon): hit past 6% scores 0
+section("8b (hit cap follows the encounter)", function()
+  local _, prof = setup(60, {}, 600)
+  DB.contexts = true
+  DB.cal = { ["Tester-PvE"] = { frost = { dungeon = {
+    time = 1800, fights = 45, samples = 1, manaLow = 0, manaEnd = 0, manaEndN = 0, buffs = {},
+    src = { Frostbolt = { d = 1000, school = "Frost", kind = "me" } },
+  } } } }
+  gearHit("INVTYPE_HEAD", 1, 4)
+  A.Invalidate()
+  local w, _, c = weigh()
+  ok(c.cal and c.cal.ctx == "dungeon", "setup: expected measured dungeon data, got " .. tostring(c.cal and c.cal.ctx))
+  ok(A.Caps("frost", prof) == 6, "dungeon at 60: hit cap should be 6, got " .. tostring(A.Caps("frost", prof)))
+  local two  = ring({ "Finger", "Equip: Improves your chance to hit with spells by 2%." })
+  local five = ring({ "Finger", "Equip: Improves your chance to hit with spells by 5%." })
+  local a, b = pct(two), pct(five)
+  ok(a > 0 and math.abs(a - b) < 1e-9, string.format("at 4%% of a 6%% cap, +5%% hit should score as +2%%: %.6f vs %.6f", b, a))
+  DB.contexts = nil
+  ok(A.Caps("frost", prof) == 17, "contexts off at 60: hit cap should be the raid boss's 17")
 end)
 
 -- 9: a fresh level 10 mage, no talents; the Talents and Math tabs build

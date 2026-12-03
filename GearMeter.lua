@@ -1287,7 +1287,13 @@ PROFILES.fire = {
 PROFILES.frost = {
   name = "Frost Mage", class = "MAGE", tree = 3, unit = "spell power",
   weapons = "caster", icon = "Spell_Frost_FrostBolt02",
-  defaultCaps = SpellCaps, spSchool = 5, intCrit = 59.5,   -- school 5 = Frost for GetSpellBonusDamage
+  spSchool = 5, intCrit = 59.5,   -- school 5 = Frost for GetSpellBonusDamage
+  -- The hit cap is the miss chance of the encounter the weights are for, so item hit past it
+  -- scores 0 there too (a dungeon pull at 60 is 6%, not a raid boss's 17%).
+  defaultCaps = function(level)
+    local prof = PROFILES.frost
+    return { hit = prof.miss(level, prof.ctxFor(level, CalHook.For("frost"))), exp = 0 }
+  end,
   -- What each kind of encounter looks like until the Combat tab has measured your own:
   --   T      fight length, sec            G     time out of combat before the next fight, sec
   --   gapW   how much of G goes to getting back mana you will need (0 = every fight starts full)
@@ -1304,10 +1310,12 @@ PROFILES.frost = {
     solo    = { T = 25,  G = 20, gapW = 1,   miss = 4,  frozen = 0.10, lance = 0.06, aoe = 0 },
   },
   -- the game meter's spell names -> the parts below; anything else (wand, Holy Smite off-hand,
-  -- trinket procs) is "other": damage that does not grow with spell power
+  -- trinket procs) is "other": damage that does not grow with spell power. Fireball and
+  -- Frostfire Bolt (leveling, hybrids) scale like Frostbolt but count as Fire.
   spells = {
     ["Frostbolt"] = "fb", ["Cone of Cold"] = "cc", ["Ice Lance"] = "il", ["Arcane Missiles"] = "am",
-    ["Blizzard"] = "bz", ["Arcane Explosion"] = "ae", ["Fire Blast"] = "fx",
+    ["Blizzard"] = "bz", ["Arcane Explosion"] = "ae", ["Fire Blast"] = "fx", ["Scorch"] = "fx",
+    ["Fireball"] = "fi", ["Frostfire Bolt"] = "fi",
   },
 
   -- Which encounter the weights are for: the gear context you score for when solo, dungeon and
@@ -1315,15 +1323,22 @@ PROFILES.frost = {
   -- hit-cap defaults make). With the split off every fight is filed under "solo", so cal.ctx
   -- says nothing about the encounter then. Measured fight length and downtime are blended in by
   -- how much data there is (cal.b) either way.
+  ctxFor = function(level, cal)
+    return (cal and DB.contexts and cal.ctx) or (((level or 0) >= 60) and "raid" or "solo")
+  end,
+  miss = function(level, ctx)
+    if (level or 0) < 60 and ctx == "raid" then return 6 end   -- a low-level "raid" is dungeon mobs
+    return (PROFILES.frost.enc[ctx] or PROFILES.frost.enc.solo).miss
+  end,
   encounter = function(c)
     local prof, cal = PROFILES.frost, c.cal
-    local ctx = (cal and DB.contexts and cal.ctx) or (((c.level or 0) >= 60) and "raid" or "solo")
+    local ctx = prof.ctxFor(c.level, cal)
     local d = prof.enc[ctx] or prof.enc.solo
     local e = { ctx = ctx }
     for k, v in pairs(d) do e[k] = v end
     if cal and (cal.fightLen or 0) > 0 then e.T = Mix(d.T, math.max(8, math.min(600, cal.fightLen)), cal.b or 0) end
     if cal and cal.gap then e.G = Mix(d.G, math.max(0, math.min(180, cal.gap)), cal.b or 0) end
-    if (c.level or 0) < 60 and ctx == "raid" then e.miss = 6 end   -- a low-level "raid" is dungeon mobs
+    e.miss = prof.miss(c.level, ctx)
     return e
   end,
 
@@ -1348,13 +1363,13 @@ PROFILES.frost = {
       il = c.t("Ice Lance") > 0 and (0.03 + 0.025 * fof + e.lance) or 0,
       am = 0.135 * c.t("Missile Barrage") / 2,
       bz = L >= 20 and e.aoe * (0.5 + 0.5 * c.t("Improved Blizzard") / 3) or 0,
-      ae = 0, fx = 0, other = 0,
+      ae = 0, fx = 0, fi = 0, other = 0,
     }
     s.fb = 1 - s.cc - s.il - s.am - s.bz
     -- your own spell mix, once the Combat tab has seen enough of it (AoE grinding lands here)
     local cal = c.cal
     if cal and cal.srcShare then
-      local meas, seen = { fb = 0, cc = 0, il = 0, am = 0, bz = 0, ae = 0, fx = 0, other = 0 }, 0
+      local meas, seen = { fb = 0, cc = 0, il = 0, am = 0, bz = 0, ae = 0, fx = 0, fi = 0, other = 0 }, 0
       for name, v in pairs(cal.srcShare) do
         if type(v) == "number" then
           local k = prof.spells[name] or "other"
@@ -1367,12 +1382,12 @@ PROFILES.frost = {
       end
     end
     local base = { fb = fb, cc = 343 * sc / (0.129 + 0.07 * wc), il = 1038 * sc, am = 612 * sc,
-      bz = 3476 * sc, ae = 1750 * sc, fx = 1040 * sc }
+      bz = 3476 * sc, ae = 1750 * sc, fx = 1040 * sc, fi = fb }
     local inv, arc, fire = 0, 0, 0
     for k, b in pairs(base) do
       local x = (s[k] or 0) / (b + sp)
       inv = inv + x
-      if k == "am" or k == "ae" then arc = arc + x elseif k == "fx" then fire = fire + x end
+      if k == "am" or k == "ae" then arc = arc + x elseif k == "fx" or k == "fi" then fire = fire + x end
     end
     inv = math.max(inv, 1e-6)
     return s, 1 / inv, arc / inv, fire / inv
@@ -1402,7 +1417,8 @@ PROFILES.frost = {
     local critPct = p * (s.fb * cm(bF, sh * (11 * fofU + 50 * fz)) + s.cc * cm(bF, 9.4 * sh * fofU)
       + s.il * cm(bF, 50 * sh + 2 * c.t("Incineration"))
       + s.am * cm(bA, 15 * sh * fofU + 2 * c.t("Arcane Impact"))
-      + s.bz * cm(bF, 0) + s.ae * cm(bA, 2 * c.t("Arcane Impact")) + s.fx * cm(0.5, 2 * c.t("Incineration")))
+      + s.bz * cm(bF, 0) + s.ae * cm(bA, 2 * c.t("Arcane Impact")) + s.fx * cm(0.5, 2 * c.t("Incineration"))
+      + s.fi * cm(0.5, 0))
       + manaW * 10 * c.t("Master of Elements") * (1 - arc)      -- Fire/Frost crits refund mana (Fire tree)
 
     -- Hit, against this encounter's own miss chance (17% raid boss, 6% dungeon, 4% your level).
