@@ -112,7 +112,7 @@ Chosen automatically with most points in Demonology. The demon is priced as part
 - Life Tap is your mana: Spirit adds to every tap, and solo the health you tap is a second bar, so Stamina is worth more than Spirit while leveling.
 
 ## Holy Priest
-Chosen automatically on any priest for now (Discipline and Shadow profiles are still to come), or with `/gm profile holypriest`. 10 score = 1% more healing; heals never miss, so hit and expertise score 0.
+Chosen automatically with most points in Holy or Discipline (Discipline has no profile of its own yet) and on a priest with no talents yet, or with `/gm profile holypriest`. A priest with most points in Shadow gets no automatic profile until the Shadow profile lands. 10 score = 1% more healing; heals never miss, so hit and expertise score 0.
 
 - Your healing is split across your heals (from 40: Greater Heal, Renew, Heal, Flash Heal, Prayer of Mending, Prayer of Healing), each with its own base and share of healing power. Once the Combat tab has seen your heals, your own mix takes over.
 - Forever cuts a low rank's share of healing power 5% a level once you are 12 levels past it, so Heal rank 4 keeps about half its share at 60.

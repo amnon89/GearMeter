@@ -415,19 +415,6 @@ do -- scoped: only CheckTalents reads these (main chunk's 200-local cap, see CLA
       { "Surefooted", "hit chance by (%d+)%%", 3 },
       { "Ranged Weapon Specialization", "weapons by (%d+)%%", 5 },
     },
-    PRIEST = {
-      { "Spiritual Guidance", "healing by up to (%d+)%%", 25 },
-      { "Spiritual Healing", "spells by (%d+)%%", 10 },
-      { "Meditation", "Allows (%d+)%%", 50 },
-      { "Improved Healing", "spells by (%d+)%%", 15 },
-      { "Litany of Light", "equal to (%d+)%%", 10 },
-      { "Inspiration", "Armor by (%d+)%%", 25 },
-      { "Improved Renew", "Renew spell by (%d+)%%", 15 },
-      { "Twin Disciplines", "instant cast spells by (%d+)%%", 5 },
-      { "Mental Strength", "Intellect by (%d+)%%", 10 },
-      { "Holy Binding", "healed for (%d+)%%", 50 },
-      { "Divine Fury", "by ([%d%.]+) sec", 0.5 },
-    },
   }
 
   local function TalentTooltipText(meta)
@@ -2363,8 +2350,8 @@ do -- scoped: only ActiveProfile reads these (main chunk's 200-local cap, see CL
     HUNTER  = { "beastmastery", "beastmastery", "beastmastery" },
     WARRIOR = { false, false, "protection" },   -- Arms and Fury have no profile yet
     MAGE    = { "arcane", "fire", "frost" },
-    -- Discipline and Shadow have no profile yet (#223, #224): until then every priest is scored as a healer
-    PRIEST  = { "holypriest", "holypriest", "holypriest" },
+    -- Discipline heals, so it is scored as Holy until #223; Shadow has no profile until #224
+    PRIEST  = { "holypriest", "holypriest", false },
   }
 
   -- Equipped gear leans healer: healing + Intellect + mp5 outweigh AP + Strength +
@@ -2393,11 +2380,12 @@ do -- scoped: only ActiveProfile reads these (main chunk's 200-local cap, see CL
     for i = 2, 3 do if pts[i] > pts[best] then best = i end end
     if pts[best] == 0 then
       -- no talents yet: pick the class's main damage profile
-      -- (a priest levels by dealing damage: Shadow, which is holypriest until #224 lands)
+      -- (a priest levels by dealing damage: Shadow; holypriest until #224 lands, see below)
       best = (class == "SHAMAN" and 2) or (class == "WARLOCK" and 1) or (class == "HUNTER" and 1)
         or (class == "PRIEST" and 3) or 2
     end
     local key = map[best]
+    if not key and class == "PRIEST" and pts[best] == 0 then key = "holypriest" end   -- until #224
     -- a warrior with a shield on is tanking, whatever the talents say
     if class == "WARRIOR" and ShieldEquipped() then key = "protection" end
     if not key then return nil end
@@ -3878,7 +3866,7 @@ local INFO = {
       { "Spiritual Healing", 3, "+10% healing; multiplies every heal, so it doesn't change what stats are worth" },
     },
     notes = {
-      "Chosen automatically on a priest (Discipline and Shadow have no profile yet), or /gm profile holypriest.",
+      "Chosen automatically with most points in Holy or Discipline (Discipline has no profile of its own yet), and on a priest with no talents yet; or /gm profile holypriest. Shadow priests get no automatic profile until the Shadow profile lands.",
       "Score = healing. 10 score = 1% more healing. Heals never miss, so hit and expertise score 0.",
       "Healing base = your heals' own base over their share of healing power, weighted by how much of your healing each is (from 40: Greater Heal 30%, Renew 20%, Heal, Flash Heal 15% each, Prayer of Mending 12%, Prayer of Healing 8%; the highest rank your level allows). Once the Combat tab has seen your heals, your own mix replaces those.",
       "Forever cuts a low rank's share of healing power 5% a level once you are 12 levels past it, so Heal rank 4 keeps about half its share at 60.",
@@ -4430,7 +4418,7 @@ end
 
 local function TalentValue(name, v)
   if not v then return "?" end
-  if name == "Reverberation" or name == "Divine Fury" then return string.format("%.1f sec", v) end
+  if name == "Reverberation" then return string.format("%.1f sec", v) end
   return string.format("%d%%", math.floor(v + 0.5))
 end
 local COL = { gold = "e6c36a", green = "4fbf5f", orange = "e08a3a", blue = "4a9eff", red = "c0473a", gray = "7a715f", teal = "3fb8a8", purple = "9b7fd4" }

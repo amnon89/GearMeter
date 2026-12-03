@@ -1,6 +1,7 @@
 -- run98: Holy Priest profile (#222) and the PRIEST groundwork (TREES, class tables, auto-pick).
 -- Reference character and tolerances: docs/profile-drafts/holypriest.md §7 and §13.
---   1 automatic pick (any priest is holypriest until #223/#224; 0 talents -> the Shadow slot)
+--   1 automatic pick (Holy and Discipline -> holypriest until #223; Shadow -> none until #224;
+--     0 talents -> the Shadow slot, holypriest until #224)
 --   2 manual pick and the list of choices
 --   3 reference level 60 raid character: the published stat order, within the draft's tolerances
 --   4 Forever's low-rank rule: Heal rank 4 keeps 55% of its share at 60 (raises D)
@@ -85,7 +86,7 @@ section("1 (automatic profile)", function()
   setTalents(DISC); auto()
   ok(A.ActiveProfile() == "holypriest", "Discipline points (no disc profile yet): expected 'holypriest', got " .. tostring((A.ActiveProfile())))
   setTalents(SHADOW); auto()
-  ok(A.ActiveProfile() == "holypriest", "Shadow points (no shadow profile yet): expected 'holypriest', got " .. tostring((A.ActiveProfile())))
+  ok(A.ActiveProfile() == nil, "Shadow points (no shadow profile yet): expected no profile, got " .. tostring((A.ActiveProfile())))
   local p3 = A.TreePoints("PRIEST")
   ok(p3[3] == 17, "Shadow talents should count in tree 3, got " .. tostring(p3[3]))
   setTalents({}); auto()
@@ -310,8 +311,18 @@ section("9 (items)", function()
   local mace = gear("INVTYPE_WEAPONMAINHAND", "One-Handed Maces", { "Mace", "Equip: Increases healing done by up to 40." })
   ok(pct(mace) > 0, "a priest scores a one-handed mace")
   local plate = gear("INVTYPE_HEAD", "Plate", { "Head", "Equip: Increases healing done by up to 20." })
-  local res = A.CompareItem(plate, "holypriest")
-  ok(not res or res.pct == nil or res.unusable or res.pct <= 0, "a priest can't wear plate")
+  local res, why = A.CompareItem(plate, "holypriest")
+  ok(res == nil and why == "silent", "a priest can't wear plate (no score), got: " .. tostring(res and res.pct))
+  local mail = gear("INVTYPE_HEAD", "Mail", { "Head", "Equip: Increases healing done by up to 20." })
+  local resM, whyM = A.CompareItem(mail, "holypriest")
+  ok(resM == nil and whyM == "silent", "a priest can't wear mail (no score)")
+  local sword = gear("INVTYPE_WEAPONMAINHAND", "One-Handed Swords", { "Sword", "Equip: Increases healing done by up to 40." })
+  local resS, whyS = A.CompareItem(sword, "holypriest")
+  ok(resS == nil and whyS == "silent", "a priest can't use swords (no score)")
+  E[18] = gear("INVTYPE_RANGEDRIGHT", "Wands", { "Wand" })
+  A.Invalidate()
+  local wand = gear("INVTYPE_RANGEDRIGHT", "Wands", { "Wand", "+10 Intellect" })
+  ok(pct(wand) > 0, "a priest scores a wand")
 end)
 
 -- 10: a fresh level 10 priest; the Talents, Math and Character tabs build
