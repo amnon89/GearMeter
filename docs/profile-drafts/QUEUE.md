@@ -18,7 +18,7 @@ instead of starting new ones.
 | 9 | restodruid | Restoration Druid | landed (#232) | new |
 | 10 | arms | Arms Warrior | landed (#233) | new |
 | 11 | assassination | Assassination Rogue | landed (#234) | new |
-| 12 | subtlety | Subtlety Rogue | queued | new |
+| 12 | subtlety | Subtlety Rogue | landed (#236) | new |
 
 ## Revisions needed before landing
 
@@ -139,3 +139,11 @@ Other fixes found by later drafts:
   Spirit, mp5 = 0. `AUTO.ROGUE[1] = "assassination"`, `WATCH` (Slice and Dice, Venom), `SET_HINT`, SCHOOLS gains
   Mutilate, Shank, Rupture, Garrote, Ambush. Not done: TALENT_CHECKS rows (live tooltips first), Rupture/Envenom,
   Forever's poison coefficients (measure in game).
+- subtlety: landed on main (#236, `tests/run236-subtlety.lua`). No draft existed; built from research in `subtlety.md`
+  (WoWSims' "Subtlety Hemo" 12/8/31 weights, warcraft.wiki.gg's Forever tooltips). Assassination's Energy-and-combo-point
+  shape (#234), standalone (its own tables): Hemorrhage (145% with a main-hand dagger) or Sinister Strike, Ghostly Strike + Garrote every
+  20 s, Shank with Boot Knife, Rupture kept up at 5, Death Mark (capped release) with what's left, Eviscerate last.
+  Bleeds ignore armor and don't crit; a missed finisher costs Energy, not combo points. Fury's hit tables and `ctxFor`.
+  Within 20% of WoWSims on crit, hit, expertise and Agility; haste +30% (Energy from haste). Deadly Poison stacks are
+  refreshed by each application (5 stacks once rolling), not `rate x 12`. Not done: Rupture/Garrote level 60 ranks
+  (guesses), Coup de Grace and Blood Splatter (Forever text unread), Ambush/Backstab, TALENT_CHECKS rows.
