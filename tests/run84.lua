@@ -24,7 +24,7 @@ ok(Cal.GearCtx(KEY) == "solo", "split off: scores follow a saved raid pick")
 UI.slash("")
 A.SetTab(1); A.RefreshWindow()
 ok(not UI.visible(GearMeterOptGear_solo), "split off: Settings still shows Score items for")
-A.SetTab(6); A.RefreshWindow()
+A.SetTab(3); A.RefreshWindow()
 ok(not GearMeterFrame.gearRow:IsShown(), "split off: Combat tab still shows Score items for")
 ok(not UI.text():find("Solo, dungeon and raid are kept apart", 1, true), "split off: Combat tab says contexts are kept apart")
 
@@ -37,7 +37,7 @@ ok(UI.visible(GearMeterOptGear_solo), "split on: Settings hides Score items for"
 IsInInstance = function() return true, "party" end
 ok(Cal.Context() == "dungeon", "split on: a dungeon fight went to " .. tostring(Cal.Context()))
 ok(Cal.GearCtx(KEY) == "raid", "split on: the saved raid pick is ignored")
-A.SetTab(6); A.RefreshWindow()
+A.SetTab(3); A.RefreshWindow()
 ok(GearMeterFrame.gearRow:IsShown(), "split on: Combat tab hides Score items for")
 A.HandleSlash("contexts off")
 ok(DB.contexts == false, "/gm contexts off did not turn it off")

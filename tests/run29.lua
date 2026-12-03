@@ -28,6 +28,4 @@ for _, L in ipairs({a,b,d,e}) do local st = A.ParseItem(L); print(string.format(
 E[11] = d
 print("--- tooltip: +healing ring vs equipped"); H.hover(b)
 print(clean(A.TabCharacter(key, prof, man, c, D, hc, ec)):sub(1,700))
-print("--- weights tab"); print(clean(A.TabWeights(key, prof, c, w, hc, ec)):sub(1,500))
-print("--- explain"); print(clean(A.ExplainItem(b)):sub(1,420))
 print("errors", #A.Errs()); for _, e2 in ipairs(A.Errs()) do print(e2) end
