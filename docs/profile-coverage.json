@@ -7,7 +7,7 @@
     "medium": "Forever guide OR sim/tier-list support, with some community discussion",
     "low": "community anecdotes only, or only vanilla/SoD sources"
   },
-  "counts": { "models": 29, "exists": 16, "missing": 13, "missing_excluding_low_confidence": 12 },
+  "counts": { "models": 29, "exists": 18, "missing": 11, "missing_excluding_low_confidence": 10 },
 
   "models": [
     { "model": "arms", "class": "WARRIOR", "role": "melee dps", "trees": ["Arms"], "detect": "most points in Arms", "status": "missing", "confidence": "medium",
@@ -66,7 +66,7 @@
       "split": "direct heals, Renew (can crit), crit via Divine Fury; Spirit less valuable except Spiritual Guidance",
       "evidence": ["https://www.icy-veins.com/wow-forever/holy-priest-healer-pve-guide", "https://foreverdb.net/class/Priest/pve"],
       "notes": "Heal coefficients raised (Heal r1 0.857). Prayer of Mending, Litany of Light, Holy Binding." },
-    { "model": "shadow", "class": "PRIEST", "role": "caster dps", "trees": ["Shadow"], "detect": "most points in Shadow", "status": "missing", "confidence": "high",
+    { "model": "shadow", "class": "PRIEST", "role": "caster dps", "trees": ["Shadow"], "detect": "most points in Shadow", "status": "exists", "existingKey": "shadow", "confidence": "high",
       "evidence": ["https://www.icy-veins.com/wow-forever/shadow-priest-ranged-dps-pve-guide", "https://foreverdb.net/class/Priest/pve"],
       "notes": "ForeverDB sim (SP=1): Int 3.85, hit rating 1.39, haste rating 0.43. Shadow Focus +5% hit; Mind Flay 48% of damage. Useful cross-check for the model." },
 

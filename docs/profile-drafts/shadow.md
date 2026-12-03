@@ -1,5 +1,7 @@
 # Shadow Priest profile: research and design (draft)
 
+> Landed in #224 (`PROFILES.shadow`). Differences from this draft: mana is priced over how long one mana bar lasts in the encounter (frost pattern: an `enc` table, raid at 60 / solo below, measured fight/gap blended with `Mix`) instead of a fixed 3-minute window; the run-dry check is per fight (raid 180 s gives the draft's numbers unchanged); hit uses the encounter's miss chance; a priest with no talents picks Shadow; TREES.PRIEST came from #245. TALENT_CHECKS rows and the GetChar sheet fields (items 4 and 6) are not done. See `QUEUE.md`.
+
 Profile key `shadow`, class `PRIEST`, tree 3. The code is in `docs/profile-drafts/shadow.lua`.
 I researched this on 26 Nov 2026, against Forever client build 1.60.1.71139 and the hotfixes up to 25 Nov.
 

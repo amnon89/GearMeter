@@ -12,7 +12,7 @@ Gear comparison for **WoW Forever**. Hover any item and GearMeter tells you whet
 **Score** turns every stat into one number so different stats can be added up: 1 score = 1 Attack Power for melee specs, 1 spell power for casters. The % shown is the item's share of your total score. Hold **Shift** while hovering to see what each stat difference is worth.
 
 ## Supported specs
-Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery Hunter, Protection Warrior, Arcane, Fire and Frost Mage, Discipline and Holy Priest, Holy Paladin, Enhancement tank, shaman Healing.
+Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery Hunter, Protection Warrior, Arcane, Fire and Frost Mage, Discipline, Holy and Shadow Priest, Holy Paladin, Enhancement tank, shaman Healing.
 Racial passives that change stat values are counted automatically (Dwarf hit, Human Spirit, Gnome mana, Orc pet damage).
 The profile is picked automatically from your class and the talent tree with the most points. Change it with `/gm profile <name>`.
 
@@ -112,7 +112,7 @@ Chosen automatically with most points in Demonology. The demon is priced as part
 - Life Tap is your mana: Spirit adds to every tap, and solo the health you tap is a second bar, so Stamina is worth more than Spirit while leveling.
 
 ## Holy Priest
-Chosen automatically with most points in Holy and on a priest with no talents yet, or with `/gm profile holypriest`. A priest with most points in Shadow gets no automatic profile until the Shadow profile lands. 10 points = 1% of your score; heals never miss, so hit and expertise score 0.
+Chosen automatically with most points in Holy, or with `/gm profile holypriest`. 10 points = 1% of your score; heals never miss, so hit and expertise score 0.
 
 - Your healing is split across your heals (from 40: Greater Heal, Renew, Heal, Flash Heal, Prayer of Mending, Prayer of Healing), each with its own base and share of healing power. Once the Combat tab has seen your heals, your own mix takes over.
 - Forever cuts a low rank's share of healing power 5% a level once you are 12 levels past it, so Heal rank 4 keeps about half its share at 60.
@@ -128,6 +128,14 @@ Chosen automatically with most points in Discipline, or with `/gm profile discip
 - Intellect is above Spirit (no Spiritual Guidance). Intellect, Spirit and mp5 are priced over how long one mana bar lasts, as for Holy: a raid boss at 60, one mob at a time below 60, or with `/gm contexts on` a dungeon.
 - Once the Combat tab has seen your heals, your own spell mix takes over. If the game's meter shows no shields, the assumed shield share is kept.
 - At 60 against a raid boss, per point of healing power at `/gm mana high`: mp5 about 1.26, crit rating 0.91, Intellect 0.81, haste rating 0.50, Spirit 0.46, Stamina 0.3.
+
+## Shadow Priest
+Chosen automatically with most points in Shadow, and on a priest with no talents yet (levels 1-9), or with `/gm profile shadow`. Checked against ForeverDB's simulator (9/0/42, 3 min), SixtySim (14/0/37) and MythicSim (17/0/34) at level 60 against a raid boss. Per 1 spell damage, with Meditation and `/gm mana low`: hit rating about 1.29 (cap 17%, Shadow Focus counted), crit rating 0.86 (every Shadow spell crits, ticks included; 200% in Shadowform), haste rating 0.36, Intellect 0.31, spell piercing 2.24.
+
+- Your damage is your rotation: Shadow Word: Pain and Devouring Plague kept up, Mind Blast and Shadow Word: Death on cooldown, Mind Flay in between (the wand before Mind Flay). Night Elves' Starshards count as Arcane.
+- Mana decides Intellect. GearMeter reads your mana bar and regen while casting and works out whether a fight's rotation runs dry. If it does, Intellect, Spirit and mp5 are worth the spells they buy back: without Meditation Intellect can pass 2 spell damage (ForeverDB's sim says 3.85). If not, `/gm mana` (or your measured mana) sets them.
+- With no measurements the weights are for a raid boss at 60 (3 min) and for one mob your level below 60 (25 sec fights, 20 sec between them, some wand finishing). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight instead. Intellect, Spirit and mp5 are priced over how long one mana bar lasts in those fights.
+- A set named "shadow" or "dps" is used for this profile before one that only says "priest".
 
 ## Checked against sims
 Every damage profile's level 60 weights are compared with MythicSim's published stat weights (the Talents tab lists the numbers per spec). What that changed in 0.12:
