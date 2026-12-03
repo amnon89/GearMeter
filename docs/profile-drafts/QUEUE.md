@@ -14,7 +14,7 @@ instead of starting new ones.
 | 5 | protpaladin | Protection Paladin | queued, after holypaladin | ses_de5bd62b5ffeepBnmJ6tQFymZ4 |
 | 6 | retribution | Retribution Paladin (+ Shockadin branch) | landed (#229) | ses_de5bd49b0ffeqxO8XX7ki7G2Mg |
 | 7 | balance | Balance Druid | running | ses_de45dfcfeffeEqCFzuGIcNa4Kh |
-| 8 | bear | Feral Bear tank | running | ses_de45cd4daffertn7joG1VwWfw0 |
+| 8 | bear | Feral Bear tank | landed (#231) | ses_de45cd4daffertn7joG1VwWfw0 |
 | 9 | restodruid | Restoration Druid | queued | new |
 | 10 | arms | Arms Warrior | queued | new |
 | 11 | assassination | Assassination Rogue | queued | new |
@@ -43,6 +43,13 @@ Other fixes found by later drafts:
 
 ## Landed
 
+- bear: landed on main (#231, `tests/run231-bear.lua`). The draft stopped before research; built from
+  `bear.md` (Method's Forever bear EP table, ForeverDB talents, wowsims threat multipliers). Threat/survival mix as
+  protection (45% survival); `enc` raid 180 s / dungeon 40 s (three mobs, Swipe) / solo 25 s, `ctxFor` raid at 60 /
+  solo below, measured fight length blended with `Mix` (Lacerate's 15 s stack ramp). No mana in Bear Form, so the
+  mana-bar rule doesn't apply (as fury). Auto-pick: Feral + the last form seen (Bear/Dire Bear -> bear, Cat -> feral,
+  caster keeps it; saved per character), `UPDATE_SHAPESHIFT_FORM` re-scores on a flip. Not done: TALENT_CHECKS rows
+  (live tooltips first), Feral Combat skill (no item stat), Classic vs TBC armor constant in `ArmorDR`'s fallback.
 - survival: landed on main (#227, `tests/run102-survival.lua`). Revised from the draft: mana is priced over one
   mana bar per encounter (frost's `enc`/`ctxFor`/`encounter`; raid 150 s, dungeon 40 s, solo 25 s + 20 s), so a
   measured 180 s raid gives mp5 = 36 x manaW and the draft's Resourcefulness multiplier on Intellect/mp5 became

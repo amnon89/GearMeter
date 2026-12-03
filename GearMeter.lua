@@ -2276,6 +2276,251 @@ PROFILES.feral = {
   strMul = function(c) return 1 + 0.04 * c.t("Heart of the Wild") end,
 }
 
+------------------------------------------------------------------------
+-- Feral Bear tank. Your score = threat share x (% more threat) + survival share x (% more
+-- effective health), x 1000, as PROFILES.protection: 10 points = 1% of your score.
+-- No parry, no block: armor (x4.6 from items in Dire Bear Form), Stamina and dodge are the
+-- survival side. Threat is white swings, Maul, Primal Bite, Lacerate and Swipe, all of which
+-- grow with Attack Power and the paw's weapon DPS. Checked against Method's Forever bear EP
+-- table (1 Dec 2026) and ForeverDB's talent text. Derivation: docs/profile-drafts/bear.md.
+------------------------------------------------------------------------
+PROFILES.bear = {
+  name = "Feral Bear tank", class = "DRUID", tree = 2, unit = "Attack Power",
+  weapons = "any", tank = true, mix = 45, icon = "Ability_Racial_BearForm", pctLabel = "overall",
+  agiCrit = 20,
+
+  -- Hit, expertise and defense caps follow the encounter. A raid boss (63) from the front:
+  -- 8% hit, 6.5% expertise (its dodge; parry stays), defense 440 stops its crits.
+  defaultCaps = function(level)
+    local P = PROFILES.bear
+    local E = P.K.enc[P.ctxFor(level, CalHook.For("bear"))] or P.K.enc.solo
+    return { hit = E.miss, exp = E.dodge, def = (level >= 60) and E.def or 0 }
+  end,
+
+  -- Values the math uses. "sourced" = read from a source in bear.md, "guess" = a judgment call
+  -- explained there. Per-level bases are the level 60 value / 60.
+  K = {
+    speed = 2.5,       -- paw swing in Bear Form, sec; the weapon's DPS rides on it (Method). sourced
+    direMul = 4.6,     -- Dire Bear Form (40+): armor from items x4.6 (Method; Classic's +360%). sourced
+    bearMul = 2.8,     -- Bear Form (10-39): x2.8 (Classic's +180%). guess
+    direLevel = 40, bearLevel = 10,
+    hotw = 0.04,       -- Heart of the Wild: +4% Stamina a rank in bear forms (ForeverDB, 20% at 5/5). sourced
+    thickHide = 2 / 3, -- Thick Hide: 2 base armor per defense point past 5 x level at 3/3 (ForeverDB). sourced
+    -- Maul: replaces a swing, +128 damage at 60 (Classic rank 7; guess), x1.75 threat (wowsims). sourced threat
+    maul = { base = 2.13, threat = 1.75, level = 10 },
+    -- Primal Bite: a normal swing + 42, x3 threat (ForeverDB, wowsims); 6 sec cooldown. cooldown guess
+    bite = { base = 0.7, threat = 3, cd = 6 },
+    -- Lacerate: the filler, every 3 sec; its hit deals 10% weapon damage a stack (5 kept up), its
+    -- bleed 20 a stack over 15 sec (ForeverDB), all x10/3 threat (wowsims). Per-stack hit and rate guess
+    lace = { stack = 0.1, stacks = 5, every = 3, bleed = 20 / 60, dur = 15, threat = 10 / 3 },
+    -- Swipe: up to 3 targets, 0.07 AP + 83 at 60 (Classic rank 5 base; AP share guess), x1.75 threat
+    swipe = { base = 1.38, ap = 0.07, threat = 1.75, targets = 3, cd = 3, level = 16 },
+    flatTPS = 1.5,     -- Demoralizing Roar, Faerie Fire, rage-gain threat a sec per level (60 -> 90). guess
+    avoid = 0.15,      -- dodge vs the same effective health: dodge costs a bear Rage (Method EP ~0). guess
+    bossHit = 1700,    -- a level 60 boss hit after armor (as PROFILES.protection)
+    defEP = 15,        -- 1 defense below the cap = 15 Stamina (wowsims warrior weight, reused). guess
+    rageCrit = 0.1,    -- Blood Frenzy 2/2: crits feed Rage, so more Mauls (+10% on crit's value). guess
+    -- Encounters (guesses except the boss hit table):
+    --   fight: sec      targets: mobs on you      maul: share of swings that are Mauls (Rage)
+    --   lace: Lacerate kept up (single target)    swipe: share of GCDs spent on Swipe
+    --   miss/dodge/parry: your misses before hit and expertise, from the front     def: crit cap
+    enc = {
+      raid    = { fight = 180, targets = 1, maul = 0.6, lace = 1,   swipe = 0,   miss = 8, dodge = 6.5, parry = 14, def = 440 },
+      dungeon = { fight = 40,  targets = 3, maul = 0.5, lace = 0.3, swipe = 0.8, miss = 6, dodge = 5.5, parry = 5.5, def = 440 },
+      solo    = { fight = 25,  targets = 1.2, maul = 0.5, lace = 0.5, swipe = 0.2, miss = 5, dodge = 5, parry = 5, def = 0 },
+    },
+  },
+
+  -- Which encounter: the gear context you score for with /gm contexts on, else raid at 60 and
+  -- solo below it (as PROFILES.frost). Measured fight length is blended in by cal.b.
+  ctxFor = function(level, cal)
+    return (cal and DB.contexts and cal.ctx) or (((level or 0) >= 60) and "raid" or "solo")
+  end,
+  encounter = function(c)
+    local P, cal = PROFILES.bear, c.cal
+    local ctx = P.ctxFor(c.level, cal)
+    if not P.K.enc[ctx] then ctx = "solo" end
+    local E = { ctx = ctx }
+    for k, v in pairs(P.K.enc[ctx]) do E[k] = v end
+    if cal and (cal.fightLen or 0) > 0 then E.fight = Mix(E.fight, math.max(8, math.min(600, cal.fightLen)), cal.b or 0) end
+    if (c.level or 60) < 60 and ctx == "raid" then E.miss, E.dodge, E.parry = 6, 5.5, 5.5 end   -- low-level "raid" = dungeon mobs
+    return E
+  end,
+
+  -- Armor from items is multiplied in bear forms. Returns the multiplier at your level.
+  formMul = function(level)
+    local K = PROFILES.bear.K
+    if (level or 0) >= K.direLevel then return K.direMul end
+    if (level or 0) >= K.bearLevel then return K.bearMul end
+    return 1
+  end,
+  -- Your form, as the game says it: "bear", "cat", "other" (caster, travel...) or nil (can't tell).
+  -- GetShapeshiftFormID: 5 Bear, 8 Dire Bear, 1 Cat; else the active form's spell name.
+  Form = function()
+    if GetShapeshiftFormID then
+      local ok, id = pcall(GetShapeshiftFormID)
+      if ok and not (issecretvalue and issecretvalue(id)) then
+        if id == 5 or id == 8 then return "bear" elseif id == 1 then return "cat" end
+        if type(id) == "number" then return "other" end
+      end
+    end
+    if GetShapeshiftForm and GetShapeshiftFormInfo then
+      local ok, i = pcall(GetShapeshiftForm)
+      if not ok or type(i) ~= "number" then return nil end
+      if i == 0 then return "other" end
+      local ok2, a, b, _, d = pcall(GetShapeshiftFormInfo, i)
+      if not ok2 then return nil end
+      local name = type(b) == "string" and b or nil
+      if not name and type(d) == "number" and GetSpellInfo then name = GetSpellInfo(d) end
+      if type(name) ~= "string" then name = type(a) == "string" and a or "" end
+      if name:find("Bear") then return "bear" elseif name:find("Cat") then return "cat" end
+      return "other"
+    end
+    return nil
+  end,
+
+  -- Threat a second from each source, and what one point of each stat adds to it.
+  threat = function(c)
+    local P = PROFILES.bear
+    local K, L = P.K, c.level or 60
+    local E = P.encounter(c)
+    local f = L / 60
+    local ap, wd = math.max(c.ap or 0, 0), math.max(c.wdps or 0, 0)
+    local p = math.min(math.max(c.crit or 0, 0), 100) / 100
+    local hit, exp = c.hitNow or 0, c.expNow or 0
+    local miss, dodge, parry = math.max(E.miss - hit, 0), math.max(E.dodge - exp, 0), math.max(E.parry - exp, 0)
+    local land = 1 - (miss + dodge + parry) / 100
+    local bonus = 1 + 0.1 * c.t("Natural Instinct")             -- crit damage bonus (+20% at 2/2)
+    local cm = 1 + p * bonus
+    local sf = 1 + 0.05 * c.t("Savage Fury")                     -- Maul, Swipe +10% at 2/2
+    local perSwing = K.speed * (wd + ap / 14)                    -- one paw swing (the abilities normalize to it)
+    local dSw = K.speed / 14                                     -- its growth per AP (x 14 per weapon DPS)
+    local nSw = 1 / K.speed
+
+    local S = {}
+    local function add(name, T, per, crit, haste, flatT)
+      -- T: threat/s; per: threat/s per unit of perSwing; flatT: the part no stat raises
+      S[#S + 1] = { name = name, T = T, per = per, crit = crit, haste = haste, flat = flatT or 0 }
+    end
+    -- swings: Mauls replace some of them (Rage permitting)
+    local m = (L >= K.maul.level) and E.maul or 0
+    local mT = K.maul.threat * sf
+    add("white", nSw * (1 - m) * land * cm * perSwing, nSw * (1 - m) * land * cm, true, true)
+    local maulFlat = nSw * m * land * cm * mT * K.maul.base * L
+    add("maul", nSw * m * land * cm * mT * perSwing + maulFlat, nSw * m * land * cm * mT, true, true, maulFlat)
+    -- Primal Bite on cooldown
+    if c.t("Primal Bite") > 0 then
+      local r = land * cm * K.bite.threat / K.bite.cd
+      add("bite", r * (perSwing + K.bite.base * L), r, true, false, r * K.bite.base * L)
+    end
+    -- Lacerate: the hit (can miss and crit; haste doesn't speed it) and the bleed (flat)
+    -- (5 stacks take 15 sec to build: a short fight averages fewer, so fight length matters)
+    if c.t("Lacerate") > 0 and E.lace > 0 then
+      local la = K.lace
+      local ramp = la.stacks * la.every
+      local up = (E.fight >= ramp) and (1 - ramp / (2 * E.fight)) or (E.fight / (2 * ramp))
+      local r = E.lace * up * la.threat * land * cm * la.stack * la.stacks / la.every
+      local bleed = E.lace * up * la.threat * la.bleed * L * la.stacks / la.dur
+      add("lace", r * perSwing + bleed, r, true, false, bleed)
+    end
+    -- Swipe on packs: flat base plus a little AP, up to 3 targets
+    if L >= K.swipe.level and E.swipe > 0 then
+      local sw = K.swipe
+      local fi = 1 + 0.1 * c.t("Feral Instinct")                 -- +30% at 3/3
+      local r = E.swipe / sw.cd * math.min(E.targets, sw.targets) * land * cm * sw.threat * sf * fi
+      add("swipe", r * (sw.base * L + sw.ap * ap), 0, true, false, r * sw.base * L)
+      S[#S].ap = r * sw.ap
+    end
+    add("flat", K.flatTPS * L, 0, false, false, K.flatTPS * L)
+
+    local U, dPer, dAPx, crit, hitP, hasteP = 0, 0, 0, 0, 0, 0
+    for _, s in ipairs(S) do
+      U = U + s.T
+      dPer = dPer + s.per
+      dAPx = dAPx + (s.ap or 0)
+      local dmg = s.T - (s.name == "lace" and s.flat or 0) - (s.name == "flat" and s.T or 0)   -- what can miss and crit
+      if s.crit then crit = crit + 0.01 * dmg * CritMul(bonus, 100 * p) end
+      hitP = hitP + 0.01 * dmg / land
+      if s.haste then hasteP = hasteP + 0.01 * s.T end
+    end
+    crit = crit * (1 + K.rageCrit * c.t("Blood Frenzy") / 2)
+    -- expertise: 1% off the boss's dodge and 1% off its parry (from the front), while they last
+    local expP = hitP * ((dodge > 0 and 1 or 0) + (parry > 0 and 1 or 0))
+    local apW = dPer * dSw + dAPx
+    local w = {
+      ap = apW, wdps = dPer * K.speed,
+      critp = crit, critr = crit / ratingPer(14, L), agi = crit / 20,
+      hitp = hitP, hitr = hitP / ratingPer(10, L),
+      expp = expP, expr = expP / ratingPer(10, L),
+      haster = hasteP / ratingPer(10, L),
+      int = 0, spi = 0, mp5 = 0, sp = 0,
+    }
+    w.str = 2 * apW
+    local parts = {}
+    for _, s in ipairs(S) do parts[s.name] = s.T end
+    return w, math.max(U, 1), { parts = parts, enc = E, land = land, perSwing = perSwing }
+  end,
+
+  -- Survival part: effective health from Stamina, armor and dodge. No parry or block. Armor
+  -- from items counts x4.6 in Dire Bear Form; Agility's 2 armor doesn't.
+  survival = function(c)
+    local P = PROFILES.bear
+    local K, L = P.K, c.level or 60
+    local hpPerSta = 10
+    if UnitHPPerStamina then
+      local ok, v = pcall(UnitHPPerStamina, "player")
+      if ok and type(v) == "number" and v > 0 then hpPerSta = v end
+    end
+    local staHP = hpPerSta * (1 + K.hotw * c.t("Heart of the Wild")) * (c.race == "Tauren" and 1.05 or 1)
+    local hp = math.max(c.hp or 0, 100)
+    local mob = L + (L >= 60 and 3 or 2)
+    local mul = P.formMul(L)
+    -- out of form the sheet's armor is the caster's: scale it to what Bear Form would show
+    local armor = math.max(c.armor or 0, 0)
+    if P.Form() ~= "bear" then armor = armor * mul end
+    local dr0, dr1 = ArmorDR(armor, mob), ArmorDR(armor + 100, mob)
+    local phys = 0.9
+    local armorW = phys * (dr1 - dr0) / 100 / (1 - dr0)
+    local avoid = math.min(((c.dodge or 0) + 5) / 100, 0.6)
+    local perPct = K.avoid * phys * 0.01 / (1 - avoid)
+    local avgHit = (L >= 60) and K.bossHit or (20 + 5 * L)
+    local s = {
+      sta = staHP / hp,
+      armor = armorW * mul,
+      agi = 2 * armorW + perPct / 20,
+      dodgep = perPct, parryp = 0, blockp = 0, blockv = 0, str = 0,
+    }
+    -- defense past the crit cap: 0.04% dodge and miss each; Thick Hide adds 2 base armor a point
+    s.def = 0.04 * 2 * perPct + K.thickHide * c.t("Thick Hide") * armorW
+    s.dodger = s.dodgep / ratingPer(12, L)
+    s.parryr, s.blockr = 0, 0
+    s.defr = s.def
+    return s, { hp = hp, mob = mob, dr = dr0, avoid = avoid, staHP = staHP, avgHit = avgHit, parry = false, armor = armor, mul = mul }
+  end,
+
+  weights = function(c)
+    local P = PROFILES.bear
+    local thr, U, x = P.threat(c)
+    local surv = P.survival(c)
+    local a = math.max(0, math.min(100, DB.tankSurvival or P.mix)) / 100
+    local w = {}
+    for k, v in pairs(thr) do w[k] = (w[k] or 0) + (1 - a) * v / U * 1000 end
+    for k, v in pairs(surv) do w[k] = (w[k] or 0) + a * v * 1000 end
+    -- below the defense cap bosses can crit you: each point is worth defEP Stamina
+    w.defcap = math.max(P.K.defEP * a * surv.sta * 1000, w.def)
+    x.U, x.a = U, a
+    return w, 1000, x
+  end,
+
+  threatParts = function(c)
+    local _, U, x = PROFILES.bear.threat(c)
+    local p = x.parts
+    return { { "White hits", p.white or 0, "gold" }, { "Maul", p.maul or 0, "orange" }, { "Primal Bite", p.bite or 0, "teal" },
+      { "Lacerate", p.lace or 0, "purple" }, { "Swipe", p.swipe or 0, "blue" }, { "Roar, Faerie Fire, Rage", p.flat or 0, "green" } }, U,
+      "Bear Form's threat bonus multiplies all of it, which doesn't change what stats are worth. Roar, Faerie Fire and Rage-gain threat don't grow with gear."
+  end,
+}
+
 local function warlockWeights(c, manaW, kind)
   local D, p = casterBase(c, kind == "affliction" and 6 or 7)
   local pandemic, ruin = c.t("Pandemic"), c.t("Ruin")
@@ -4005,7 +4250,7 @@ PROFILES.retribution = {
 }
 
 for k, p in pairs(PROFILES) do p.key = k end
-local ORDER = { "enhancement", "enhtank", "healing", "protection", "fury", "elemental", "feral", "affliction", "demonology", "destruction", "combat", "beastmastery", "survival", "arcane", "fire", "frost", "discipline", "holypriest", "shadow", "holypaladin", "retribution" }
+local ORDER = { "enhancement", "enhtank", "healing", "protection", "fury", "elemental", "feral", "bear", "affliction", "demonology", "destruction", "combat", "beastmastery", "survival", "arcane", "fire", "frost", "discipline", "holypriest", "shadow", "holypaladin", "retribution" }
 
 local function CharKey()
   return (UnitName("player") or "?") .. "-" .. (GetRealmName and GetRealmName() or "?")
@@ -4050,6 +4295,16 @@ do -- scoped: only ActiveProfile reads these (main chunk's 200-local cap, see CL
     return heal > melee
   end
 
+  -- A Feral druid tanks in Bear Form. The form last seen, per character: Bear Form makes
+  -- it the bear profile, Cat Form the cat one; caster or travel form keeps the last (you
+  -- look at gear in town out of form). Saved, so a /reload doesn't flip it.
+  local function BearSeen()
+    DB.bearForm = DB.bearForm or {}
+    local ck, f = CharKey(), PROFILES.bear.Form()
+    if f == "bear" then DB.bearForm[ck] = true elseif f == "cat" then DB.bearForm[ck] = nil end
+    return DB.bearForm[ck] == true
+  end
+
   function ActiveProfile()
     local _, class = UnitClass("player")
     local manual = DB.profiles[CharKey()]
@@ -4069,6 +4324,7 @@ do -- scoped: only ActiveProfile reads these (main chunk's 200-local cap, see CL
     local key = map[best]
     -- a warrior with a shield on is tanking, whatever the talents say
     if class == "WARRIOR" and ShieldEquipped() then key = "protection" end
+    if class == "DRUID" and key == "feral" and BearSeen() then key = "bear" end
     if not key then return nil end
     -- Enhancement with a shield equipped = tanking, unless the gear is healing gear:
     -- shamans heal with a shield too, so the shield alone doesn't say which (#119)
@@ -4108,6 +4364,7 @@ do
     protection = { "tank", "prot", "def", "shield" },
     -- before the name's "warrior", which would also match a set called "Warrior tank"
     fury       = { "fury", "dps", "damage", "dmg" },
+    bear       = { "tank", "bear", "def" },
   }
   local DMG_HINT = { "dps", "damage", "dmg" }
   -- item IDs from a set that the client had not loaded yet. GET_ITEM_INFO_RECEIVED fires
@@ -5859,13 +6116,40 @@ local INFO = {
       { "Predatory Strikes", 3, "flat Attack Power by level; doesn't change what stats are worth" },
     },
     notes = {
-      "Assumes Cat Form damage, not Bear tanking.",
+      "Assumes Cat Form damage. In Bear Form the Feral Bear tank profile takes over (it stays until you go Cat Form again).",
       "Your score = (Attack Power + 9.2 x weapon DPS) / 0.78: about 22% of a cat's damage (bleeds, ability base damage) doesn't grow with Attack Power.",
       "Weapon DPS: Cat Form swings with your weapon's DPS (one swing a second), so the weapon isn't just a stat stick. Only white swings and Shred/Claw use it; Rip, Rake and Ferocious Bite grow with Attack Power alone, so 1 weapon DPS = 9.2 Attack Power (MythicSim: weapon damage 3.31 per Agility), not the 14 other melee get.",
       "Checked against MythicSim's Feral weights at 60 (9/32/10): per 1 Agility, Strength 0.89, 1% crit 10.9, 1% hit 6.9, 1% expertise 6.7, 1% haste 5.5, Attack Power 0.36. Hit and expertise are worth less than for other melee because most of a missed ability's energy comes back.",
       "Caps: while leveling 5% hit and 5% expertise (mobs your level). At level 60 they are for raid bosses: 8% hit, 6.5% expertise from behind. Past the cap they score 0.",
       "Crit is valued with the crit you already have: the more crit, the less each extra 1% adds in %.",
       "Strength = 2 AP. Agility = 1 AP + crit (20 Agility per 1%).",
+    },
+  },
+  bear = {
+    talents = {
+      { "Heart of the Wild", 5, "+4% Stamina per rank in bear forms, so Stamina is worth more" },
+      { "Thick Hide", 3, "base armor, plus 2 armor per Defense point past 5 x your level at 3/3: Defense is worth a little armor too" },
+      { "Natural Instinct", 2, "+10% crit damage bonus per rank, so crit is worth more" },
+      { "Savage Fury", 2, "+5% Maul and Swipe damage per rank" },
+      { "Feral Instinct", 3, "+10% Swipe damage per rank (dungeon packs)" },
+      { "Primal Bite", 1, "a swing + 42 at triple threat every 6 sec: a big share of your threat" },
+      { "Lacerate", 1, "the filler: its hit and bleed at x3.3 threat" },
+      { "Blood Frenzy", 2, "crits give Rage for more Mauls, so crit is worth a little more" },
+      { "Predatory Strikes", 3, "flat Attack Power by level; doesn't change what stats are worth" },
+      { "Natural Reaction", 5, "flat dodge and Rage on dodge; read live from your character" },
+    },
+    notes = {
+      "Chosen automatically for a Feral druid in Bear Form. It stays after you leave Bear Form (you look at gear in town in caster form) until you go Cat Form, which picks Feral (Cat) again. Or /gm profile bear.",
+      "Your score = threat part + survival part. Default 45% survival / 55% threat, as for a Protection Warrior; /gm tank <survival %> changes it. 10 points = 1% of your score.",
+      "Threat: white swings, Maul, Primal Bite, Lacerate and, on packs, Swipe. All of it grows with Attack Power and with the paw's weapon DPS (14 AP per 1 DPS, swings of 2.5 sec). Lacerate's bleed, Demoralizing Roar and Faerie Fire don't grow with gear.",
+      "Hit: 8% against a raid boss. Expertise takes 1% off the boss's dodge and 1% off its parry (you hit it from the front), so it is worth twice hit; the cap shown is its dodge, 6.5%.",
+      "Armor: armor on items counts x4.6 in Dire Bear Form (x2.8 in Bear Form below 40), so it is your best survival stat per point after Stamina. Agility's 2 armor isn't multiplied. Out of form the sheet's armor is scaled up to the form's for the math.",
+      "Defense: at level 60 each point below 440 is worth 15 Stamina, because below it bosses can crit you. Past 440 it counts as dodge, miss and Thick Hide's armor. Below 60 there is no cap to chase.",
+      "Dodge counts at a fraction of its on-paper value: a dodged hit gives you no Rage (Method's sims value dodge near 0). You can't parry or block in bear forms.",
+      "No mana in Bear Form: Intellect, Spirit and mana per 5 score 0.",
+      "Encounter: raid at 60 (one boss, Lacerate and Primal Bite), solo below 60; /gm contexts on scores for the context you pick. A dungeon pull is three mobs on you, so Swipe counts there.",
+      "Checked at 60 against Method's Forever bear EP table (Dec 2026): per Attack Power, Strength 2.2, weapon DPS 14, 1% hit 40, 1% expertise 78, 1% crit 24, 1% haste 15; Stamina first on the survival side.",
+      "Not modeled: Frenzied Regeneration, Barkskin, Enrage's armor loss, Feral Combat skill (no item stat for it), magic damage and the threat of taunts.",
     },
   },
   affliction = {
@@ -6820,6 +7104,7 @@ do
     shadow = { { "player", "Spirit Tap" }, { "player", "Dark Inspiration" } },
     beastmastery = { { "pet", "Frenzy" }, { "pet", "Bestial Wrath" }, { "player", "Rapid Fire" } },
     survival = { { "player", "Rapid Fire" }, { "player", "Quick Strikes" } },
+    bear = { { "player", "Enrage" }, { "player", "Frenzied Regeneration" } },
   }
   local function secret(v) return issecretvalue ~= nil and issecretvalue(v) == true end
   local state = { inCombat = false, tick = 0, meter = "not read yet", reads = 0 }
@@ -9630,6 +9915,8 @@ pcall(ev.RegisterEvent, ev, "CHAT_MSG_LOOT")
 -- a pending upgrade emote drops keyboard capture for combat (#162)
 pcall(ev.RegisterEvent, ev, "PLAYER_REGEN_DISABLED")
 pcall(ev.RegisterEvent, ev, "PLAYER_REGEN_ENABLED")
+-- a Feral druid's Bear / Cat Form picks the bear or cat profile
+pcall(ev.RegisterEvent, ev, "UPDATE_SHAPESHIFT_FORM")
 ev:SetScript("OnEvent", function(self, event, name)
   if event == "PLAYER_LOGIN" then
     if not HookBaganator() then SafeCall("bags", HookDefaultBags) end
@@ -9682,6 +9969,14 @@ ev:SetScript("OnEvent", function(self, event, name)
   if event == "CHAT_MSG_LOOT" then SafeCall("emote", Equip.EmoteLoot, name); return end
   if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
     SafeCall("emote", Equip.EmoteCombat, event == "PLAYER_REGEN_DISABLED"); return
+  end
+  if event == "UPDATE_SHAPESHIFT_FORM" then
+    -- re-score only when the form flips the profile (druids shift all the time)
+    local ck = CharKey()
+    local was = DB.bearForm and DB.bearForm[ck]
+    SafeCall("form", ActiveProfile)
+    if (DB.bearForm and DB.bearForm[ck]) ~= was then InvalidateUpgrades() end
+    return
   end
   if event == "PLAYER_ENTERING_WORLD" then
     SafeCall("equip diff", Equip.Snapshot, true)
