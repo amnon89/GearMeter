@@ -131,9 +131,9 @@ section("1 (automatic profile)", function()
   -- Righteous Fury without a shield is not tanking
   RF = true; wearShield(false); A.Invalidate()
   ok(A.ActiveProfile() == "holypaladin", "Righteous Fury, no shield: expected 'holypaladin', got " .. tostring((A.ActiveProfile())))
-  -- Retribution: no profile, unless shield + Righteous Fury
+  -- Retribution (#229), unless shield + Righteous Fury
   setTalents(RET); RF = false; auto()
-  ok(A.ActiveProfile() == nil, "most points in Retribution: no profile yet, got " .. tostring((A.ActiveProfile())))
+  ok(A.ActiveProfile() == "retribution", "most points in Retribution: expected 'retribution', got " .. tostring((A.ActiveProfile())))
   RF = true; wearShield(true); A.Invalidate()
   ok(A.ActiveProfile() == "protpaladin", "Retribution + shield + Righteous Fury: expected 'protpaladin', got " .. tostring((A.ActiveProfile())))
   RF = false; A.Invalidate()
