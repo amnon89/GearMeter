@@ -7,7 +7,7 @@
     "medium": "Forever guide OR sim/tier-list support, with some community discussion",
     "low": "community anecdotes only, or only vanilla/SoD sources"
   },
-  "counts": { "models": 29, "exists": 12, "missing": 17, "missing_excluding_low_confidence": 16 },
+  "counts": { "models": 29, "exists": 16, "missing": 13, "missing_excluding_low_confidence": 12 },
 
   "models": [
     { "model": "arms", "class": "WARRIOR", "role": "melee dps", "trees": ["Arms"], "detect": "most points in Arms", "status": "missing", "confidence": "medium",
@@ -62,7 +62,7 @@
       "split": "shield/absorb value (Improved PW:S, Twin Disciplines), Meditation raises Spirit value",
       "evidence": ["https://www.wowhead.com/forever/guide/classes/priest/discipline/talent-builds-pve-healer", "https://foreverdb.net/class/Priest/pve"],
       "notes": "Penance at 30. No healer sim exists yet; Disc-vs-Holy split rests on talent logic, not published weights." },
-    { "model": "holypriest", "class": "PRIEST", "role": "healer", "trees": ["Holy"], "detect": "most points in Holy", "status": "missing", "confidence": "high",
+    { "model": "holypriest", "class": "PRIEST", "role": "healer", "trees": ["Holy"], "detect": "most points in Holy", "status": "exists", "confidence": "high",
       "split": "direct heals, Renew (can crit), crit via Divine Fury; Spirit less valuable except Spiritual Guidance",
       "evidence": ["https://www.icy-veins.com/wow-forever/holy-priest-healer-pve-guide", "https://foreverdb.net/class/Priest/pve"],
       "notes": "Heal coefficients raised (Heal r1 0.857). Prayer of Mending, Litany of Light, Holy Binding." },

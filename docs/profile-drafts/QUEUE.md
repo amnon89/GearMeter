@@ -31,9 +31,7 @@ fixed 3-minute window, so each needs a revision pass before it lands:
 
 Other fixes found by later drafts:
 
-- holypriest: it prices Heal rank 4 at its full coefficient at 60. SixtySim and ForeverSixty
-  report a Forever rule that cuts low ranks' share of healing power, so healing power is slightly
-  overvalued. Found by the discipline draft.
+- (holypriest's Heal rank 4 fix: done when it landed, see below.)
 
 ## Open decisions
 
@@ -42,7 +40,8 @@ Other fixes found by later drafts:
   and solo below it. Pick one rule.
 - **Party row.** discipline and arcane add a `party` encounter row. It only takes effect once
   the party context exists (phase 2 of the context-weights plan).
-- **Priest with no talents (levels 1-9):** Holy or Shadow.
+- **Priest with no talents (levels 1-9):** decided: Shadow (tree 3). Until #224 lands it falls back to
+  holypriest; Discipline maps to holypriest until #223, Shadow to no profile.
 
 ## Landed
 
@@ -67,3 +66,11 @@ Other fixes found by later drafts:
   from the draft: context follows frost's `ctxFor` (raid at 60, solo below, not dungeon; `CalHook.Ctx`
   not added), Light's Vigil needs Holy Shock too, `prof.healNote` replaces the Healing Wave sentence in
   the Character tab. Numbers rerun in Lua: identical to the JS mirror at 60.
+- holypriest: landed on main (#222, `tests/run98-holypriest.lua`). Follows frost's `ctxFor` (raid at 60,
+  solo below; `cal.ctx` only with `/gm contexts on`), not the draft's dungeon default and `CalHook.Ctx`;
+  measured fight/gap blend with `Mix`. Applies Forever's low-rank rule (SixtySim method page: 5% of the
+  coefficient lost per level past the rank's max level + 12): D at the reference is 2110, not 1970.
+  Owns the PRIEST groundwork: `TREES.PRIEST`, WEAPON_OK/ARMOR_OK, `AUTO.PRIEST` (Disc -> holypriest
+  until #223, Shadow -> none until #224), the 0-talent Shadow slot (holypriest fallback until #224),
+  `SCHOOLS.Holy`, `prof.healNote` in TabCharacter. Not done: the draft's `TALENT_CHECKS.PRIEST` rows
+  (needs the live tooltips read first, as arcane).
