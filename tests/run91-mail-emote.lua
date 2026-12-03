@@ -15,6 +15,10 @@ hooksecurefunc = function(name, fn)
   _G[name] = function(...) local r = orig(...); fn(...); return r end
 end
 local H = dofile("./harness.lua")
+-- the emote waits for the next world click (#162); a test click right after each trigger
+local wf = {}
+WorldFrame = { HookScript = function(_, ev, fn) wf[ev] = wf[ev] or {}; table.insert(wf[ev], fn) end }
+local function click() for _, fn in ipairs(wf.OnMouseDown or {}) do fn(WorldFrame, "LeftButton") end end
 local timers = {}
 C_Timer = { After = function(d, fn) timers[#timers + 1] = { d = d, fn = fn } end }
 local now = 100000
@@ -38,7 +42,7 @@ local big2 = item(7759, "INVTYPE_HAND", "Leather", { "+22 Attack Power", "+10 Ag
 E[10] = plain; A.Invalidate()
 local function clear() sent = {}; timers = {} end
 local function expire() now = now + 601 end
-local function runTimers() local t = timers; timers = {}; for _, x in ipairs(t) do x.fn() end end
+local function runTimers() local t = timers; timers = {}; for _, x in ipairs(t) do x.fn() end; click() end
 local function idOf(l) return tonumber(l:match("item:(%d+)")) end
 local function arrive(l) bags[idOf(l)] = (bags[idOf(l)] or 0) + 1 end
 
