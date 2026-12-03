@@ -3,6 +3,7 @@ name: Auto-merge
 # its head commit. The build session adds `reviewed` only after its review approved (an Opus
 # review for `hard`), so the label is the approval: GitHub won't let the owner approve their own
 # PR, and this private repo has no branch protection or native auto-merge on the free plan.
+# The merge uses PROJECT_PAT (so downstream workflows fire) and then closes the PR's linked issues.
 # Amnon gates releases (the in-game check issue), not merges.
 # Runs on both orders: label added after CI passed, or CI passing after the label.
 on:
@@ -23,11 +24,12 @@ jobs:
       (github.event_name == 'pull_request' && github.event.label.name == 'reviewed')
     runs-on: ubuntu-latest
     env:
-      GH_TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ secrets.PROJECT_PAT || github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
       - name: Merge if eligible
         env:
+          PAT: ${{ secrets.PROJECT_PAT }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha }}
         run: |
           pr=$(gh pr list --state open --base main --json number,headRefOid \
@@ -40,4 +42,13 @@ jobs:
           ci=$(gh api "repos/$GH_REPO/actions/runs?head_sha=$HEAD_SHA&event=pull_request" \
                  --jq '[.workflow_runs[] | select(.name == "CI")] | sort_by(.created_at) | last | .conclusion')
           if [ "$ci" != "success" ]; then echo "CI on $HEAD_SHA is '$ci', not success"; exit 0; fi
+          if [ -z "$PAT" ]; then echo "::warning::PROJECT_PAT missing: merging with the Actions token"; fi
           gh pr merge "$pr" --merge --match-head-commit "$HEAD_SHA"
+          # Merges made by the Actions token don't reliably close `Closes #n` issues (seen on
+          # #136/#137/#138/#140), so close each linked issue explicitly.
+          for n in $(gh pr view "$pr" --json closingIssuesReferences --jq '.closingIssuesReferences[].number'); do
+            state=$(gh issue view "$n" --json state --jq .state)
+            if [ "$state" = "OPEN" ]; then
+              gh issue close "$n" --reason completed --comment "Fixed in #$pr" || echo "could not close #$n"
+            fi
+          done
