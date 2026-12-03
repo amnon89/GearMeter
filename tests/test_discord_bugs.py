@@ -52,5 +52,33 @@ if d.sync(call, CH, {"201", "202"}, create) or made or posts:
     errs.append("already-filed threads were re-filed")
 if d.MARK_RE.findall("x <!-- discord-thread:201 --> y") != ["201"]:
     errs.append("marker regex")
+
+# --- delete mode (#170): closed issue -> its thread is deleted, only inside the bug channel ---
+import urllib.error
+calls = []
+def mk(parent=CH, get_err=None, del_err=None):
+    def c(method, path, body=None):
+        calls.append((method, path))
+        if method == "GET" and path == "/channels/301":
+            if get_err: raise urllib.error.HTTPError(path, get_err, "x", {}, None)
+            return {"id": "301", "parent_id": parent}
+        if method == "DELETE" and path == "/channels/301":
+            if del_err: raise urllib.error.HTTPError(path, del_err, "x", {}, None)
+            return {}
+        raise AssertionError((method, path))
+    return c
+BODY = "text\n\n<!-- discord-thread:301 -->\n"
+calls.clear(); d.delete_thread(mk(), CH, BODY)
+if calls.count(("DELETE", "/channels/301")) != 1: errs.append(f"expected one DELETE, got {calls}")
+calls.clear(); d.delete_thread(mk(), CH, "no marker here"); d.delete_thread(mk(), CH, None)
+if calls: errs.append(f"no marker must not call Discord: {calls}")
+calls.clear(); d.delete_thread(mk(del_err=404), CH, BODY)
+calls.clear(); d.delete_thread(mk(get_err=404), CH, BODY)
+if ("DELETE", "/channels/301") in calls: errs.append("deleted a thread that was already gone")
+calls.clear(); d.delete_thread(mk(parent="999"), CH, BODY)
+if ("DELETE", "/channels/301") in calls: errs.append("deleted a channel outside the bug forum")
+try:
+    d.delete_thread(mk(del_err=500), CH, BODY); errs.append("500 must raise")
+except urllib.error.HTTPError: pass
 if errs:
     print("\n".join(errs)); sys.exit(1)
