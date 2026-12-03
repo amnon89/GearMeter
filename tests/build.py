@@ -5,7 +5,7 @@ a = 'local errShown, errLog = {}, {}'
 assert src.count(a) == 1
 src = src.replace(a, 'function __EC_TEST(tt, link) return AddCompare(tt, link) end\n' + a)
 EXPORTS = """
-function __EC_ALL() return { Cal=Cal, PROFILES=PROFILES, ItemValue=ItemValue, ParseItem=ParseItem,
+function __EC_ALL() return { Cal=Cal, PROFILES=PROFILES, ItemValue=ItemValue, ParseItem=ParseItem, Describe=Describe,
   TabWeights=TabWeights, TabTalents=TabTalents, ClassProfiles=ClassProfiles, Pair=Pair, AddCompare=AddCompare, Sets=Sets, CompareItem=CompareItem,
   MinimapClick=MinimapClick, ResetTalents=function() talentCache=nil end, TreePoints=TreePoints,
   Errs=function() return errLog end, DollData=Doll.Data, HandleSlash=HandleSlash, ActiveProfile=ActiveProfile,

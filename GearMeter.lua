@@ -371,6 +371,11 @@ do -- scoped: only CheckTalents reads these (main chunk's 200-local cap, see CLA
       { "Infusion of Light", "within 15 sec by ([%d%.]+) sec", 1.0 },
       { "Divine Intellect", "Intellect by (%d+)%%", 10 },
       { "Benediction", "abilities by (%d+)%%", 10 },
+      -- retribution (ForeverDB text; unverified until read live)
+      { "Divine Strength", "Strength by (%d+)%%", 10 },
+      { "Champion of the Light", "(%d+)%% of your Intellect", 60 },
+      { "Vengeance", "Holy damage by (%d+)%%", 3 },
+      { "Precision", "hit by (%d+)%%", 3 },
     },
     SHAMAN = {
       { "Mental Dexterity", "(%d+)%% of your Intellect", 100 },
@@ -1095,6 +1100,303 @@ PROFILES.protection = {
       "All of it x1.8 from Defensive Stance (and Defiance), which doesn't change what stats are worth. Flat ability threat doesn't grow with gear."
   end,
   survival = function(c) return ProtSurvival(c) end,
+}
+
+------------------------------------------------------------------------
+-- Fury Warrior: dual-wield, Bloodthirst + Whirlwind, Heroic Strike with spare Rage, Execute
+-- below 20%, Deep Wounds. Research and the comparison with published weights:
+-- docs/profile-drafts/fury.md (MythicSim's Forever Fury weights, 18/31/2).
+--
+-- The model works out damage per second (before armor) from the hit table, the Rage budget
+-- and the rotation. Each weight is the extra damage from one more point of that stat divided
+-- by the extra damage from 1 Attack Power, so weights are in Attack Power units. D = damage /
+-- (damage per Attack Power), so D / 100 is the score per +1% damage.
+--
+-- Rage: Forever normalizes white-hit Rage (3.46 x weapon speed per main-hand hit, 4.5 for a
+-- two-hander, half for the off hand, double on a crit), so Rage per second depends on swings
+-- landed, not damage. Hit, expertise, crit and haste make Rage; Strength and weapon damage
+-- don't. Bloodthirst and Whirlwind are paid first; the rest goes to Heroic Strike, or to
+-- Execute in the last 20% of a fight. Short of Rage, Bloodthirst and Whirlwind go out less.
+------------------------------------------------------------------------
+PROFILES.fury = {
+  name = "Fury Warrior", class = "WARRIOR", tree = 2, unit = "Attack Power",
+  weapons = "dual", icon = "Ability_Warrior_InnerRage",
+  agiCrit = 20,          -- Agility gives warriors crit (20 per 1%) and armor, no Attack Power
+  wdpsWhy = "white swings, Heroic Strike and Whirlwind use your weapon; Bloodthirst and Execute don't",
+  -- The caps are the hit table of the encounter the weights are for (a dungeon pull at 60 is
+  -- level 62 mobs: 6% / 6%, not a boss's 8% / 6.5%).
+  defaultCaps = function(level)
+    local P = PROFILES.fury
+    local h = P.hitTable(level, P.ctxFor(level, CalHook.For("fury")))
+    return { hit = h.miss, exp = h.dodge }
+  end,
+  -- Hit tables by target, from wowsims/forever's core (S5 in fury.md; MythicSim uses the same):
+  -- per point of the target's defense over your weapon skill (5 a level): miss 5% + 0.1%, or
+  -- + 0.2% once more than 10 over (8% at +3); dodge 5% + 0.1% (from behind, no parry); glancing
+  -- 10% of white swings + 10% per level above you, for 0.91-0.99 damage at your level, 0.80-0.90
+  -- at +2, 0.55-0.75 at +3 (gloss = 1 - average); crit suppression 0.2% (2% at +2, 3% at +3).
+  -- bleed: Deep Wounds ignores armor, worth about 20% more on a sundered boss, 15% on mobs (guess).
+  tables = {
+    boss  = { miss = 8, dodge = 6.5, glance = 0.40, gloss = 0.35, supp = 3, bleed = 1.25 },  -- level 63
+    plus2 = { miss = 6, dodge = 6,   glance = 0.30, gloss = 0.15, supp = 2, bleed = 1.15 },  -- dungeon mobs
+    same  = { miss = 5, dodge = 5,   glance = 0.10, gloss = 0.05, supp = 0, bleed = 1.15 },  -- your level
+  },
+  -- What each kind of encounter looks like until the Combat tab has measured your own:
+  --   T      fight length, sec (sourced for raid: MythicSim's default 3 min; others guesses)
+  --   charge Charge opens the fight (9 Rage, +3 per Improved Charge rank), spread over T (guess)
+  --   hurt   Rage per second from being hit: you tank your own pulls solo (guess, fury.md U2)
+  --   wwT    targets Whirlwind hits (guess: a dungeon pack keeps two in reach on average)
+  -- raid:    one level 63 boss, 3 min, raid buffs, nobody hits you, no Charge at the pull.
+  -- dungeon: a pull of level 62 mobs, 40 sec, the tank holds them, Whirlwind on packs.
+  -- solo:    one mob your level, 25 sec, opened with Charge, it hits you.
+  -- Downtime between fights doesn't matter: Rage drains out of combat whatever you wear.
+  enc = {
+    raid    = { T = 180, charge = false, hurt = 0, wwT = 1 },
+    dungeon = { T = 40,  charge = true,  hurt = 0, wwT = 2 },
+    solo    = { T = 25,  charge = true,  hurt = 1, wwT = 1 },
+  },
+  -- Which encounter the weights are for: the gear context you score for when solo, dungeon and
+  -- raid are kept apart (/gm contexts on), else raid at 60 and solo below it.
+  ctxFor = function(level, cal)
+    return (cal and DB.contexts and cal.ctx) or (((level or 0) >= 60) and "raid" or "solo")
+  end,
+  hitTable = function(level, ctx)
+    local t = PROFILES.fury.tables
+    if ctx == "solo" then return t.same end
+    if ctx == "raid" and (level or 0) >= 60 then return t.boss end
+    return t.plus2                                -- dungeons, and a low-level "raid" (dungeon mobs)
+  end,
+  encounter = function(c)
+    local P, cal = PROFILES.fury, c.cal
+    local ctx = P.ctxFor(c.level, cal)
+    local d = P.enc[ctx] or P.enc.solo
+    if ctx == "raid" and (c.level or 0) < 60 then d = P.enc.dungeon end   -- a low-level "raid" is dungeon pulls
+    local e = { ctx = ctx, tbl = P.hitTable(c.level, ctx) }
+    for k, v in pairs(d) do e[k] = v end
+    if cal and (cal.fightLen or 0) > 0 then e.T = Mix(d.T, math.max(8, math.min(600, cal.fightLen)), cal.b or 0) end
+    return e
+  end,
+
+  -- { learned at level, bonus damage }: Heroic Strike ranks 1-9 (rank 9 = +157, the MythicSim engine's)
+  HS_RANKS = { {1,11},{8,21},{16,32},{24,44},{32,58},{40,80},{48,111},{56,138},{60,157} },
+  -- { level, base damage, damage per extra Rage }: Execute ranks 1-5 (rank 5 = 600 + 15/Rage;
+  -- Execute does not scale with Attack Power)
+  EXEC_RANKS = { {24,125,3},{32,200,6},{40,325,9},{48,450,12},{56,600,15} },
+  -- Assumptions the sources don't fix (fury.md §10)
+  assume = {
+    execute = 0.2,       -- share of a fight spent under 20% health (Execute range)
+    execExtra = 20,      -- Rage an Execute spends beyond its cost
+    rsRage = 0.8,        -- Reckless Swings: 20 Rage per 15 sec, pressed on 60% of cooldowns
+    ibrRage = 0.083,     -- Improved Berserker Rage, per rank: 10 Rage per 30 sec at 2/2, used half the time
+  },
+
+  -- What the model reads off the character. Talents come in through c.t, so a half-built tree works.
+  input = function(c)
+    local t = c.t
+    local dual = (c.dualWield and (c.ohdps or 0) > 0) or false
+    -- a two-hander: Rage x4.5/3.46 a swing and a 3.3 normalized Whirlwind. Read off the main hand
+    -- directly; Sets and WEAPON_KIND are declared after PROFILES and aren't visible here.
+    local twoH = false
+    if not dual then
+      local l = (c.gear and c.gear[16]) or GetInventoryItemLink("player", 16)
+      local f = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+      if l and f then
+        local ok, _, _, _, loc = pcall(f, l)
+        twoH = (ok and loc == "INVTYPE_2HWEAPON") or false
+      end
+    end
+    -- weapon speeds: read live inside a pcall, so a secret value in combat can't throw.
+    -- A saved set uses the worn weapons' speeds.
+    local sm, so = twoH and 3.5 or 2.6, 2.5
+    if UnitAttackSpeed then
+      local ok, a, b = pcall(function()
+        local x, y = UnitAttackSpeed("player")
+        return (x and x > 0) and x + 0 or nil, (y and y > 0) and y + 0 or nil
+      end)
+      if ok and a then sm = a end
+      if ok and b then so = b end
+    end
+    local e = PROFILES.fury.encounter(c)
+    return {
+      L = c.level or 60, A = math.max(c.ap or 0, 0),
+      Wm = c.wdps or 0, Wo = dual and (c.ohdps or 0) or 0,
+      sm = sm, so = so, dual = dual, twoH = twoH,
+      hit = c.hitNow or 0, exp = c.expNow or 0, crit = c.crit or 5,
+      haste = 1, fu = 1,
+      tbl = e.tbl, T = e.T, ctx = e.ctx, hurt = e.hurt, wwT = e.wwT,
+      start = (e.charge and KnowsSpell("Charge")) and (9 + 3 * t("Improved Charge")) or 0,
+      ww = KnowsSpell("Whirlwind"),                       -- trained at 36
+      bt = t("Bloodthirst"),                              -- 45% of Attack Power + 48, every 6 sec
+      fp = t("Furious Precision"),                        -- +10% off-hand hit at 3/3 (off hand only)
+      dws = t("Dual Wield Specialization"),               -- +25% off-hand damage, +50% off-hand Rage at 5/5
+      fl = t("Flurry"),                                   -- +30% attack speed for 3 swings at 3/3
+      uw = t("Unbridled Wrath"),                          -- 60% chance of +1 Rage per weapon hit at 5/5
+      imp = t("Impale"),                                  -- ability crits deal 220% at 2/2
+      dwd = t("Deep Wounds"),                             -- crits bleed 60% of weapon average damage at 3/3
+      iww = t("Improved Whirlwind"),                      -- -2 sec cooldown, +30% to the closest enemy at 2/2
+      ihs = t("Improved Heroic Strike"),                  -- -1 Rage per rank
+      ie = t("Improved Execute"),                         -- -5 Rage at 2/2
+      rs = t("Reckless Swings"), am = t("Anger Management"), ibr = t("Improved Berserker Rage"),
+    }
+  end,
+
+  -- Damage per second before armor for an input table i. Returns the total, the flat part
+  -- (doesn't grow with Attack Power or weapon damage), and the parts.
+  model = function(i)
+    local P = PROFILES.fury
+    local S, tb = P.assume, i.tbl
+    local max, min = math.max, math.min
+    local L = i.L
+    -- the hit table; dual-wielding adds 19% miss to white swings
+    local mY, dg, g, gl, cs = tb.miss, tb.dodge, tb.glance, tb.gloss, tb.supp
+    local fpHit = 10 * i.fp / 3
+    local d = max(dg - i.exp, 0) / 100
+    local my = max(mY - i.hit, 0) / 100                         -- abilities
+    local myO = max(mY - i.hit - fpHit, 0) / 100                -- Whirlwind's off-hand strike
+    local mwM = i.dual and max(mY + 19 - i.hit, 0) / 100 or my  -- white main hand
+    local mwO = max(mY + 19 - i.hit - fpHit, 0) / 100           -- white off hand
+    local ce = max(i.crit - cs, 0) / 100
+    -- white swings can't crit past the room the table leaves (the "crit cap")
+    local cwM = min(ce, max(1 - mwM - d - g, 0))
+    local cwO = min(ce, max(1 - mwO - d - g, 0))
+    local cb = 1 + 0.1 * i.imp                                  -- ability crit bonus (Impale)
+    local My = (1 - my - d) * (1 + cb * ce)                     -- abilities: hit roll, then crit roll
+    local MyO = (1 - myO - d) * (1 + cb * ce)
+    local MwM = 1 - mwM - d - gl * g + cwM                      -- white: one roll
+    local MwO = 1 - mwO - d - gl * g + cwO
+    -- Flurry: every white swing spends a charge, so it's up after a crit in the last 3 swings
+    local U = min(1, (1 - (1 - ce) ^ 3) * i.fu)
+    local H = (1 + 0.1 * i.fl * U) * i.haste
+    local ohm = 0.5 * (1 + 0.05 * i.dws)
+    local A = i.A
+    local sM = i.sm * (i.Wm + A / 14)
+    local sO = i.dual and i.so * (i.Wo + A / 14) * ohm or 0
+    local rM = H / i.sm
+    local rO = i.dual and H / i.so or 0
+    -- Rage per second
+    local k2 = i.twoH and 4.5 / 3.46 or 1
+    local landM = 1 - mwM - d
+    local landO = i.dual and (1 - mwO - d) or 0
+    local gen = 3.46 * k2 * H * (landM + cwM)
+      + (i.dual and 1.73 * (1 + 0.1 * i.dws) * H * (landO + cwO) or 0)
+      + 0.12 * i.uw * (rM * landM + rO * landO)
+      + i.am / 3 + (L >= 10 and 1 / 3 or 0)                     -- Anger Management, Bloodrage
+      + S.rsRage * i.rs + S.ibrRage * i.ibr
+      + i.hurt + i.start / max(i.T, 1)                          -- being hit; Charge at the opening
+    local btOn = i.bt > 0
+    local btBase = 48 * min(1, L / 60)
+    local wwCD = 10 - i.iww
+    local spend = (btOn and 5 or 0) + (i.ww and 25 / wwCD or 0)  -- Bloodthirst 30/6s, Whirlwind 25
+    local E = gen - spend
+    local useK = (E < 0 and spend > 0) and gen / spend or 1      -- short of Rage: fewer of them
+    local hsB = 11
+    for _, r in ipairs(P.HS_RANKS) do if L >= r[1] then hsB = r[2] end end
+    local ex
+    for _, r in ipairs(P.EXEC_RANKS) do if L >= r[1] then ex = r end end
+    local ef = S.execute
+    -- Heroic Strike takes a main-hand swing's place: it costs its Rage plus the Rage that swing would have made
+    local hsC = (15 - i.ihs) + 3.46 * k2 * i.sm * (landM + cwM)
+    local hsRate = (E > 0) and min(E * (1 - ef) / hsC, rM * (1 - ef)) or 0
+    local fh = hsRate / rM
+    local MHw = rM * (1 - fh) * sM * MwM
+    local HSd = hsRate * (hsB + sM) * My
+    local OHw = rO * sO * MwO
+    local BTd = btOn and (0.45 * i.bt * A + btBase) * My / 6 * useK or 0
+    -- Whirlwind: a normalized strike with each weapon (Forever), +30% to the closest enemy only
+    local ns, tgt = i.twoH and 3.3 or 2.4, (1 + 0.15 * i.iww) + (i.wwT - 1)
+    local wwM = (i.Wm * i.sm + A / 14 * ns) * tgt
+    local wwO = i.dual and (i.Wo * i.so + A / 14 * 2.4) * ohm * tgt or 0
+    local WWd = i.ww and (wwM * My + wwO * MyO) / wwCD * useK or 0
+    -- Execute: spare Rage in the last 20%, flat damage per Rage
+    local EXd = 0
+    if E > 0 and ex then
+      local cost = 15 - 2.5 * i.ie
+      EXd = ef * min(E, 30) * (ex[2] + ex[3] * S.execExtra) / (cost + S.execExtra)
+    end
+    -- Deep Wounds: each crit adds 20% per rank of that weapon's average damage; it ignores armor
+    local ceY = ce * (1 - my - d)
+    local critsM = rM * (1 - fh) * cwM + hsRate * ceY
+      + (btOn and useK * ceY / 6 or 0) + (i.ww and useK * ceY * i.wwT / wwCD or 0)
+    local critsO = rO * cwO + ((i.ww and i.dual) and useK * ce * (1 - myO - d) * i.wwT / wwCD or 0)
+    local DWd = 0.2 * i.dwd * tb.bleed * (critsM * i.Wm * i.sm + critsO * i.Wo * i.so)
+    local T = MHw + HSd + OHw + BTd + WWd + EXd + DWd
+    local flat = hsRate * hsB * My + (btOn and btBase * My / 6 * useK or 0) + EXd
+    return T, flat, { white = MHw + OHw, hs = HSd, bt = BTd, ww = WWd, ex = EXd, dw = DWd, rage = E }
+  end,
+
+  weights = function(c, manaW)
+    local P = PROFILES.fury
+    local i = P.input(c)
+    local L, tb = i.L, i.tbl
+    -- Flurry uptime: the model's figure, or the measured one once there is data (WATCH has Flurry)
+    local ce0 = math.max(i.crit - tb.supp, 0) / 100
+    local U0 = 1 - (1 - ce0) ^ 3
+    if i.fl > 0 and U0 > 0.01 then i.fu = Uptime(c, "Flurry", U0) / U0 end
+    local function at(k, v)
+      local j = {}
+      for a, b in pairs(i) do j[a] = b end
+      j[k] = v
+      return (P.model(j))
+    end
+    local T0, flat, parts = P.model(i)
+    local dA = (at("A", i.A + 10) - T0) / 10                    -- damage per 1 Attack Power
+    if not (dA > 0) then dA = 1 / 14 end
+    local D = math.max(T0 / dA, 50)
+    -- hit and expertise are priced below their caps; ItemValue stops counting them at the cap
+    local capY, dg = tb.miss, tb.dodge
+    local h0, e0 = math.min(i.hit, capY - 1), math.min(i.exp, dg - 1)
+    local hitp = (at("hit", h0 + 1) - at("hit", h0)) / dA
+    local expp = (at("exp", e0 + 1) - at("exp", e0)) / dA
+    local critp = (at("crit", i.crit + 1) - T0) / dA
+    local hasteP = (at("haste", 1.01) - T0) / dA
+    local wdps = (at("Wm", i.Wm + 1) - T0) / dA
+    local ohdps
+    if i.dual then
+      ohdps = (at("Wo", i.Wo + 1) - T0) / dA
+    else
+      -- no off-hand weapon now (a two-hander, or one weapon alone): an off hand's DPS at roughly
+      -- the reference ratio, so Pair can still price a dual-wield layout. Dual Wield is trained at 20.
+      ohdps = (L >= 20) and wdps * 0.5 * (1 + 0.05 * i.dws) * 1.08 or 0
+    end
+    -- past the ability cap, white swings still miss up to 19% more (9% for the off hand with
+    -- Furious Precision 3/3). One soft band: up to where both hands still gain.
+    local soft = false
+    if i.dual then
+      local extra = math.max(19 - 10 * i.fp / 3, 0)
+      local hs = math.min(math.max(i.hit, capY), capY + extra - 1)
+      local gain = (at("hit", hs + 1) - at("hit", hs)) / dA
+      soft = { extra = extra, factor = (hitp > 0) and math.max(0, gain / hitp) or 0 }
+    end
+    c.furySoft = soft          -- read by softHit below; c is rebuilt per profile and per gear change
+    local w = {
+      ap = 1,
+      str = 2,                                                  -- 2 Attack Power per Strength
+      agi = critp / 20 + 2 * ARMOR_W,
+      wdps = wdps, ohdps = ohdps,
+      critp = critp, critr = critp / ratingPer(14, L),
+      hitp = hitp, hitr = hitp / ratingPer(10, L),
+      expp = expp, expr = expp / ratingPer(10, L),
+      haster = hasteP / ratingPer(10, L),
+      sta = 0.15, armor = ARMOR_W, spi = 0.02,
+      int = 0, mp5 = 0, sp = 0, pierce = 0,                     -- Rage, not mana
+    }
+    return w, D, { soft = soft or nil, flat = (T0 > 0) and flat / T0 or 0, parts = parts, dmg = T0,
+      enc = i.ctx, T = i.T, miss = capY, dodge = dg, flurry = U0 }
+  end,
+
+  softHit = function(c)
+    if c.furySoft == nil then PROFILES.fury.weights(c, 0) end
+    return c.furySoft or nil
+  end,
+
+  -- the Character tab's "Where your damage comes from"
+  damageParts = function(c)
+    local _, _, x = PROFILES.fury.weights(c, 0)
+    local p = x.parts
+    return { { "White swings", p.white, "gold" }, { "Bloodthirst", p.bt, "orange" }, { "Whirlwind", p.ww, "teal" },
+      { "Heroic Strike", p.hs, "blue" }, { "Execute", p.ex, "purple" }, { "Deep Wounds", p.dw, "green" } }, x.dmg,
+      "Bloodthirst and Execute don't use your weapon, so weapon DPS is worth less than 14 Attack Power. Hit, expertise, crit and haste also make Rage for more Heroic Strikes."
+  end,
 }
 
 PROFILES.elemental = {
@@ -2869,6 +3171,278 @@ PROFILES.beastmastery = {
   talentHit = function(c) return c.t("Surefooted") end,
 }
 
+-- Survival Hunter. Forever made Survival a melee spec (Predator's Edge, Strider Kick, Expose
+-- Prey, Lacerating Strikes) that still owns every Hunter shot, so its damage comes from two
+-- weapons and two attack powers at once:
+--   your shots      scale with ranged AP (2 per Agility) and the ranged weapon;
+--   your melee      scales with melee AP (1 per Agility, 1 per Strength) and the main hand
+--                   (off-hand white swings too when you dual wield);
+--   pet, hawks      scale with your ranged AP (pet: 10% of the higher AP; hawks: 80% of RAP);
+--   fire traps      scale with 13% of the higher of the two attack powers.
+-- How much of your damage is melee is the one number everything turns on. It is read off your
+-- talents (how much of the melee kit you took, and whether you play it in melee: dual wield or
+-- Summon Hawk), and blended with what the damage meter measured once there is enough of it.
+-- Score unit: one point of "+Attack Power" on an item, which in Forever raises melee AND ranged
+-- attack power, so ap = 1 and D is your damage in those units. Mana is priced over how long one
+-- mana bar lasts in the encounter: a measured 180 s raid boss gives mp5 = 36 x manaW exactly.
+-- Checked against MythicSim's Survival (weave) weights (26 Nov 2026, engine a667dce) and
+-- SixtySim's weave and melee breakdowns (engine 5a8f45e). Derivation: docs/profile-drafts/survival.md.
+-- Its tables and helpers hang off the profile itself (no new top-level local).
+PROFILES.survival = {
+  name = "Survival", class = "HUNTER", tree = 3, unit = "Attack Power",
+  -- "dual": a main hand and an off hand are both scored, the two-hander vs one-hand + off-hand
+  -- layout comparison runs, and the ranged slot is scored through w.rangeddps.
+  weapons = "dual", icon = "Ability_Hunter_SwiftStrike",
+  -- The caps are the encounter's: a raid boss 8% hit / 6.5% dodge, a dungeon pull at 60 less,
+  -- a mob your level 5% / 5% (and every encounter below 60).
+  defaultCaps = function(level)
+    local P = PROFILES.survival
+    local hit, dodge = P.caps(level, P.ctxFor(level, CalHook.For("survival")))
+    return { hit = hit, exp = dodge }
+  end,
+  agiCrit = 53, agiAP = 1, apLabel = "melee AP",
+  agiRAP = 2, intAPLabel = "melee and ranged AP",   -- shown next to Agility / Careful Aim's Intellect
+  -- What each kind of encounter looks like until the Combat tab has measured your own:
+  --   T     fight length, sec          G     time out of combat before the next fight, sec
+  --   gapW  how much of G goes to getting back mana you will need (0 = every fight starts full)
+  --   hit   the target's miss chance (your hit cap)     dodge  its dodge (your expertise cap)
+  -- raid:    a level 63 boss, 2.5 min (the sims run 1-3 min), started full. hit/dodge sourced
+  --          (MythicSim, SixtySim). dungeon: a 5-man pull of level 61-62 mobs, 40 sec (guess,
+  --          as Frost's). solo: one mob your level, 25 sec, then 20 sec drinking or walking
+  --          (guess); 5% / 5% sourced (the leveling caps every melee profile uses).
+  enc = {
+    raid    = { T = 150, G = 0,  gapW = 0,   hit = 8, dodge = 6.5 },
+    dungeon = { T = 40,  G = 15, gapW = 0.5, hit = 6, dodge = 5.5 },
+    solo    = { T = 25,  G = 20, gapW = 1,   hit = 5, dodge = 5 },
+  },
+  -- Which encounter the weights are for: the gear context when solo, dungeon and raid are kept
+  -- apart (/gm contexts on), else raid at 60 and solo below it (as PROFILES.frost).
+  ctxFor = function(level, cal)
+    return (cal and DB.contexts and cal.ctx) or (((level or 0) >= 60) and "raid" or "solo")
+  end,
+  caps = function(level, ctx)
+    local P = PROFILES.survival
+    local d = ((level or 0) >= 60 and P.enc[ctx]) or P.enc.solo   -- below 60 mobs are about your level
+    return d.hit, d.dodge
+  end,
+  encounter = function(c)
+    local P, cal = PROFILES.survival, c.cal
+    local ctx = P.ctxFor(c.level, cal)
+    local d = P.enc[ctx] or P.enc.solo
+    local e = { ctx = ctx }
+    for k, v in pairs(d) do e[k] = v end
+    if cal and (cal.fightLen or 0) > 0 then e.T = Mix(d.T, math.max(8, math.min(600, cal.fightLen)), cal.b or 0) end
+    if cal and cal.gap then e.G = Mix(d.G, math.max(0, math.min(180, cal.gap)), cal.b or 0) end
+    e.hit, e.dodge = P.caps(c.level, ctx)
+    return e
+  end,
+
+  -- The model's assumptions, in one place. Each is derived in docs/profile-drafts/survival.md.
+  S = {
+    meleeBase   = 0.12,   -- share of your own damage that is melee with no melee talents (Raptor Strike while the pet tanks)
+    weaveMelee  = 0.24,   -- added by the full melee kit played as a weave (two-hander, shooting between): 0.36 in all
+    fullMelee   = 0.78,   -- added by the full melee kit played in melee (dual wield or Summon Hawk): 0.90 in all
+    mixW = 0.56, mixA = 0.24, mixS = 0.20,   -- of your shots: weapon-based (Auto, Multi, Aimed) / Arcane Shot / Serpent Sting
+    arcFlat  = 2170,      -- Arcane Shot: 217 + 10% RAP, so its base is 2170 RAP-equivalents (rank 8)
+    serpFlat = 3700,      -- Serpent Sting: 555 + 15% RAP over 15 sec (rank 9)
+    trapFlat = 5308,      -- Immolation Trap: 690 + 13% of the higher AP (rank 5)
+    spec2h = 0.62, specDW = 0.40,   -- share of melee damage from specials (Raptor, Mongoose, Strider, Lacerating)
+    normOfSpec   = 0.55,  -- of the specials, the normalized ones (Strider Kick, Mongoose Bite, its bleed)
+    raptorOfSpec = 0.45,  -- of the specials, Raptor Strike, which gets Predator's Edge twice (2.69x crits at 5/5)
+    ohWhite   = 0.26,     -- off-hand white share of melee damage per unit of off-hand multiplier (0.195 at 5/5 PE)
+    autoHaste = 0.35,     -- share of your shots that haste speeds up (Auto Shot, net of the weave's walking)
+    hawk      = 0.106,    -- two hawks' share of damage before Unleashed Fury (SixtySim melee: 12.2% at 5/5)
+    hawkFlat  = 700,      -- a hawk swing's flat part, in owner-RAP equivalents (wowsims/forever hawk.go fit)
+    trap      = 0.025,    -- Immolation Trap's share in the weave (SixtySim: 2.4% fire)
+    misc      = 0.03,     -- sappers, weapon-enchant and item procs at 60 (0.01 while leveling)
+    petBase   = 0.38,     -- pet's share with no melee talents (BM's model uses 0.4 for a ranged hunter)
+    petOfHunter = 0.8,    -- the pet's base relative to yours (same as PROFILES.beastmastery)
+    manaRate  = 0.6,      -- mana a second in combat per level (36 at 60: Arcane Shot alone is ~30; guess)
+    spiRegen  = 0.1,      -- mana a second per Spirit out of casting (Classic hunter rate)
+  },
+  -- damage-meter source names (as Cal stores them) for the measured melee/ranged split
+  MELEE_SRC = { ["Melee (white hits)"] = true, ["Raptor Strike"] = true, ["Mongoose Bite"] = true,
+    ["Strider Kick"] = true, ["Lacerating Strikes"] = true, ["Wing Clip"] = true, ["Counterattack"] = true,
+    ["Windfury Attack"] = true, ["Windfury Totem"] = true },
+  RANGED_SRC = { ["Auto Shot"] = true, ["Shoot"] = true, ["Arcane Shot"] = true, ["Serpent Sting"] = true,
+    ["Multi-Shot"] = true, ["Aimed Shot"] = true, ["Sniper Shot"] = true, ["Volley"] = true },
+  TRAP_SRC = { ["Immolation Trap"] = true, ["Explosive Trap"] = true },
+
+  -- Where the damage comes from, and how much each attack power moves it.
+  -- measured = true blends in the damage meter (c.cal); false gives the pure model.
+  parts = function(c, measured)
+    local prof = PROFILES.survival
+    local S = prof.S
+    local L = c.level
+    local f = (math.max(L, 1) / 60) ^ 1.5          -- ability base damage climbs with rank (fits Arcane / Serpent ranks)
+    local PE, SK, EP = c.t("Predator's Edge"), c.t("Strider Kick"), c.t("Expose Prey")
+    local UF = c.t("Unleashed Fury")
+    -- how much of the melee kit is talented: 0 with none, 1 with Predator's Edge 5/5,
+    -- Strider Kick and Expose Prey 2/2 (every 60 build takes all three)
+    local weave = math.min(1, (PE + 5 * SK + 2.5 * EP) / 15)
+    local inMelee = c.dualWield or c.t("Summon Hawk") > 0
+    local mf = S.meleeBase + (inMelee and S.fullMelee or S.weaveMelee) * weave
+    local mfModel = mf
+    -- pet: none with Lone Wolf or before the level 10 Tame Beast quest
+    local s = 0
+    if c.t("Lone Wolf") == 0 and L >= 10 and (KnowsSpell("Call Pet") or KnowsSpell("Tame Beast")) then
+      local petMul = (1 + 0.03 * UF) * (c.race == "Orc" and 1.05 or 1)
+        * (c.t("Bestial Wrath") > 0 and 1.075 or 1) * (1 + 0.012 * c.t("Frenzy"))
+      s = S.petBase * petMul / (S.petBase * petMul + (1 - S.petBase) * (1 + 0.4 * weave))
+    end
+    local h = c.t("Summon Hawk") > 0 and S.hawk * (1 + 0.03 * UF) or 0
+    -- Immolation Trap from level 16; Clever Traps +15% a rank, Survivalist's Discipline 20% shorter cooldown a rank
+    local t = 0
+    if L >= 16 then
+      t = S.trap * (1 + 0.15 * c.t("Clever Traps")) * (1 + 0.5 * c.t("Survivalist's Discipline")) * (0.4 + 0.6 * weave)
+    end
+    local misc = (L >= 60) and S.misc or 0.01
+    local mfMeas
+    local cal = measured and c.cal
+    if cal then
+      local b = cal.b or 0
+      if cal.srcShare then
+        local mel, rng, hwk, trp = 0, 0, 0, 0
+        for name, share in pairs(cal.srcShare) do
+          if type(share) == "number" and type(name) == "string" then
+            if prof.MELEE_SRC[name] then mel = mel + share
+            elseif prof.RANGED_SRC[name] then rng = rng + share
+            elseif prof.TRAP_SRC[name] then trp = trp + share
+            elseif name:find("Hawk") then hwk = hwk + share end
+          end
+        end
+        if mel + rng > 0.05 then
+          mfMeas = mel / (mel + rng)
+          mf = math.max(0.03, math.min(0.97, Mix(mf, mfMeas, b)))
+        end
+        if h > 0 or hwk > 0.005 then h = math.max(0, math.min(0.4, Mix(h, hwk, b))) end
+        if trp > 0.005 then t = math.max(0, math.min(0.3, Mix(t, trp, b))) end
+      end
+      if cal.pet and s > 0 then s = math.max(0, math.min(0.8, Mix(s, cal.pet, b))) end
+    end
+    local own = math.max(0.3, 1 - s - h - t - misc)
+    local m, r = own * mf, own * (1 - mf)
+
+    -- specials' share of melee: fewer white swings with a two-hander and Raptor replacing one
+    local y = (c.dualWield and S.specDW or S.spec2h) * (0.5 + 0.5 * weave)
+    -- off hand: 50% damage, +10% a rank of Predator's Edge (75% at 5/5)
+    local ohMul = 0.5 * (1 + 0.1 * PE)
+    local ohF = c.dualWield and S.ohWhite * ohMul or 0
+
+    -- elasticities: the fraction of each part one point of its attack power adds
+    local Dauto = math.max(c.rap + 14 * ((c.rdps or 0) + (c.ammodps or 0)), 50)
+    local eR = S.mixW / Dauto + S.mixA / math.max(S.arcFlat * f + c.rap, 50)
+      + S.mixS / math.max(S.serpFlat * f + c.rap, 50)
+    local flatM = 100 * f                            -- Raptor's 70 and Mongoose's 57, as AP
+    local baseMH = math.max(c.ap + 14 * (c.wdps or 0) + flatM, 50)
+    local baseOH = math.max(c.ap + 14 * (c.ohdps or 0) + flatM, 50)
+    local eM = (1 - ohF) / baseMH + ohF / baseOH
+    local eH = 1 / math.max(c.rap + S.hawkFlat * f, 50)
+    local rapHigh = c.rap >= c.ap                    -- the pet and the traps follow the higher one
+    local eT = 1 / (S.trapFlat * f + math.max(c.ap, c.rap, 1))
+    local ePet = 0.1 / (S.petOfHunter * (rapHigh and Dauto or baseMH))
+    local side = t * eT + s * ePet
+    local fR = r * eR + h * eH + (rapHigh and side or 0)
+    local fM = m * eM + (rapHigh and 0 or side)
+    local hitDep = r + m + h + 0.08 * s              -- pets take 8% of your hit, hawks all of it
+    return { m = m, r = r, s = s, h = h, t = t, misc = misc, own = own, mf = mf, mfModel = mfModel, mfMeas = mfMeas,
+      weave = weave, y = y, ohMul = ohMul, ohF = ohF, Dauto = Dauto, baseMH = baseMH, baseOH = baseOH,
+      fR = fR, fM = fM, fAP = math.max(fR + fM, 1e-6), hitDep = hitDep,
+      whiteHit = m * (1 - y) / math.max(hitDep, 0.01) }
+  end,
+
+  -- the pet's share as the model sees it (the Combat tab and the calibration note compare it)
+  petShare = function(c) return PROFILES.survival.parts(c, false).s end,
+  -- dual wield: white swings miss 19% more than specials, so hit keeps paying for them
+  softHit = function(c)
+    if not c.dualWield then return nil end
+    return { extra = 19, factor = PROFILES.survival.parts(c, true).whiteHit }
+  end,
+
+  weights = function(c, manaW)
+    local prof = PROFILES.survival
+    local S = prof.S
+    local e = prof.encounter(c)
+    local x = prof.parts(c, true)
+    local L = c.level
+    local D = 1 / x.fAP
+    local p = D / 100
+    local m, r, s, h, y = x.m, x.r, x.s, x.h, x.y
+    -- crit: each part with its own crit bonus. Shots: Mortal Shots +6% a rank (Auto Shot and
+    -- Serpent Sting included). Specials: Predator's Edge +6% a rank, twice on Raptor Strike
+    -- (2.69x at 5/5), and Savage Strikes +2% crit a rank on them. White swings and the pet: 2x.
+    -- Hawks take half your crit.
+    local pe = 1 + 0.06 * c.t("Predator's Edge")
+    local bS = S.raptorOfSpec * pe * pe + (1 - S.raptorOfSpec) * pe
+    local bR = 1 + 0.06 * c.t("Mortal Shots")
+    local cr = c.crit or 5
+    local critFrac = r * CritMul(bR, cr)
+      + m * (y * CritMul(bS, cr + 2 * c.t("Savage Strikes")) + (1 - y) * CritMul(1, cr))
+      + s * CritMul(1, cr) + h * 0.5 * CritMul(1, cr / 2)
+    local critPct = p * critFrac
+    -- hit: everything you roll (shots, swings, specials, hawks; the pet only 8%) below the cap
+    local hitMul = 1 / (1 - math.max(e.hit - (c.hitNow or 0), 0) / 100)
+    local hitPct = p * x.hitDep * hitMul
+    -- expertise: melee only (shots are not dodged), hawks inherit yours
+    local expPct = p * (m + h) / (1 - e.dodge / 100)
+    -- haste: Auto Shot (part of it lost to the weave's walking) and white swings
+    local hastePct = p * (r * S.autoHaste + m * (1 - y))
+
+    -- Mana, priced over how long one mana bar lasts in this encounter instead of a fixed 3 min.
+    -- Raid: one fight of T seconds, started full. Solo/dungeon: n fights per bar (bar / what a
+    -- fight costs), each followed by gapW x G seconds of downtime that refills it. Intellect is
+    -- 15 mana per bar; mp5 runs the whole horizon; Spirit runs out of combat and, with
+    -- Bestial Discipline, while fighting. Resourcefulness (melee abilities and traps 30% cheaper
+    -- a rank) stretches the bar over more fights.
+    local pool = 25 * L + 0.75 * L * L               -- a hunter's bar by level, when the game won't say
+    if UnitPowerMax then
+      local ok, v = pcall(UnitPowerMax, "player", 0)
+      if ok and not (issecretvalue and issecretvalue(v)) and type(v) == "number" and v > 0 then pool = v end
+    end
+    if c.gearDelta and c.gearDelta.int then pool = math.max(100, pool + 15 * c.gearDelta.int) end
+    local rate = S.manaRate * L * (1 - 0.15 * c.t("Resourcefulness"))
+    local n = e.gapW > 0 and math.max(1, math.min(8, pool / (rate * e.T))) or 1
+    local H = n * (e.T + e.gapW * e.G)
+    local fightRegen = math.min(1, 0.28 * c.t("Bestial Discipline"))
+
+    local lr = 1 + 0.03 * c.t("Lightning Reflexes")  -- 15% Agility at 5/5
+    -- weapons: main hand feeds white swings and Raptor (14 AP a DPS) and the normalized
+    -- specials (a little more, slow weapon vs 3.3 / 2.4 normalized speed); off hand only its
+    -- white swings, priced even while you hold a two-hander so the layout comparison works
+    local mhNorm = 1 + 0.15 * S.normOfSpec * y
+    local wdpsW = m * (1 - x.ohF) * 14 * mhNorm / x.baseMH / x.fAP
+    local ohW = m * S.ohWhite * x.ohMul * 14 / (c.dualWield and x.baseOH or x.baseMH) / x.fAP
+    local rdpsW = r * S.mixW * 14 / x.Dauto / x.fAP
+    local w = {
+      ap = 1,                                         -- items' Attack Power feeds both
+      rap = x.fR / x.fAP,
+      str = x.fM / x.fAP,                             -- 1 Strength = 1 melee AP
+      agi = lr * ((x.fM + 2 * x.fR) / x.fAP + critPct / ratingPer(53, L)) + 2 * ARMOR_W,
+      int = 15 * manaW + 0.2 * c.t("Careful Aim"),   -- Careful Aim: Intellect to melee and ranged AP
+      spi = manaW * S.spiRegen * n * (fightRegen * e.T + e.gapW * e.G) + 0.05,
+      mp5 = manaW * H / 5,
+      sta = 0.15 + 0.05 * x.mf, armor = ARMOR_W * (1 + x.mf),  -- melee takes hits
+      critp = critPct, critr = critPct / ratingPer(14, L),
+      hitp = hitPct, hitr = hitPct / ratingPer(10, L),
+      expp = expPct, expr = expPct / ratingPer(10, L),
+      haster = hastePct / ratingPer(10, L),
+      wdps = wdpsW, ohdps = ohW, rangeddps = rdpsW, ammodps = rdpsW,
+      sp = 0, pierce = 0,
+    }
+    -- third value: the split, for the Character tab and tests. Deliberately no `model` key:
+    -- Weights() reads x.model as the Enhancement spell share and would print a wrong note.
+    return w, D, { melee = m, ranged = r, pet = s, hawks = h, traps = x.t, misc = x.misc,
+      meleeModel = x.mfModel, meleeMeasured = x.mfMeas,
+      enc = e.ctx, T = e.T, G = e.G, bars = n, horizon = H }
+  end,
+
+  intAP = function(c) return 0.2 * c.t("Careful Aim") end,
+  intAPName = "Careful Aim",
+  -- Describe() shows 2 x strMul AP per Strength for an "Attack Power" profile; a hunter gets 1
+  strMul = function() return 0.5 end,
+  talentHit = function(c) return c.t("Surefooted") end,   -- 1% hit a rank, 3% at 3/3
+}
+
 -- Holy Paladin (healer). Same scale as PROFILES.healing: weights in healing-power units, then
 -- 10 score = 1% more healing. Four heals, each with its own base, coefficient and share of
 -- your healing, so one point of healing power adds  sum_i share_i / (B_i + healing power)
@@ -3140,6 +3714,297 @@ PROFILES.holypaladin = {
   end,
 }
 
+-- Retribution Paladin. Two branches, because points can't tell them apart (12/8/31 takes Seal of
+-- Command and Unsealed Wrath both):
+--   command:    a slow two-hander with Seal of Command (ForeverDB's sim: white 48%, Seal of Command
+--               29%, Holy Strike 18% at 60). Nearly all damage grows with weapon damage and AP.
+--   righteous:  Seal of Righteousness, alone or twisted with Seal of Fury through Unsealed Wrath, on a
+--               fast weapon, and the spell-power Shockadin (SixtySim's 12/8/31 setup). Half or more of
+--               the damage grows with spell damage.
+-- The branch is the Combat tab's measured seal damage once there is enough, else no Seal of Command
+-- talent / a fast main hand (under 2.4 sec) / Holy Shock taken.
+-- Unit: Attack Power. Your score = your damage, with each part's own base: weapon parts grow with
+-- AP + 14 x weapon DPS, Holy spell parts with their base / spell-damage coefficient + spell damage.
+-- Mana is priced over how long one mana bar lasts (as PROFILES.holypaladin): a measured 180 s raid
+-- fight gives mp5 = 36 x manaW exactly. Derivation and source tables: docs/profile-drafts/retribution.md.
+-- Its tables and helpers hang off the profile itself (no new top-level local).
+PROFILES.retribution = {
+  name = "Retribution Paladin", class = "PALADIN", tree = 3, unit = "Attack Power",
+  weapons = "2h", icon = "Spell_Holy_AuraOfLight",
+  agiCrit = 19.77, intCrit = 54, spSchool = 2,   -- school 2 = Holy for GetSpellBonusDamage
+  -- The hit cap is the encounter's melee miss chance (8% on a raid boss); expertise its dodge.
+  defaultCaps = function(level)
+    local P = PROFILES.retribution
+    local e = P.rowFor(level, P.ctxFor(level, CalHook.For("retribution")))
+    return { hit = e.miss, exp = e.dodge }
+  end,
+  -- past the melee cap, hit still lands Consecration and Exorcism up to the spell miss chance
+  softHit = function(c)
+    local _, _, x = PROFILES.retribution.weights(c, 0)
+    if not x or x.soft <= 0 then return nil end
+    return { extra = x.spellMiss - x.miss, factor = x.soft }
+  end,
+
+  -- What each kind of encounter looks like until the Combat tab has measured your own.
+  --   fight/gap/pulls/out5: as PROFILES.holypaladin (sec in combat, sec between fights, fights one
+  --     bar covers, share of combat past the five-second rule)
+  --   miss/dodge/spellMiss: % before hit/expertise (raid: a level 63 boss, from behind; sourced)
+  --   chain: fights Vengeance's 30 sec stacks carry through (gaps shorter than 30 sec; guess)
+  enc = {
+    raid    = { fight = 180, gap = 0,  pulls = 1, out5 = 0.10, miss = 8, dodge = 6.5, spellMiss = 17, chain = 1 },
+    dungeon = { fight = 40,  gap = 15, pulls = 3, out5 = 0.15, miss = 6, dodge = 5.6, spellMiss = 6,  chain = 3 },  -- guess
+    solo    = { fight = 25,  gap = 25, pulls = 2, out5 = 0.30, miss = 5, dodge = 5,   spellMiss = 4,  chain = 2 },  -- guess
+  },
+  -- Share of your damage per part, per branch and encounter.
+  -- command raid: ForeverDB's level 60 sim (180 s, best gear), sourced; dungeon/solo: guesses
+  -- (Consecration on packs; ForeverDB's 20-29 leveling sim for solo).
+  -- righteous raid: SixtySim 1 boss 1 min log (28 Nov 2026), sourced; "other" = consumables and
+  -- trinket procs that don't grow with your gear. dungeon: SixtySim 3-boss shares, guess; solo: guess.
+  mix = {
+    command = {
+      raid    = { white = 0.48, soc = 0.29, hs = 0.18, jud = 0.03, cons = 0.02 },
+      dungeon = { white = 0.42, soc = 0.25, hs = 0.15, jud = 0.03, cons = 0.15 },
+      solo    = { white = 0.50, soc = 0.24, hs = 0.17, jud = 0.05, cons = 0.04 },
+    },
+    righteous = {
+      raid    = { white = 0.178, sor = 0.253, fury = 0.103, jud = 0.138, cons = 0.092, hs = 0.072, how = 0.046, other = 0.117 },
+      dungeon = { white = 0.16, sor = 0.22, fury = 0.09, jud = 0.12, cons = 0.22, hs = 0.06, how = 0.02, other = 0.11 },
+      solo    = { white = 0.30, sor = 0.30, jud = 0.15, cons = 0.08, hs = 0.12, how = 0.05 },
+    },
+  },
+  -- Each part:  w = share that grows with weapon damage and AP (the rest grows with spell damage),
+  --   B = base / spell-damage coefficient at 60 (spell part), crit = extra damage of a crit
+  --   (1 = a 200% crit; SixtySim's crit per 1% above its haste per 1% says seals and Judgement crit
+  --   for 200%), tbl = attack table: "m" melee (dodge, haste), "r" ranged/no dodge, "s" spell
+  --   L = level learned (guess where not sourced).
+  -- Seal of Command: 70% of weapon damage as Holy (ForeverDB; the Classic rule). Judgement of
+  -- Righteousness 0.429, Hammer of Wrath 433/0.429, Consecration 384/0.33, Holy Strike 50% weapon
+  -- + 93 Holy at 0.21 (SixtySim). Seal of Righteousness / Seal of Fury: no published base, so B is
+  -- fitted to SixtySim's spell damage = 4.2 AP (retribution.md section 4).
+  PARTS = {
+    white = { w = 1,    crit = 1,   tbl = "m", L = 1 },
+    soc   = { w = 1,    crit = 1,   tbl = "m", L = 1 },
+    fury  = { w = 0,    crit = 1,   tbl = "m", L = 1,  B = 1700 },
+    sor   = { w = 0,    crit = 1,   tbl = "m", L = 1,  B = 1700 },
+    hs    = { w = 0.75, crit = 1,   tbl = "m", L = 1,  B = 443 },
+    jud   = { w = 0,    crit = 1,   tbl = "r", L = 4,  B = 475 },
+    how   = { w = 0,    crit = 1,   tbl = "r", L = 44, B = 1009 },
+    cons  = { w = 0,    crit = 0.5, tbl = "s", L = 20, B = 1160 },
+    exo   = { w = 0,    crit = 0.5, tbl = "s", L = 20, B = 1245 },
+    shock = { w = 0,    crit = 0.5, tbl = "s", L = 1,  B = 700 },
+  },
+  -- the game meter's spell names -> parts; anything else (trinkets, oils) is "other"
+  NAMES = {
+    ["Auto Attack"] = "white", ["Melee"] = "white", ["Attack"] = "white", ["Melee Attack"] = "white",
+    ["Seal of Command"] = "soc", ["Seal of Righteousness"] = "sor", ["Seal of Fury"] = "fury",
+    ["Judgement"] = "jud", ["Judgement of Command"] = "jud", ["Judgement of Righteousness"] = "jud",
+    ["Judgement of Fury"] = "jud", ["Holy Strike"] = "hs", ["Consecration"] = "cons",
+    ["Hammer of Wrath"] = "how", ["Exorcism"] = "exo", ["Holy Wrath"] = "exo", ["Holy Shock"] = "shock",
+    ["Windfury Attack"] = "white",   -- Windfury Totem's extra swings (SixtySim counts them with white)
+  },
+  K = {
+    fast = 2.4,        -- main hand faster than this (sec): the righteous branch (SixtySim's 2.0 Pummeler)
+    shock = 0.10,      -- Holy Shock's share when taken (Shockadin, MythicSim 23/0/28; guess)
+    events = 0.55,     -- crit-capable hits per sec at 60, for Vengeance's ramp (guess, by weapon below)
+    spi = 0.125,       -- mana per sec per Spirit (as PROFILES.holypaladin)
+    lag = 3,           -- seconds of each gap still inside the five-second rule
+  },
+
+  ctxFor = function(level, cal)
+    return (cal and DB.contexts and cal.ctx) or (((level or 0) >= 60) and "raid" or "solo")
+  end,
+  -- a "raid" below 60 is dungeon mobs (as PROFILES.frost)
+  rowFor = function(level, ctx)
+    local P = PROFILES.retribution
+    if (level or 0) < 60 and ctx == "raid" then return P.enc.dungeon end
+    return P.enc[ctx] or P.enc.solo
+  end,
+  encounter = function(c)
+    local P, cal = PROFILES.retribution, c.cal
+    local ctx = P.ctxFor(c.level, cal)
+    if not P.enc[ctx] then ctx = "solo" end
+    local d = P.rowFor(c.level, ctx)
+    local e = { ctx = ctx }
+    for k, v in pairs(d) do e[k] = v end
+    local b = (cal and cal.b) or 0
+    if cal and (cal.fightLen or 0) > 0 then e.fight = Mix(d.fight, math.max(8, math.min(600, cal.fightLen)), b) end
+    if cal and cal.gap then e.gap = Mix(d.gap, math.max(0, math.min(180, cal.gap)), b) end
+    -- long gaps are drinks: the bar starts full every fight (holypaladin's rule)
+    local chain = math.max(0, math.min(1, (60 - e.gap) / 40))
+    e.pulls = 1 + (d.pulls - 1) * chain
+    e.H = e.pulls * e.fight + (e.pulls - 1) * e.gap
+    if e.gap >= 30 then e.chain = 1 end
+    return e
+  end,
+
+  -- Which branch: measured seal damage first, then the gear and talents.
+  branch = function(c)
+    local cal = c.cal
+    local m = cal and cal.srcShare
+    if m and (cal.b or 0) >= 0.3 then
+      local soc = m["Seal of Command"] or 0
+      local sor = (m["Seal of Righteousness"] or 0) + (m["Seal of Fury"] or 0)
+      if soc + sor > 0.05 then return (sor > soc) and "righteous" or "command" end
+    end
+    if c.t("Seal of Command") == 0 or c.t("Holy Shock") > 0 then return "righteous" end
+    if c.speed and c.speed < PROFILES.retribution.K.fast then return "righteous" end
+    return "command"
+  end,
+
+  -- The shares, then D (damage in AP units: +1 AP = +1/D of your damage), what 1 spell damage is
+  -- worth in AP, and the shares by attack table.
+  parts = function(c, e, br)
+    local P = PROFILES.retribution
+    local L = c.level or 60
+    local base = P.mix[br][e.ctx] or P.mix[br].solo
+    local s = {}
+    for k, v in pairs(base) do
+      local part = P.PARTS[k]
+      if k == "other" or (part and L >= part.L and not (k == "soc" and c.t("Seal of Command") == 0)) then s[k] = v end
+    end
+    -- without the talent, Seal of Command's share is Seal of Righteousness's
+    if base.soc and not s.soc then s.sor = (s.sor or 0) + base.soc end
+    if c.t("Holy Shock") > 0 then
+      s.shock = P.K.shock
+      s.white = math.max(0, (s.white or 0) - P.K.shock)
+    end
+    -- what you actually do, once the Combat tab has seen enough of it
+    local cal = c.cal
+    if cal and cal.srcShare then
+      local meas, seen = {}, 0
+      for name, v in pairs(cal.srcShare) do
+        if type(v) == "number" then
+          local k = P.NAMES[name] or "other"
+          meas[k] = (meas[k] or 0) + v
+          seen = seen + v
+        end
+      end
+      if seen > 0.5 then
+        for k in pairs(meas) do if not s[k] then s[k] = 0 end end
+        for k, v in pairs(s) do s[k] = Mix(v, (meas[k] or 0) / seen, cal.b or 0) end
+      end
+    end
+    local tot = 0
+    for _, v in pairs(s) do tot = tot + v end
+    if tot <= 0 then s, tot = { white = 1 }, 1 end
+    for k, v in pairs(s) do s[k] = v / tot end
+    -- weapon parts: per AP; spell parts: per spell damage, base scaled by level (guess: ~L^1.6)
+    local wb = math.max((c.ap or 0) + 14 * (c.wdps or 0), 50)
+    local sc = math.max(0.1, (L / 60) ^ 1.6)
+    local sp = math.max(c.sp or 0, 0)
+    local gAP, gSP = 0, 0
+    for k, v in pairs(s) do
+      local part = P.PARTS[k]
+      if part then
+        gAP = gAP + v * part.w / wb
+        if part.w < 1 then gSP = gSP + v * (1 - part.w) / (part.B * sc + sp) end
+      end
+    end
+    gAP = math.max(gAP, 1e-6)
+    return s, 1 / gAP, gSP / gAP
+  end,
+
+  -- Vengeance: each crit adds 1% a rank for 30 sec, up to 5 stacks. Average bonus over Tv seconds
+  -- of fighting when crits come k per second (linear ramp, then full).
+  veng = function(rank, k, Tv)
+    local a = 0.01 * rank
+    if rank <= 0 or k <= 0 then return 0 end
+    if k * Tv <= 5 then return a * k * Tv / 2 end
+    return a * 5 * (1 - 5 / k / (2 * Tv))
+  end,
+
+  weights = function(c, manaW)
+    local P = PROFILES.retribution
+    local L = c.level or 60
+    -- the swing speed the game reports is hasted (Pummeler, Flurry): read it out of combat only and
+    -- keep the last clean reading for combat, so a haste buff doesn't flip the branch mid-fight
+    if not c.speed then
+      local fight = (InCombatLockdown and InCombatLockdown()) or (UnitAffectingCombat and UnitAffectingCombat("player"))
+      if UnitAttackSpeed and not fight then
+        local ok, v = pcall(UnitAttackSpeed, "player")
+        if ok and not (issecretvalue and issecretvalue(v)) and type(v) == "number" and v > 0 then P._speed = v end
+      end
+      c.speed = P._speed
+    end
+    -- scoring another set: Champion of the Light's share of that set's Intellect is spell damage too
+    if c.gearDelta and c.gearDelta.int and not c.cotlDone then
+      c.sp = math.max(0, (c.sp or 0) + 0.12 * c.t("Champion of the Light") * c.gearDelta.int)
+      c.cotlDone = true
+    end
+    local e = P.encounter(c)
+    local br = P.branch(c)
+    local s, D, spAP = P.parts(c, e, br)
+    local p = D / 100
+    local cr = math.max(c.crit or 0, 0)
+
+    local function sum(f)
+      local t = 0
+      for k, v in pairs(s) do
+        local part = P.PARTS[k]
+        if part and f(part, k) then t = t + v end
+      end
+      return t
+    end
+    local melee = sum(function(x) return x.tbl ~= "s" end)
+    local spell = sum(function(x) return x.tbl == "s" end)
+    local dodgeable = sum(function(x) return x.tbl == "m" end)
+    local swing = (s.white or 0) + (s.soc or 0) + (s.sor or 0) + (s.fury or 0)   -- grows with swings
+
+    -- Crit: each part's crit bonus, diluted by the crit you have; plus Vengeance's stacks, which
+    -- matter while they ramp up (short fights, low crit) and hardly once they stay at 5.
+    local direct = 0
+    for k, v in pairs(s) do
+      local part = P.PARTS[k]
+      if part and cr < 100 then direct = direct + v * CritMul(part.crit, cr) end
+    end
+    local vr = c.t("Vengeance")
+    local rate = P.K.events * math.min(1, L / 60 + 0.3)
+    local Tv = e.fight * e.chain
+    local v0 = P.veng(vr, rate * cr / 100, Tv)
+    local v1 = P.veng(vr, rate * (cr + 1) / 100, Tv)
+    local critPct = p * direct + D * (v1 - v0) / (1 + v0)
+
+    -- Hit: melee parts and Judgement up to the melee miss chance; Consecration and Exorcism up to
+    -- the spell miss chance (softHit carries that part past the melee cap).
+    -- Each is the value of 1% under its cap; Caps() and softHit decide how much of an item's hit fits.
+    local hn = c.hitNow or 0
+    local sv = (hn < e.spellMiss) and p * spell / (1 - (e.spellMiss - hn) / 100) or 0
+    local hitPct = p * melee / (1 - math.max(e.miss - hn, 0) / 100) + sv
+    local soft = (hitPct > 0) and sv / hitPct or 0
+    -- Expertise: melee swings and Holy Strike can be dodged; Judgement is ranged
+    local en = c.expNow or 0
+    local expPct = p * dodgeable / (1 - math.max(e.dodge - en, 0) / 100)
+
+    -- Mana over one bar (holypaladin's horizon): Intellect 15 mana, mp5 H / 5, Spirit in the
+    -- gaps and past the five-second rule.
+    local spiMana = P.K.spi * (e.pulls * e.fight * e.out5 + (e.pulls - 1) * math.max(e.gap - P.K.lag, 0))
+    local intMul = 1 + 0.02 * c.t("Divine Intellect")
+    -- Champion of the Light: 12% of Intellect a rank as spell damage
+    local cotl = 0.12 * c.t("Champion of the Light")
+
+    local w = {
+      ap = 1, str = 2 * (1 + 0.02 * c.t("Divine Strength")),
+      agi = critPct / ratingPer(19.77, L) + 2 * ARMOR_W,
+      int = intMul * (15 * manaW + critPct / ratingPer(54, L) + cotl * spAP),
+      spi = spiMana * manaW + 0.02, mp5 = manaW * e.H / 5,
+      sp = spAP, sp_Holy = spAP, sp_Fire = 0, sp_Frost = 0, sp_Nature = 0, sp_Shadow = 0, sp_Arcane = 0,
+      heal = 0, wdps = 14, ohdps = 0,
+      critp = critPct, critr = critPct / ratingPer(14, L),
+      hitp = hitPct, hitr = hitPct / ratingPer(10, L),
+      expp = expPct, expr = expPct / ratingPer(10, L),
+      haster = p * swing / ratingPer(10, L),
+      sta = 0.15, armor = ARMOR_W, pierce = 0,
+    }
+    return w, D, { branch = br, enc = e.ctx, horizon = e.H, shares = s, miss = e.miss, spellMiss = e.spellMiss,
+      soft = soft, spAP = spAP, D = D, venge = v0 }
+  end,
+  talentHit = function(c) return c.t("Precision") end,   -- Protection tier: +1% hit a rank
+  -- Champion of the Light: Intellect as spell damage, for the Weights tab and item lines
+  intSP = function(c) return 0.12 * c.t("Champion of the Light") end,
+  intSPName = "Champion of the Light",
+}
+
+
 ------------------------------------------------------------------------
 -- Protection Paladin. Your score = threat share x (% more threat) + survival share x
 -- (% more effective health), x 1000, as PROFILES.protection: 10 points = 1% of your score.
@@ -3152,6 +4017,7 @@ PROFILES.protpaladin = {
   weapons = "tank", tank = true, mix = 45, icon = "Spell_Holy_DevotionAura", pctLabel = "overall",
   spSchool = 2,              -- 2 = Holy: GetChar reads your Holy spell damage
   agiCrit = 19.77, intCrit = 54,
+  talentHit = function(c) return c.t("Precision") end,   -- +1% hit a rank (Protection tier 2)
 
   -- Hit, expertise and defense caps follow the encounter the weights are for. A raid boss
   -- (63): 8% melee hit, 6.5% expertise (its dodge; parry stays), defense 440. Spells (Holy
@@ -3427,7 +4293,7 @@ PROFILES.protpaladin = {
 }
 
 for k, p in pairs(PROFILES) do p.key = k end
-local ORDER = { "enhancement", "enhtank", "healing", "protection", "elemental", "feral", "affliction", "demonology", "destruction", "combat", "beastmastery", "arcane", "fire", "frost", "discipline", "holypriest", "shadow", "holypaladin", "protpaladin" }
+local ORDER = { "enhancement", "enhtank", "healing", "protection", "fury", "elemental", "feral", "affliction", "demonology", "destruction", "combat", "beastmastery", "survival", "arcane", "fire", "frost", "discipline", "holypriest", "shadow", "holypaladin", "retribution", "protpaladin" }
 
 local function CharKey()
   return (UnitName("player") or "?") .. "-" .. (GetRealmName and GetRealmName() or "?")
@@ -3450,10 +4316,10 @@ do -- scoped: only ActiveProfile reads these (main chunk's 200-local cap, see CL
     DRUID   = { "feral", "feral", "feral" },
     WARLOCK = { "affliction", "demonology", "destruction" },
     ROGUE   = { "combat", "combat", "combat" },
-    HUNTER  = { "beastmastery", "beastmastery", "beastmastery" },
-    WARRIOR = { false, false, "protection" },   -- Arms and Fury have no profile yet
+    HUNTER  = { "beastmastery", "beastmastery", "survival" },   -- Marksmanship has no profile yet
+    WARRIOR = { false, "fury", "protection" },   -- Arms has no profile yet
     MAGE    = { "arcane", "fire", "frost" },
-    PALADIN = { "holypaladin", "protpaladin", false },   -- Retribution has no profile yet
+    PALADIN = { "holypaladin", "protpaladin", "retribution" },
     PRIEST  = { "discipline", "holypriest", "shadow" },
   }
 
@@ -3541,6 +4407,7 @@ do
   local SET_HINT = {
     healing    = { "heal", "resto", "holy" },
     holypaladin = { "heal", "holy" },
+    retribution = { "ret", "dps", "damage", "dmg" },
     holypriest = { "heal", "holy" },
     discipline = { "heal", "disc", "shield" },
     -- before the name's "priest", which would also match a set called "Priest heal"
@@ -3548,6 +4415,8 @@ do
     enhtank    = { "tank", "prot", "def", "shield" },
     protection = { "tank", "prot", "def", "shield" },
     protpaladin = { "tank", "prot", "def", "shield" },
+    -- before the name's "warrior", which would also match a set called "Warrior tank"
+    fury       = { "fury", "dps", "damage", "dmg" },
   }
   local DMG_HINT = { "dps", "damage", "dmg" }
   -- item IDs from a set that the client had not loaded yet. GET_ITEM_INFO_RECEIVED fires
@@ -3860,8 +4729,10 @@ do -- scoped: only Weights reads these (main chunk's 200-local cap, see CLAUDE.m
       end
       for _, b in ipairs({ { "Shield Block", 0.7 }, { "Holy Shield", 0.75 }, { "Flurry", 0.6 }, { "Heating Up", 0.5 }, { "Fingers of Frost", 0.15 }, { "Lightning Shield", 0.5 } }) do
         local u = cal.buffs and cal.buffs[b[1]]
-        if u and math.abs(u - b[2]) >= 0.05 then
-          notes[#notes + 1] = { b[1] .. " up", b[2], u, Mix(b[2], u, cal.b or 0) }
+        -- a profile that works out its own uptime (Fury's Flurry follows crit) reports it as x.<name>
+        local model = (b[1] == "Flurry" and x and x.flurry) or b[2]
+        if u and math.abs(u - model) >= 0.05 then
+          notes[#notes + 1] = { b[1] .. " up", model, u, Mix(model, u, cal.b or 0) }
         end
       end
       if cal.healScales and prof.healing and cal.healScales < 0.995 then
@@ -3973,12 +4844,14 @@ local function Describe(k, a, b, c, prof)
   elseif k == "agi" then
     local parts = {}
     if prof.agiAP then parts[#parts + 1] = string.format("%+d %s", math.floor(n * prof.agiAP + 0.5), prof.apLabel or "AP") end
+    if prof.agiRAP then parts[#parts + 1] = string.format("%+d ranged AP", math.floor(n * prof.agiRAP + 0.5)) end
     if prof.agiCrit then parts[#parts + 1] = string.format("%+.2f%% crit", n / prof.agiCrit) end
     if #parts > 0 then return string.format("%+d Agility (%s)", n, table.concat(parts, ", ")) end
     return string.format("%+d Agility", n)
   elseif k == "int" then
     local parts = {}
-    if prof.intAP and prof.intAP(c) > 0 then parts[#parts + 1] = string.format("%+d %s", math.floor(n * prof.intAP(c) + 0.5), prof.apLabel or "AP") end
+    if prof.intAP and prof.intAP(c) > 0 then parts[#parts + 1] = string.format("%+d %s", math.floor(n * prof.intAP(c) + 0.5), prof.intAPLabel or prof.apLabel or "AP") end
+    if prof.intSP and prof.intSP(c) > 0 then parts[#parts + 1] = string.format("%+d spell damage", math.floor(n * prof.intSP(c) + 0.5)) end
     parts[#parts + 1] = string.format("%+d mana", n * 15)
     if prof.intCrit and prof.unit == "spell power" then parts[#parts + 1] = string.format("%+.2f%% spell crit", n / prof.intCrit) end
     return string.format("%+d Intellect (%s)", n, table.concat(parts, ", "))
@@ -4898,6 +5771,35 @@ local INFO = {
       "Expertise isn't counted for hunters.",
     },
   },
+  survival = {
+    talents = {
+      { "Predator's Edge", 5, "+6% crit damage per rank on Raptor Strike, Mongoose Bite, Strider Kick and Wing Clip (Raptor Strike gets it twice), and +10% off-hand damage per rank: crit is worth more, and so is the off hand" },
+      { "Strider Kick", 1, "the melee kit: with Predator's Edge and Expose Prey it decides how much of your damage is melee, and so what Strength, melee weapons and expertise are worth" },
+      { "Expose Prey", 2, "lets you Mongoose Bite off your landed hits: part of the melee kit" },
+      { "Savage Strikes", 2, "+2% crit per rank on your melee abilities: each extra 1% crit adds a little less there" },
+      { "Lightning Reflexes", 5, "+3% Agility per rank" },
+      { "Surefooted", 3, "+1% hit per rank, counted toward your hit cap" },
+      { "Resourcefulness", 2, "melee abilities and traps cost 30% less mana per rank: one mana bar lasts more fights" },
+      { "Clever Traps", 2, "+15% fire trap damage per rank: traps are a bigger share" },
+      { "Survivalist's Discipline", 2, "shorter trap cooldown: traps are a bigger share" },
+      { "Careful Aim", 5, "each rank turns 20% of your Intellect into melee and ranged Attack Power" },
+      { "Mortal Shots", 5, "+6% crit damage bonus per rank on your shots, so crit is worth more" },
+      { "Summon Hawk", 1, "two hawks that use your ranged Attack Power, hit and expertise; also means you play in melee" },
+      { "Unleashed Fury", 5, "+3% pet and hawk damage per rank" },
+      { "Bestial Discipline", 2, "mana regen while fighting, so Spirit is worth more" },
+      { "Lone Wolf", 1, "no pet: all of your damage is your own (and your hawks')" },
+    },
+    notes = {
+      "Chosen automatically with most points in Survival, or with /gm profile survival.",
+      "Your score = your damage in Attack Power units: your shots (ranged AP, ranged weapon), your melee (melee AP, main hand and off hand), your pet, hawks and traps, each over its own base. One point of Attack Power on an item raises both melee and ranged Attack Power. About 3,100 at 60 in pre-raid gear.",
+      "How much of your damage is melee decides Strength, melee weapons and expertise. It comes from your talents: none of the melee kit (Predator's Edge, Strider Kick, Expose Prey) is 12% of your own damage; the full kit played as a weave with a two-hander is 36%; dual wielding or with Summon Hawk it is 90%. Once the Combat tab has 5 minutes of yours, your own split replaces those.",
+      "Agility = 2 ranged AP + 1 melee AP + crit (53 per 1%). Strength = 1 melee AP. Ranged weapon DPS: 14 ranged AP = 1 DPS of Auto Shot (ammo counts the same).",
+      "The weights are for one kind of fight: a raid boss at 60 (2.5 min, 8% to hit, 6.5% dodge) or one mob your level below 60 (25 sec fights, 20 sec between them, 5% and 5%). With /gm contexts on, /gm gear solo, dungeon or raid picks the fight instead. Hit and expertise past those are worth 0; dual-wielded white swings miss 19% more, so hit keeps some value past the cap.",
+      "Mana: Intellect, Spirit and mana per 5 are priced over how long one mana bar lasts in your fights, scaled by /gm mana (or measured).",
+      "Checked against MythicSim's Survival weave weights (0/20/31, 26 Nov 2026): Agility, crit, Intellect, haste, ranged AP and weapon damage within 10%. Expertise is 31% lower and Strength 18% higher than MythicSim; the two sims disagree on how much of a weave is melee.",
+      "Not modeled: Aspect of the Beast, Deadly Aspects' speed procs, Windfury Totem procs, armor penetration, raid buffs. While you hold a two-hander, a one-hander + off-hand pair is priced with your weave's melee share, not a full melee build's.",
+    },
+  },
   enhancement = {
     talents = {
       { "Mental Dexterity", 3, "each rank turns 33% of your Intellect into Attack Power (100% at 3/3, since the Nov 10 hotfix)" },
@@ -4936,13 +5838,42 @@ local INFO = {
       { "Shield Specialization", 5, "flat block chance; little value because Shield Block already covers most hits" },
     },
     notes = {
-      "Chosen automatically with most points in Protection, or any time a warrior has a shield equipped (or /gm profile protection). Two-handers and off-hand weapons are skipped. Arms and Fury have no profile yet.",
+      "Chosen automatically with most points in Protection, or any time a warrior has a shield equipped (or /gm profile protection). Two-handers and off-hand weapons are skipped. Arms has no profile yet.",
       "Score = threat part + survival part. Default 45% survival / 55% threat, which is where the wowsims-based stat weights sit; /gm tank <survival %> changes it (more survival for progression, less when you outgear the content). 10 points = 1% of your score.",
       "Threat: white hits + Revenge (22.5% of Attack Power) + Shield Slam (2x block value every 6 sec) + Sunder Armor / Heroic Strike (scale with Attack Power in Forever) + flat ability threat that gear doesn't change. Checked against MythicSim's threat weights for 0/20/31: per point, expertise > Strength > crit > haste > block value > Agility > Attack Power.",
       "Hit is worth 1.24% threat per 1% up to the cap, expertise 2.48% per 1% (it removes a dodge and a parry). Caps at 60 vs bosses: 8% hit, 6.5% expertise. While leveling: 5% and 5%. Past the cap they score 0.",
       "Defense: at level 60, each point below 440 is worth 15 Stamina (the wowsims weight), because below it bosses can crit you. Past 440 it only counts as avoidance (0.04% dodge, parry, miss, block per point). Below level 60 there is no cap to chase.",
       "Survival: Stamina and armor at full value (effective health). Dodge and parry count at a quarter of their on-paper value, the way the sims weigh them for a warrior: avoidance is streaky and costs rage. Block value assumes Shield Block is kept up (about 70% of hits blocked).",
       "Not modeled: armor penetration, weapon speed (slow main hands are slightly better for Heroic Strike), Shield Wall / Last Stand, and magic damage.",
+    },
+  },
+  fury = {
+    talents = {
+      { "Bloodthirst", 1, "45% of Attack Power + 48 every 6 sec: Attack Power is worth more than weapon damage" },
+      { "Flurry", 3, "+10% attack speed per rank after a crit: crit also means more swings and more Rage" },
+      { "Dual Wield Specialization", 5, "+5% off-hand damage and +10% off-hand Rage per rank" },
+      { "Furious Precision", 3, "+3.3% off-hand hit per rank: off-hand white swings miss less (not counted toward the hit cap)" },
+      { "Unbridled Wrath", 5, "12% chance per rank of +1 Rage per weapon hit: hit and haste make more Rage" },
+      { "Impale", 2, "+10% ability crit damage per rank: crit worth more" },
+      { "Deep Wounds", 3, "crits bleed 20% of the weapon's average damage per rank: crit and weapon damage worth more" },
+      { "Improved Whirlwind", 2, "-1 sec Whirlwind cooldown and +15% damage to the closest enemy per rank" },
+      { "Improved Heroic Strike", 3, "-1 Rage per rank: spare Rage goes further" },
+      { "Reckless Swings", 1, "+20 Rage every 15 sec (counted as used 60% of the time)" },
+      { "Improved Charge", 2, "+3 Rage per rank when you Charge: counted in dungeons and solo, where fights open with it" },
+      { "Cruelty", 5, "flat crit; doesn't change what stats are worth" },
+      { "Enrage", 5, "+10% physical damage after being hit: multiplies everything" },
+      { "Death Wish", 1, "+20% physical damage for 30 sec: multiplies everything" },
+    },
+    notes = {
+      "Chosen automatically with most points in Fury, and on a warrior with no talents yet (or /gm profile fury). A shield equipped switches to Protection.",
+      "The weights are for one kind of fight: a raid boss at 60 (level 63, 3 min, 8% to hit, 6.5% dodged) or one mob your level below 60 (25 sec, opened with Charge, it hits you: 5% / 5%). With /gm contexts on, /gm gear solo, dungeon or raid picks the fight instead (a dungeon is level 62 mobs, 6% / 6%, Whirlwind on packs). Once the Combat tab has 5 minutes of yours, your own fight length replaces the default.",
+      "Your score = your damage (white swings with both hands, Bloodthirst, Whirlwind with both weapons, Heroic Strike with spare Rage, Execute below 20%, Deep Wounds) in Attack Power units: what it would take in Attack Power alone. About 2350 at 60 in pre-raid gear. 10 points = 1% of your score.",
+      "Rage comes from swings that land, not from how hard they hit: hit, expertise, crit and haste make Rage, Strength and weapon DPS don't. Spare Rage goes to Heroic Strike (or Execute). Intellect and mana score 0.",
+      "Caps: the hit table of the fight (8% hit and 6.5% expertise on a raid boss). Past the hit cap, dual-wield white swings keep missing for 19% more (9% with Furious Precision 3/3); hit there counts at a reduced rate.",
+      "Crit cap: white swings can't crit past 100% - miss - dodge - glancing (about 36% on the character sheet with 7% hit on a raid boss). Past it, crit only helps abilities and is worth about a third less.",
+      "Checked against MythicSim's Forever Fury weights at 60 (per 1%, Strength = 1): expertise 15.3, hit 13.3, haste 8.7, Attack Power 0.45; the model is within 5% on these. Crit is 18.9 at 30% crit (MythicSim 14.3 near the crit cap).",
+      "Weapon DPS: main hand worth about 7 Attack Power per DPS and off hand about 5, less than the usual 14 because Bloodthirst and Execute don't use your weapon.",
+      "Not modeled: Windfury Totem, Recklessness, weapon skill, armor penetration, Cleave. Warrior Strength is 2 Attack Power; Blessing of Kings would add 10%.",
     },
   },
   fire = {
@@ -5049,6 +5980,30 @@ local INFO = {
       "Spirit is your weakest mana stat: only Reverence's 30% runs while you cast.",
       "Spell damage alone doesn't heal and scores 0; '+X Spell Power' lines count in full as healing.",
       "Not modeled: Divine Favor, Lay on Hands, seal and Judgement mana (flat), Blessing of Wisdom (flat), downranking, Holy Light rank 9 (a book).",
+    },
+  },
+  retribution = {
+    talents = {
+      { "Seal of Command", 1, "your seal deals 70% weapon damage as Holy: with a slow two-hander nearly all your damage grows with weapon damage and Attack Power. Without it the weights assume Seal of Righteousness (spell damage counts far more)" },
+      { "Vengeance", 3, "crits stack +3% damage (5 stacks, 30 sec): crit is worth more while the stacks ramp up (short fights, low crit)" },
+      { "Champion of the Light", 5, "60% of your Intellect as spell damage: Intellect is worth more on Seal of Righteousness" },
+      { "Divine Strength", 5, "+10% Strength: Strength is 2.2 Attack Power" },
+      { "Precision", 3, "+3% hit, counted toward your hit cap" },
+      { "Two-Handed Weapon Specialization", 3, "+6% Physical and Holy damage; multiplies everything, so it doesn't change what stats are worth" },
+      { "Unsealed Wrath", 1, "lets you twist Seal of Righteousness with Seal of Fury; read from your measured seal damage" },
+      { "Holy Shock", 1, "Shockadin: weights use the Seal of Righteousness (spell damage) branch with Holy Shock about 10% of your damage" },
+      { "Divine Intellect", 5, "+10% Intellect (Protection tier 1)" },
+      { "Conviction", 3, "+6% crit (read live from your character)" },
+    },
+    notes = {
+      "Chosen automatically with most points in Retribution, or with no talents yet (or /gm profile retribution).",
+      "Your score = your damage. 10 points = 1% of your score. Weapon parts (swings, Seal of Command, most of Holy Strike) grow with Attack Power + 14 x weapon DPS; Holy spell parts (Judgement, Consecration, Seal of Righteousness, Hammer of Wrath) grow with spell damage from their own base.",
+      "Two builds: Seal of Command on a slow two-hander (white 48%, Seal of Command 29%, Holy Strike 18% on a raid boss), or Seal of Righteousness / Seal of Fury twisting and the Shockadin on a fast weapon, where spell damage is worth about 4 Attack Power. The Combat tab's measured seal damage picks the build; before that, no Seal of Command talent, Holy Shock, or a main hand under 2.4 sec means Righteousness.",
+      "The weights are for one kind of fight: a raid boss at 60 (3 min, 8% to hit, 6.5% dodge, 17% for Consecration) or one mob your level below 60. With /gm contexts on, /gm gear solo, dungeon or raid picks the fight instead. Your own fight length, downtime and spell mix replace those once measured.",
+      "Crit: seals, Judgement and swings crit for 200%, Consecration for 150%. Vengeance adds to crit while its stacks build. Hit past 8% still lands Consecration up to 17% on a boss.",
+      "Mana: Intellect, Spirit and mana per 5 are priced over how long one mana bar lasts in your fights (a 3 min boss, or a few pulls), not a fixed 3 minutes. How much mana matters at all is /gm mana (or measured).",
+      "Checked at 60 against ForeverDB (Seal of Command, per Attack Power: haste rating 2.49, Strength 2.4, crit rating 2.13) and SixtySim (Righteousness twisting, 1 boss 1 min: spell damage 4.2, crit rating 4.1, haste rating 4.4, Int 3.2, Agility 2.8 Attack Power).",
+      "Not modeled: Seal of Righteousness's own base (fitted to SixtySim), weapon speed beyond picking the build, armor penetration, Blessing of Kings, Seal of the Crusader, Repentance and stun-only Judgement of Command damage.",
     },
   },
   protpaladin = {
@@ -5686,16 +6641,18 @@ local function Why(k, prof, c, hitCap, expCap)
   if k == "agi" then
     local t = {}
     if prof.agiAP then t[#t + 1] = prof.agiAP .. " " .. (prof.apLabel or "AP") end
+    if prof.agiRAP then t[#t + 1] = prof.agiRAP .. " ranged AP" end
     if prof.agiCrit then t[#t + 1] = "crit (" .. prof.agiCrit .. " per 1%)" end
     t[#t + 1] = "2 armor"
     return table.concat(t, " + ")
   end
   if k == "int" then
     local ap = prof.intAP and prof.intAP(c) > 0 and (" + Attack Power (" .. (prof.intAPName or "talent") .. ")") or ""
+    if prof.intSP and prof.intSP(c) > 0 then ap = ap .. " + spell damage (" .. (prof.intSPName or "talent") .. ")" end
     return "mana" .. ap .. ((prof.intCrit and prof.unit == "spell power") and " + spell crit" or "")
   end
   if k == "ap" then
-    if prof.weapons == "hunter" then return "Attack Power on items counts for ranged too" end
+    if prof.class == "HUNTER" then return "Attack Power on items counts for ranged too" end
     return "Attack Power" .. (prof.unit == "Attack Power" and "" or " (unused by this spec)")
   end
   if k == "heal" then return "how much more your heals land for" end
@@ -5797,6 +6754,10 @@ do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLA
     else
       chips[#chips + 1] = "Attack Power=" .. c.ap
       chips[#chips + 1] = string.format("Weapon DPS=%.1f", c.wdps)
+      if prof.class == "HUNTER" then
+        chips[#chips + 1] = "Ranged AP=" .. c.rap
+        chips[#chips + 1] = string.format("Ranged DPS=%.1f", c.rdps)
+      end
     end
     if prof.tank then
       chips[#chips + 1] = "Health=" .. (c.hp or 0)
@@ -5831,12 +6792,31 @@ do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLA
         t[#t + 1] = GRAY .. (c.level < 10 and "No pet yet: hunters get one at level 10. Until then all your damage is your own, and the weights count it that way."
           or "No pet counted (Lone Wolf, or Tame Beast not learned yet).") .. "|r"
       end
+    elseif prof.key == "survival" then
+      local x = prof.parts(c, true)
+      t[#t + 1] = H("Your score: " .. math.floor(D + 0.5))
+      local seg = {}
+      for _, e in ipairs({ { "Your shots", x.r, COL.blue }, { "Melee", x.m, COL.gold }, { "Pet", x.s, COL.orange },
+        { "Hawks", x.h, COL.green }, { "Traps", x.t, COL.purple }, { "Other", math.max(1 - x.r - x.m - x.s - x.h - x.t, 0), COL.gray } }) do
+        if e[2] > 0.0005 then seg[#seg + 1] = string.format("%s:%.3f:%s", e[1], e[2], e[3]) end
+      end
+      t[#t + 1] = "@@stack~" .. table.concat(seg, ";")
+      t[#t + 1] = GRAY .. "Where your damage comes from. Ranged AP moves your shots, pet and hawks; Strength only your melee. Hit helps everything but the pet.|r"
     elseif prof.healing then
       local Dh, own = prof.healParts(c)
       t[#t + 1] = H("Where one heal comes from")
       t[#t + 1] = string.format("@@stack~Your healing power:%.3f:%s;The spell's own base:%.3f:%s",
         math.max(Dh - own, 0) / Dh, COL.purple, own / Dh, COL.gray)
       t[#t + 1] = GRAY .. (prof.healNote or "Healing Wave takes about 86% of your healing power per cast (its 3 second cast / 3.5). The bigger the spell's own base, the less each extra point of healing power adds in %.") .. "|r"
+    elseif prof.damageParts then
+      local list, Dt, note = prof.damageParts(c)
+      local seg = {}
+      for _, e in ipairs(list) do
+        if e[2] > 0 and Dt > 0 then seg[#seg + 1] = string.format("%s:%.4f:%s", e[1], e[2] / Dt, COL[e[3]]) end
+      end
+      t[#t + 1] = H("Where your damage comes from")
+      t[#t + 1] = "@@stack~" .. table.concat(seg, ";")
+      t[#t + 1] = GRAY .. note .. "|r"
     elseif prof.unit == "spell power" then
       local base = math.max(D - c.sp, 0)
       t[#t + 1] = H("Your score: " .. math.floor(D + 0.5))
@@ -6137,6 +7117,7 @@ do
   -- the meter gives no damage school, so the common spells of the supported specs are listed here
   local SCHOOLS = {
     Physical = { "Stormstrike", "Windfury Attack", "Windfury Weapon", "Raptor Strike", "Mongoose Bite", "Multi-Shot", "Aimed Shot", "Wing Clip",
+      "Strider Kick", "Lacerating Strikes", "Counterattack", "Summon Hawk",
       "Claw", "Bite", "Gore", "Furious Howl", "Sinister Strike", "Eviscerate", "Backstab", "Shred", "Ferocious Bite", "Rake", "Rip", "Mangle", "Cleave",
       "Shield Slam", "Revenge", "Heroic Strike", "Sunder Armor", "Thunder Clap", "Rend", "Deep Wounds", "Execute", "Concussion Blow",
       "Shield Bash", "Overpower", "Hamstring", "Mortal Strike", "Bloodthirst", "Whirlwind", "Slam", "Mocking Blow", "Pummel" },
@@ -6149,7 +7130,10 @@ do
       "Lash of Pain", "Unstable Affliction", "Haunt", "Wrack", "Dark Pact", "Shadow Bite", "Torment", "Suffering", "Seed of Corruption",
       "Mind Flay", "Mind Blast", "Shadow Word: Pain", "Devouring Plague", "Shadow Word: Death", "Shadowguard", "Touch of Weakness" },
     Arcane = { "Arcane Shot", "Volley", "Arcane Blast", "Arcane Missiles", "Arcane Explosion", "Arcane Wrath", "Starshards" },
-    Holy = { "Smite", "Holy Fire", "Holy Nova", "Penance" },
+    Holy = { "Smite", "Holy Fire", "Holy Nova", "Penance",
+      "Seal of Command", "Seal of Righteousness", "Seal of Fury", "Judgement", "Judgement of Command",
+      "Judgement of Righteousness", "Judgement of Fury", "Holy Strike", "Consecration", "Hammer of Wrath",
+      "Exorcism", "Holy Wrath", "Holy Shock" },
   }
   local SCHOOL_OF = {}
   for school, list in pairs(SCHOOLS) do for _, n in ipairs(list) do SCHOOL_OF[n] = school end end
@@ -6161,17 +7145,20 @@ do
     enhancement = { { "player", "Flurry" }, { "player", "Elemental Devastation" } },
     enhtank = { { "player", "Flurry" }, { "player", "Lightning Shield" } },
     protection = { { "player", "Shield Block" }, { "player", "Enrage" } },
+    fury = { { "player", "Flurry" }, { "player", "Enrage" } },
     fire = { { "player", "Heating Up" }, { "player", "Combustion" }, { "player", "Clearcasting" } },
     frost = { { "player", "Fingers of Frost" }, { "player", "Missile Barrage" }, { "player", "Clearcasting" } },
     arcane = { { "player", "Arcane Blast" }, { "player", "Missile Barrage" }, { "player", "Clearcasting" }, { "player", "Arcane Power" } },
     affliction = { { "player", "Shadow Trance" } },
     demonology = { { "player", "Decimation" }, { "pet", "Demonic Brand" } },
     holypaladin = { { "player", "Infusion of Light" } },
+    retribution = { { "player", "Vengeance" } },
     protpaladin = { { "player", "Holy Shield" }, { "player", "Redoubt" } },
     holypriest = { { "player", "Spirit Tap" } },
     discipline = { { "player", "Spirit Tap" } },
     shadow = { { "player", "Spirit Tap" }, { "player", "Dark Inspiration" } },
     beastmastery = { { "pet", "Frenzy" }, { "pet", "Bestial Wrath" }, { "player", "Rapid Fire" } },
+    survival = { { "player", "Rapid Fire" }, { "player", "Quick Strikes" } },
   }
   local function secret(v) return issecretvalue ~= nil and issecretvalue(v) == true end
   local state = { inCombat = false, tick = 0, meter = "not read yet", reads = 0 }

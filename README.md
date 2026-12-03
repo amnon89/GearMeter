@@ -12,7 +12,7 @@ Gear comparison for **WoW Forever**. Hover any item and GearMeter tells you whet
 **Score** turns every stat into one number so different stats can be added up: 1 score = 1 Attack Power for melee specs, 1 spell power for casters. The % shown is the item's share of your total score. Hold **Shift** while hovering to see what each stat difference is worth.
 
 ## Supported specs
-Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery Hunter, Protection Warrior, Arcane, Fire and Frost Mage, Discipline, Holy and Shadow Priest, Holy and Protection Paladin, Enhancement tank, shaman Healing.
+Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery and Survival Hunter, Fury and Protection Warrior, Arcane, Fire and Frost Mage, Discipline, Holy and Shadow Priest, Holy, Protection and Retribution Paladin, Enhancement tank, shaman Healing.
 Racial passives that change stat values are counted automatically (Dwarf hit, Human Spirit, Gnome mana, Orc pet damage).
 The profile is picked automatically from your class and the talent tree with the most points. Change it with `/gm profile <name>`.
 
@@ -49,7 +49,7 @@ The **Weights** tab has an editor for individual stat weights. It starts locked;
 - `/gm`: open the window
 - `/gm help`: list all commands
 - `/gm status`: print profile and weights in chat
-- `/gm profile auto|enhancement|enhtank|healing|protection|elemental|feral|affliction|destruction|combat|beastmastery|fire|holypaladin|protpaladin` (or Shift-click the minimap button)
+- `/gm profile auto|enhancement|enhtank|healing|protection|elemental|feral|affliction|destruction|combat|beastmastery|fire|holypaladin|retribution|protpaladin` (or Shift-click the minimap button)
 - `/gm gearset`: which equipment set each profile is judged against
 - `/gm gearset <profile> <set name>|auto`: bind one by hand, or give it back to name matching
 - `/gm toast on|off|lock|unlock|reset`: the gear-swap toast. After you change a piece of gear, a borderless panel with a soft dark band (clear at the edges, 50% black in the middle), set well down from the top centre of the screen, shows three lines (the new item, "replaces", the old item), the score change in colour ("+2.1% upgrade" in green, a loss in red, grey under 0.1%), the biggest stat changes and one line per other profile. It works in combat, fades in with the percent counting up from 0, fades out after a few seconds, and a new swap replaces it. Both item names are real links: hover for the tooltip, shift-click to put one in chat. Unlock it to drag it (a sample with two of your equipped items shows until your first swap); the position is saved, and it locks again at login or /reload. The Options window has a checkbox for the toast and one to unlock it.
@@ -85,7 +85,16 @@ Checked against the wowsims-based stat weights (Pre-BiS, defense cap, 5/15/31) a
 - The defense cap is 440 at level 60 (raid bosses can't crit you). Below level 60 there is no defense cap.
 - Leveling caps are 5% hit and 5% expertise.
 - Dodge and parry count at a quarter of their on-paper value, as the sims weigh them. Block value assumes Shield Block is kept up.
-- Arms and Fury have no profile yet.
+- Arms has no profile yet.
+
+## Fury Warrior
+Chosen automatically with most points in Fury, and on a warrior with no talents yet, or with `/gm profile fury`. A shield equipped switches to Protection. Checked against MythicSim's Forever Fury weights (18/31/2) at level 60 against a raid boss. Per 1% vs 1 Strength in pre-raid gear (30% crit, 6.8% hit): crit 18.9, expertise 14.9 (cap 6.5%), hit 13.8 (cap 8%), haste 8.5; Agility 0.96, Attack Power 0.5; main-hand DPS 3.6, off-hand DPS 2.4. MythicSim: expertise 15.3, hit 13.3, haste 8.7.
+
+- Your damage is white swings with both hands, Bloodthirst, Whirlwind with both weapons, Heroic Strike with spare Rage, Execute below 20% and Deep Wounds. Rage comes from swings that land, so hit, expertise, crit and haste also buy more Heroic Strikes.
+- Past the 8% hit cap, dual-wield white swings still miss: hit keeps some value for 19% more (9% with Furious Precision 3/3).
+- Past about 36% crit on the sheet (raid boss, 7% hit), white swings can't crit more often and crit is worth about a third less.
+- With no measurements the weights are for a raid boss at 60 (3 min) and one mob your level below 60 (25 sec, opened with Charge). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight (a dungeon is level 62 mobs: 6% hit and 6% expertise caps, Whirlwind on packs).
+- A set named "fury" or "dps" is used for this profile before one that only says "warrior".
 
 ## Fire Mage
 Chosen automatically with most points in Fire. Checked against MythicSim (16/32/3) and SixtySim at level 60. Per 1 spell damage: 1% hit about 14.7 (cap 17% vs raid bosses, Precision counted), 1% crit about 10.6 (a Fire crit plus Ignite is about 2.1 hits), 1% haste about 8, Intellect 0.38, Fire damage 0.92, spell piercing 2.1. With more points in Arcane than in Fire, the Arcane profile is used instead.
@@ -137,6 +146,14 @@ Chosen automatically with most points in Shadow, and on a priest with no talents
 - With no measurements the weights are for a raid boss at 60 (3 min) and for one mob your level below 60 (25 sec fights, 20 sec between them, some wand finishing). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight instead. Intellect, Spirit and mp5 are priced over how long one mana bar lasts in those fights.
 - A set named "shadow" or "dps" is used for this profile before one that only says "priest".
 
+## Survival Hunter
+Chosen automatically with most points in Survival, or with `/gm profile survival`. Checked against MythicSim's Survival weave (0/20/31, two-hander, Lone Wolf) at level 60 against a raid boss: per point of Agility, crit rating about 0.77, Intellect 0.63, expertise rating 0.47, haste rating 0.44, mp5 0.39, ranged AP 0.23, Strength 0.20; within 10% of MythicSim except expertise (lower) and Strength (higher), where the sims disagree on how much of a weave is melee.
+
+- Your damage is split into your shots, your melee, your pet, hawks and traps, and each stat moves its own part: ranged AP your shots, pet and hawks; Strength only your melee; Attack Power on items both. Agility gives 2 ranged AP, 1 melee AP and crit.
+- How much of it is melee comes from your talents: none of the melee kit (Predator's Edge, Strider Kick, Expose Prey) is about 12% of your own damage, the full kit weaved with a two-hander 36%, dual wielding or with Summon Hawk 90%. Once the Combat tab has seen 5 minutes of yours, your own split takes over.
+- Main hand, off hand and ranged weapon are all scored, and a two-hander is compared with a one-hander + off-hand pair. Dual-wielded white swings miss 19% more, so hit keeps some value past 8% when you dual wield.
+- With no measurements the weights are for a raid boss at 60 (2.5 min, 8% hit, 6.5% expertise) and one mob your level below 60 (5% / 5%). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight instead. Intellect, Spirit and mp5 are priced over how long one mana bar lasts in those fights.
+
 ## Checked against sims
 Every damage profile's level 60 weights are compared with MythicSim's published stat weights (the Talents tab lists the numbers per spec). What that changed in 0.12:
 - Level 60 caps are for raid bosses: 8% hit and 6.5% expertise for melee and hunters, 17% spell hit for casters. Leveling caps are unchanged (5% / 5% / 4%). Caps are fixed by the game, so they aren't settings.
@@ -162,7 +179,15 @@ Chosen automatically with most points in Holy (31/5/15, 34/5/12 and the like), o
 - Four heals, each with its own share of healing power: Holy Light 71%, Flash of Light and Holy Shock 43%, Light's Vigil 14% on each of five. The mix is a guess (45/38/7/10 on a raid boss) until the game's meter has measured yours.
 - Crit: Holy Power makes a crit heal 225%, Illumination refunds half a crit heal's base cost, Infusion of Light speeds up the next Holy Light. Part of a crit's extra is counted as overhealing.
 - Intellect, Spirit and mp5 are priced over how long one mana bar lasts: a 3 minute boss at 60, a few short fights below it (`/gm contexts on` and `/gm gear solo|dungeon|raid` pick the fight). Spirit is the weakest mana stat: only Reverence's 30% keeps running while you cast.
-- Retribution has no profile yet: a paladin with most points there gets no score.
+## Retribution Paladin
+Chosen automatically with most points in Retribution (12/8/31 and the like) or with no talents yet, or `/gm profile retribution`. Scores are in Attack Power; 10 points = 1% of your score.
+- Two builds that talents can't tell apart. **Seal of Command** on a slow two-hander: nearly all your damage grows with weapon damage and Attack Power. Per 1 Attack Power at 60 on a raid boss: haste rating 2.5, Strength 2.2, crit rating 1.9, weapon DPS 14; spell damage about 0.5. **Seal of Righteousness** (twisting with Seal of Fury, or the Shockadin): spell damage is worth about 4.4 Attack Power, Intellect about 4 (Champion of the Light), crit and haste rating about 4.2-4.5.
+- The build comes from your measured seal damage once the Combat tab has some; before that, no Seal of Command talent, Holy Shock, or a main hand faster than 2.4 sec means Seal of Righteousness.
+- Checked against ForeverDB's Seal of Command sim (haste, Strength, crit within 10%) and SixtySim's twisting sim (expertise, haste, spell damage, crit, Agility within 10%; Intellect 30% over SixtySim's own number).
+- Hit: 8% on a raid boss; past that, hit still lands Consecration up to 17%, worth a little. Expertise counts against the boss's 6.5% dodge.
+- Crit: seals, Judgement and swings crit for 200%. Vengeance makes crit worth more while its stacks build: short fights and low crit.
+- Intellect, Spirit and mp5 are priced over how long one mana bar lasts (a 3 minute boss at 60, a few short fights below it).
+- Not modeled: Blessing of Kings (Strength reads 2.2 Attack Power, not 2.4), armor penetration, Seal of the Crusader.
 
 ## Protection Paladin
 Chosen automatically with most points in Protection (0/35/16 and the like), or when a paladin has a shield on and Righteous Fury up, whatever the talents (a Holy paladin with a shield and no Righteous Fury stays Holy). Or `/gm profile protpaladin`. Your score = 45% survival + 55% threat by default (`/gm tank <survival %>`); 10 points = 1% of your score.

@@ -1,5 +1,7 @@
 # Fury Warrior profile (`fury`): research and design draft
 
+> Landed in #226 (`PROFILES.fury`). Differences from this draft: the hit table, fight length, Charge Rage, Rage from being hit and Whirlwind targets come from a per-encounter `enc` table (raid at 60 / solo below, measured fight length blended with `Mix`); the raid row gives this draft's numbers unchanged. The profile is named "Fury Warrior". TALENT_CHECKS rows and armor penetration are not done. See `QUEUE.md`.
+
 Draft for review. The code is in `docs/profile-drafts/fury.lua`. Nothing in the
 addon, the tests or the tools was changed. Research date: 26 Nov 2026 (live client
 1.60.1.71139, after the Nov 16-23 hotfixes).
