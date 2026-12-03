@@ -256,7 +256,7 @@ Hovering an equipped item shows what it's worth. `/gm doll on|off|adjusted|raw`.
 Left-click opens the GearMeter window, right-click turns the character pane numbers on or off, drag moves it around the minimap. Works with minimap button collector addons. `/gm minimap off` hides it.
 
 ## Measurements tab
-GearMeter measures how you actually play (damage sources from the game's own damage meter after each fight, buff uptime, mana) and adjusts your weights to it. The tab shows what hit you, your own hits (solo only), whether item scores are adjusted yet, and combat time, fights and time per fight with a confidence level. `/gm log reset` clears this character.
+GearMeter measures how you actually play (damage sources from the game's own damage meter after each fight, buff uptime, mana) and adjusts your weights to it. The tab shows what hit you, your own hits (solo only), whether item scores are adjusted yet, and combat time, fights and time per fight with a confidence level. The measured damage split ("Where your damage really comes from": white hits, weapon attacks, spells by school, pet, totems, next to what the math assumes) is in the Character tab. `/gm log reset` clears this character.
 
 ## License
 MIT — see [LICENSE](LICENSE).
