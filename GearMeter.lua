@@ -9817,6 +9817,15 @@ local function BuildWindow()
     if ok and f then
       f.usForever = true
       if f.SetTitle then f:SetTitle("GearMeter") end
+      -- title left-aligned just right of the portrait, like ForeverGold's, not centred
+      do
+        local tt = (f.GetTitleText and f:GetTitleText()) or (type(f.TitleContainer) == "table" and f.TitleContainer.TitleText) or f.TitleText
+        if type(tt) == "table" and tt.ClearAllPoints and tt.SetPoint then
+          tt:ClearAllPoints()
+          tt:SetPoint("TOPLEFT", f, "TOPLEFT", 62, -5)
+          if tt.SetJustifyH then tt:SetJustifyH("LEFT") end
+        end
+      end
       if f.SetPortraitToAsset then pcall(f.SetPortraitToAsset, f, "Interface\\AddOns\\GearMeter\\Media\\GearMeter-icon") end
       -- Questie's Forever background (QuestieOptionsWindow.lua): the template's Bg as a dark brown at 85%
       if type(f.Bg) == "table" and f.Bg.SetColorTexture then f.Bg:SetColorTexture(30 / 255, 23 / 255, 18 / 255, 0.85) end
