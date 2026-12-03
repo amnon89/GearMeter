@@ -221,7 +221,6 @@ section("6 (mp5 over one mana bar)", function()
   local noCost = {}; for k, v in pairs(REF) do noCost[k] = v end
   noCost.Illumination, noCost.Benediction = nil, nil
   local _, prof = setup(60, noCost)
-  A.HandleSlash("mana med")
   DB.contexts = true
   DB.cal = { ["Tester-PvE"] = { holypaladin = { raid = {
     time = 1800, fights = 10, samples = 1, manaLow = 0, manaEnd = 0, manaEndN = 0, buffs = {},
@@ -230,9 +229,8 @@ section("6 (mp5 over one mana bar)", function()
   A.Invalidate()
   local c = A.GetChar((select(2, A.ActiveProfile())))
   ok(c.cal and c.cal.ctx == "raid" and math.abs(c.cal.fightLen - 180) < 1e-9, "setup: measured 180 s raid fights not picked up")
-  local _, D, x = prof.weights(c, c.manaUsed or 0.015)
-  local mw = c.manaUsed or 0.015
-  local w = prof.weights(c, mw)
+  local mw = 0.015
+  local w, _, x = prof.weights(c, mw)
   -- weights are /D x 1000: undo that to compare with 36 x manaW in healing power units
   within(w.mp5 * x.D / 1000, 36 * mw, 1e-9, "measured 180 s raid: mp5 = 36 x manaW")
   -- with Illumination and Benediction every mana point heals more: mp5 = 36 x manaW / cost
@@ -315,6 +313,15 @@ section("8 (talents, measured mix, uptime)", function()
   c.cal = { ctx = "raid", b = 1, healShare = { ["Flash of Light"] = 0.1, ["Lay on Hands"] = 0.9 } }
   local _, xl = hp(prof, c, 0.03)
   rel(xl.shares.HL, 0.45 * 1.12 / (0.45 * 1.12 + 0.38 * 1.12 + 0.07 * 1.12 + 0.10), 1e-6, "under 30% seen: default mix")
+  -- solo leaves Light's Vigil out of the default mix; a measured Vigil share still counts
+  DB.contexts = true
+  c.cal = { ctx = "solo", b = 1, healShare = { ["Holy Light"] = 0.4, ["Flash of Light"] = 0.3, ["Light's Vigil"] = 0.3 } }
+  local _, xv = hp(prof, c, 0.03)
+  rel(xv.shares.LV or 0, 0.3, 1e-6, "solo, measured Light's Vigil share")
+  c.cal = { ctx = "solo", b = 0 }
+  local _, xs0 = hp(prof, c, 0.03)
+  ok(xs0.shares.LV == nil, "solo default mix: no Light's Vigil share")
+  DB.contexts = nil
   -- measured Infusion of Light uptime: always up = every proc wasted
   c.cal = { ctx = "raid", b = 1, buffs = { ["Infusion of Light"] = 1 } }
   local _, xi = hp(prof, c, 0.03)
