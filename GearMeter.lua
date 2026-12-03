@@ -764,7 +764,7 @@ local function EnhWeights(c, manaW, tank)
       local speed = 2.5
       if UnitAttackSpeed then
         local ok, v = pcall(UnitAttackSpeed, "player")
-        if ok and type(v) == "number" and v > 0 then speed = v end
+        if ok and not (issecretvalue and issecretvalue(v)) and type(v) == "number" and v > 0 then speed = v end
       end
       local ssHit = speed * ((c.wdps or 0) + (c.ap or 0) / 14)
       local perPct = (meas.perFight / c.cal.fightLen) * 0.01 * 0.5 * iss * 0.8 * ssHit * 14
@@ -883,7 +883,7 @@ do -- scoped: only TankThreat reads these (main chunk's 200-local cap, see docs/
       local speed = 2.5
       if UnitAttackSpeed then
         local ok, v = pcall(UnitAttackSpeed, "player")
-        if ok and type(v) == "number" and v > 0 then speed = v end
+        if ok and not (issecretvalue and issecretvalue(v)) and type(v) == "number" and v > 0 then speed = v end
       end
       local ssHit = speed * ((c.wdps or 0) + (c.ap or 0) / 14)      -- 100% weapon damage
       -- Enemy swings per second: 0.5 is the model's guess, but if the avoidance counter has
@@ -927,7 +927,7 @@ local function TankSurvival(c)
   local hpPerSta = 10
   if UnitHPPerStamina then
     local ok, v = pcall(UnitHPPerStamina, "player")
-    if ok and type(v) == "number" and v > 0 then hpPerSta = v end
+    if ok and not (issecretvalue and issecretvalue(v)) and type(v) == "number" and v > 0 then hpPerSta = v end
   end
   local reinc = 1 + 0.04 * c.t("Improved Reincarnation")          -- +4% max health per rank
   local staHP = hpPerSta * tough * reinc * (c.race == "Tauren" and 1.05 or 1)
@@ -1040,7 +1040,7 @@ local function ProtSurvival(c)
   local hpPerSta = 10
   if UnitHPPerStamina then
     local ok, v = pcall(UnitHPPerStamina, "player")
-    if ok and type(v) == "number" and v > 0 then hpPerSta = v end
+    if ok and not (issecretvalue and issecretvalue(v)) and type(v) == "number" and v > 0 then hpPerSta = v end
   end
   local staHP = hpPerSta * (c.race == "Tauren" and 1.05 or 1)
   local hp = math.max(c.hp or 0, 100)
@@ -2764,7 +2764,7 @@ PROFILES.bear = {
     local hpPerSta = 10
     if UnitHPPerStamina then
       local ok, v = pcall(UnitHPPerStamina, "player")
-      if ok and type(v) == "number" and v > 0 then hpPerSta = v end
+      if ok and not (issecretvalue and issecretvalue(v)) and type(v) == "number" and v > 0 then hpPerSta = v end
     end
     local staHP = hpPerSta * (1 + K.hotw * c.t("Heart of the Wild")) * (c.race == "Tauren" and 1.05 or 1)
     local mul = P.formMul(L)
@@ -5608,7 +5608,7 @@ PROFILES.protpaladin = {
     local hpPerSta = 10
     if UnitHPPerStamina then
       local ok, v = pcall(UnitHPPerStamina, "player")
-      if ok and type(v) == "number" and v > 0 then hpPerSta = v end
+      if ok and not (issecretvalue and issecretvalue(v)) and type(v) == "number" and v > 0 then hpPerSta = v end
     end
     local hp = math.max(c.hp or 0, 100)
     local mob = L + (L >= 60 and 3 or 2)
