@@ -9,10 +9,10 @@ instead of starting new ones.
 |---|---|---|---|---|
 | 1 | arcane | Arcane Mage | landed (#220) | ses_de5bdaf7affeuO8Do69mXL7w8k |
 | 2 | demonology | Demonology Warlock | landed (#221) | ses_de5bd9632ffed2ugXhGna3t9w9 |
-| 3 | discipline | Discipline Priest | drafted | ses_de5bdc9a7ffeGuGUPRneu6K2B9 |
+| 3 | discipline | Discipline Priest | landed (#223) | ses_de5bdc9a7ffeGuGUPRneu6K2B9 |
 | 4 | holypaladin | Holy Paladin (owns TREES.PALADIN) | landed (#225) | ses_de5bd7f30ffeDZB4ttbl1Zu5up |
 | 5 | protpaladin | Protection Paladin | queued, after holypaladin | ses_de5bd62b5ffeepBnmJ6tQFymZ4 |
-| 6 | retribution | Retribution Paladin (+ Shockadin branch) | queued, after holypaladin | ses_de5bd49b0ffeqxO8XX7ki7G2Mg |
+| 6 | retribution | Retribution Paladin (+ Shockadin branch) | landed (#229) | ses_de5bd49b0ffeqxO8XX7ki7G2Mg |
 | 7 | balance | Balance Druid | running | ses_de45dfcfeffeEqCFzuGIcNa4Kh |
 | 8 | bear | Feral Bear tank | running | ses_de45cd4daffertn7joG1VwWfw0 |
 | 9 | restodruid | Restoration Druid | queued | new |
@@ -25,9 +25,7 @@ instead of starting new ones.
 The drafts below predate the per-encounter rule in `BRIEF.md`. They still price mana on the
 fixed 3-minute window, so each needs a revision pass before it lands:
 
-- survival
-- fury
-- shadow
+- (none left)
 
 Other fixes found by later drafts:
 
@@ -40,11 +38,17 @@ Other fixes found by later drafts:
   and solo below it. Pick one rule.
 - **Party row.** discipline and arcane add a `party` encounter row. It only takes effect once
   the party context exists (phase 2 of the context-weights plan).
-- **Priest with no talents (levels 1-9):** decided: Shadow (tree 3). Until #224 lands it falls back to
-  holypriest; Discipline maps to holypriest until #223, Shadow to no profile.
+- **Priest with no talents (levels 1-9):** decided: Shadow (tree 3), live since #224. Discipline has its
+  own profile since #223.
 
 ## Landed
 
+- survival: landed on main (#227, `tests/run102-survival.lua`). Revised from the draft: mana is priced over one
+  mana bar per encounter (frost's `enc`/`ctxFor`/`encounter`; raid 150 s, dungeon 40 s, solo 25 s + 20 s), so a
+  measured 180 s raid gives mp5 = 36 x manaW and the draft's Resourcefulness multiplier on Intellect/mp5 became
+  a cheaper mana rate (more fights per bar). Caps follow the encounter (raid 8 / 6.5, dungeon 6 / 5.5 guess,
+  solo and below 60 5 / 5). Character tab shows a shots/melee/pet/hawks/traps stack; `other` dropped.
+  Not done: TALENT_CHECKS rows (Predator's Edge, Expose Prey, Savage Strikes) wait for the live tooltips.
 - frost: landed on main (#219, `tests/run95-frost.lua`). Reference implementation for the per-encounter
   `enc` pattern. One change from the draft: `cal.ctx` picks the encounter only with `/gm contexts on`;
   with the split off every fight is filed as "solo", so the level default (raid at 60) stands.
@@ -74,3 +78,35 @@ Other fixes found by later drafts:
   until #223, Shadow -> none until #224), the 0-talent Shadow slot (holypriest fallback until #224),
   `SCHOOLS.Holy`, `prof.healNote` in TabCharacter. Not done: the draft's `TALENT_CHECKS.PRIEST` rows
   (needs the live tooltips read first, as arcane).
+- discipline: landed on main (#223, `tests/run100-discipline.lua`). Follows holypriest's `ctxFor` (raid at 60,
+  solo below; `cal.ctx` only with `/gm contexts on`), not the draft's dungeon default and `CalHook.Ctx`.
+  Reuses holypriest's heal `RANKS` and low-rank rule (`keep`); only Power Word: Shield and Penance ranks
+  are its own. `party` row kept, inert. `AUTO.PRIEST[1] = "discipline"`, `SET_HINT`, `WATCH` (Spirit Tap),
+  Penance in `SCHOOLS.Holy`. Numbers match the draft's §1 table at raid and dungeon. Not done: the
+  draft's TALENT_CHECKS rows (live tooltips first) and its `HealType()` / Absorbs change (verify in game).
+- shadow: landed on main (#224, `tests/run101-shadow.lua`). Revised from the draft: mana priced over one
+  bar per encounter (frost's `enc`/`ctxFor`/`miss`; raid 180 s, dungeon 40 s, solo 25 s), the run-dry
+  check made per fight (raid gives the draft's M1/M3 numbers unchanged), hit against the encounter's miss
+  chance with `defaultCaps` following it, `finish`/`tap`/`bow` moved into the `enc` rows. `AUTO.PRIEST`
+  tree 3 -> shadow, and the 0-talent fallback is Shadow (the holypriest stand-in removed). SCHOOLS gains
+  the priest Shadow spells and Starshards; WATCH Spirit Tap and Dark Inspiration; SET_HINT `shadow`/`dps`.
+  ForeverDB cross-check in the test: hit rating 1.41 vs 1.39, Intellect 2.36 vs 3.85, haste 0.16 vs 0.43.
+  Not done: TALENT_CHECKS rows (needs live tooltips, as arcane) and the optional GetChar sheet fields.
+- fury: landed on main (#226, `tests/run226-fury.lua`). Revised from the draft: per-encounter hit table
+  (`enc` raid 180 s / dungeon 40 s / solo 25 s, `ctxFor` raid at 60 / solo below, measured fight length
+  blended with `Mix`); raid = level 63 boss (8% / 6.5%, 40% glancing), dungeon = level 62 mobs (6% / 6%,
+  30% glancing, Whirlwind on two targets), solo = your level (5% / 5%), with `defaultCaps` following it.
+  Fight length prices Charge's opening Rage (dungeon and solo); Rage from being hit only solo. No mana:
+  Intellect, Spirit and mp5 stay 0, so the mana-bar rule doesn't apply. `AUTO.WARRIOR` tree 2 -> fury
+  (also the 0-talent pick), `WATCH.fury` (Flurry, Enrage), `SET_HINT.fury`, `INFO.fury`, a
+  `damageParts` stack on the Character tab, and the Flurry calibration note uses the model's own uptime.
+  Raid numbers are the draft's unchanged (D 2352, crit 18.9, exp 14.9, hit 13.8, haste 8.5 per Str).
+  Not done: TALENT_CHECKS rows (live tooltips first) and armor penetration (new stat key).
+- retribution: landed on main (#229, `tests/run102-retribution.lua`). No draft existed; built from research in
+  `retribution.md`. Two branches in one profile: Seal of Command (ForeverDB's sim: haste rating 2.49, Strength 2.4,
+  crit rating 2.13 per AP, all within 10%) and Seal of Righteousness twisting / Shockadin (SixtySim 1 boss 1 min,
+  within 10% except Intellect +31% and hit past 8% about half). Branch from measured seal damage, else no Seal of
+  Command talent / Holy Shock / main hand under 2.4 sec. Frost's `ctxFor`/`enc` with holypaladin's one-bar horizon;
+  hit cap = the encounter's melee miss, Consecration's spell hit past it through `softHit`. `AUTO.PALADIN[3]` and the
+  0-talent paladin -> retribution. TALENT_CHECKS rows from ForeverDB text (unverified until read live). Not done:
+  Seal of Righteousness/Fury bases (fitted), Blessing of Kings, armor penetration.

@@ -1,7 +1,7 @@
 -- run98: Holy Priest profile (#222) and the PRIEST groundwork (TREES, class tables, auto-pick).
 -- Reference character and tolerances: docs/profile-drafts/holypriest.md §7 and §13.
---   1 automatic pick (Holy and Discipline -> holypriest until #223; Shadow -> none until #224;
---     0 talents -> the Shadow slot, holypriest until #224)
+--   1 automatic pick (Holy -> holypriest; Discipline -> discipline since #223; Shadow -> shadow since #224;
+--     0 talents -> shadow)
 --   2 manual pick and the list of choices
 --   3 reference level 60 raid character: the published stat order, within the draft's tolerances
 --   4 Forever's low-rank rule: Heal rank 4 keeps 55% of its share at 60 (raises D)
@@ -84,13 +84,13 @@ section("1 (automatic profile)", function()
   local pts = A.TreePoints("PRIEST")
   ok(pts[1] == 18 and pts[2] == 33 and pts[3] == 0, string.format("TreePoints(PRIEST): expected 18/33/0, got %s/%s/%s", pts[1], pts[2], pts[3]))
   setTalents(DISC); auto()
-  ok(A.ActiveProfile() == "holypriest", "Discipline points (no disc profile yet): expected 'holypriest', got " .. tostring((A.ActiveProfile())))
+  ok(A.ActiveProfile() == "discipline", "Discipline points: expected 'discipline' (#223), got " .. tostring((A.ActiveProfile())))
   setTalents(SHADOW); auto()
-  ok(A.ActiveProfile() == nil, "Shadow points (no shadow profile yet): expected no profile, got " .. tostring((A.ActiveProfile())))
+  ok(A.ActiveProfile() == "shadow", "Shadow points: expected 'shadow', got " .. tostring((A.ActiveProfile())))
   local p3 = A.TreePoints("PRIEST")
   ok(p3[3] == 17, "Shadow talents should count in tree 3, got " .. tostring(p3[3]))
   setTalents({}); auto()
-  ok(A.ActiveProfile() == "holypriest", "no talent points: expected 'holypriest' (the Shadow slot until #224), got " .. tostring((A.ActiveProfile())))
+  ok(A.ActiveProfile() == "shadow", "no talent points: expected 'shadow', got " .. tostring((A.ActiveProfile())))
 end)
 
 -- 2: manual choice and the list of choices
@@ -104,9 +104,9 @@ section("2 (manual choice)", function()
   ok(UI.chatText():find("Holy Priest", 1, true), "the reply should say 'Holy Priest', got: " .. UI.chatText())
   local listed, others = false, 0
   for _, k in ipairs(A.ClassProfiles()) do
-    if k == "holypriest" then listed = true else others = others + 1 end
+    if k == "holypriest" then listed = true elseif k ~= "discipline" and k ~= "shadow" then others = others + 1 end
   end
-  ok(listed and others == 0, "a priest's selectable profiles should be exactly holypriest")
+  ok(listed and others == 0, "a priest's selectable profiles should be holypriest, discipline and shadow")
   A.HandleSlash("profile auto")
 end)
 
@@ -312,13 +312,14 @@ section("9 (items)", function()
   ok(pct(mace) > 0, "a priest scores a one-handed mace")
   local plate = gear("INVTYPE_HEAD", "Plate", { "Head", "Equip: Increases healing done by up to 20." })
   local res, why = A.CompareItem(plate, "holypriest")
-  ok(res == nil and why == "silent", "a priest can't wear plate (no score), got: " .. tostring(res and res.pct))
+  -- no score, and since #183 the tooltip says why
+  ok(res == nil and why == "your class can't wear Plate", "a priest can't wear plate (no score, a note), got: " .. tostring(res and res.pct) .. " / " .. tostring(why))
   local mail = gear("INVTYPE_HEAD", "Mail", { "Head", "Equip: Increases healing done by up to 20." })
   local resM, whyM = A.CompareItem(mail, "holypriest")
-  ok(resM == nil and whyM == "silent", "a priest can't wear mail (no score)")
+  ok(resM == nil and whyM == "your class can't wear Mail", "a priest can't wear mail (no score, a note): " .. tostring(whyM))
   local sword = gear("INVTYPE_WEAPONMAINHAND", "One-Handed Swords", { "Sword", "Equip: Increases healing done by up to 40." })
   local resS, whyS = A.CompareItem(sword, "holypriest")
-  ok(resS == nil and whyS == "silent", "a priest can't use swords (no score)")
+  ok(resS == nil and whyS ~= nil and whyS:find("^your class can't use"), "a priest can't use swords (no score, a note): " .. tostring(whyS))
   E[18] = gear("INVTYPE_RANGEDRIGHT", "Wands", { "Wand" })
   A.Invalidate()
   local wand = gear("INVTYPE_RANGEDRIGHT", "Wands", { "Wand", "+10 Intellect" })

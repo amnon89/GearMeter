@@ -37,6 +37,35 @@ class IconTest(unittest.TestCase):
         self.assertNotIn("INV_Misc_Spyglass_02", lua)
         self.assertEqual(lua.count(TEX.replace("\\", "\\\\")), 2)  # minimap button + frame portrait
 
+    def test_icon_reads_at_minimap_size(self):
+        """#178: the minimap button draws the icon at 20px. A single bold glyph survives that; a detailed
+        picture turns to mud. Shrink to 20x20 and require two clear tones (dark field, bright glyph) with
+        a glyph that covers a real share of the square."""
+        with open(os.path.join(ROOT, TGA), "rb") as f:
+            data = f.read()
+        px = data[18:]
+        lum = [[0] * 128 for _ in range(128)]
+        for y in range(128):
+            for x in range(128):
+                b, g, r = px[(y * 128 + x) * 4:(y * 128 + x) * 4 + 3]
+                lum[y][x] = 0.299 * r + 0.587 * g + 0.114 * b
+        n, step = 20, 128 / 20
+        small = []
+        for j in range(n):
+            for i in range(n):
+                x0, x1, y0, y1 = int(i * step), int((i + 1) * step), int(j * step), int((j + 1) * step)
+                cell = [lum[y][x] for y in range(y0, y1) for x in range(x0, x1)]
+                small.append(sum(cell) / len(cell))
+        flat = [v for row in lum for v in row]
+        decisive = sum(1 for v in flat if v < 70 or v > 150) / len(flat)
+        bright = sum(1 for v in small if v > 150) / len(small)
+        self.assertGreaterEqual(decisive, 0.96, "icon is mid-tone mush at 20px (%.2f decisive)" % decisive)
+        self.assertTrue(0.12 <= bright <= 0.5, "bright glyph covers %.2f of the 20px icon" % bright)
+
+    def test_icon_master_art_ships_in_repo(self):
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, "art/GearMeter-icon-simple-1024.png")))
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, "tools/make_icon.py")))
+
     def test_deploy_ships_the_icon(self):
         # deploy.ps1 and rollback.ps1 both take their file list from ShippedFiles
         self.assertIn("'%s'" % TGA, read("tools/DeployHistory.ps1"))

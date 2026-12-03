@@ -2,17 +2,17 @@
 
 Gear comparison for **WoW Forever**. Hover any item and GearMeter tells you whether it's an upgrade for your spec, using your actual level, talents and gear:
 
-    [icon] GearMeter (Affliction)
-      Upgrade: +1.3% of your score (+12.4)
-      vs [Your Current Item]
-      hold Shift for breakdown
+    GearMeter ([icon] Affliction)
+    Upgrade: +1.3% of your score (+12.4)
+    vs [Your Current Item]
+    hold Shift for breakdown
 
 **Bag marks:** items in your bags that are an upgrade of at least 1% of your score get marked. With Baganator, GearMeter becomes Baganator's upgrade-detection source (its green arrow); you can also enable the "GearMeter: upgrade %" corner in Baganator's icon settings to see the %. With the default bags, a green "+X%" appears on the icon. Change the threshold with `/gm threshold <pct>`.
 
 **Score** turns every stat into one number so different stats can be added up: 1 score = 1 Attack Power for melee specs, 1 spell power for casters. The % shown is the item's share of your total score. Hold **Shift** while hovering to see what each stat difference is worth.
 
 ## Supported specs
-Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery Hunter, Protection Warrior, Arcane, Fire and Frost Mage, Holy Priest, Holy Paladin, Enhancement tank, shaman Healing.
+Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery and Survival Hunter, Fury and Protection Warrior, Arcane, Fire and Frost Mage, Discipline, Holy and Shadow Priest, Holy and Retribution Paladin, Enhancement tank, shaman Healing.
 Racial passives that change stat values are counted automatically (Dwarf hit, Human Spirit, Gnome mana, Orc pet damage).
 The profile is picked automatically from your class and the talent tree with the most points. Change it with `/gm profile <name>`.
 
@@ -37,9 +37,9 @@ Type `/gm` to open the GearMeter window:
 - **Weights** also shows a recommended stat priority for your character right now
 
 ## Settings
-The **Settings** tab holds every option, so you rarely need chat commands: tick boxes for the addon, bag marks, character pane numbers, minimap button, level scaling and combat measurements; number boxes for the bag-mark threshold, tank mix and equipment set (press Enter or click away to apply; bad input is ignored); buttons for the profile, mana importance and resetting the character pane panel position. Changes made by chat commands show up in the window too.
+The **Settings** tab holds every option, so you rarely need chat commands: tick boxes for the addon, bag marks, character pane numbers, minimap button, level scaling and combat measurements (hover a box for what it does); sliders for the bag-mark threshold and tank mix; a box for the equipment set (press Enter or click away to apply; bad input is ignored); dropdowns for the profile and mana importance; and a button for resetting the character pane panel position. Changes made by chat commands show up in the window too.
 
-A collapsed **Danger zone** at the bottom holds the things that delete data: clearing combat measurements (this character or all) and clearing manual weights. Each one asks you to confirm first, in plain words, and can't be undone.
+The **Danger Zone** checkbox at the bottom (off every time you open the window) reveals the buttons that delete data: clearing combat measurements (this character or all) and clearing manual weights. Each one asks you to confirm first, in plain words, and can't be undone.
 
 The **Weights** tab has an editor for individual stat weights. It starts locked; you confirm once to unlock it (it locks again whenever the window is reopened). Type a number to override a stat, clear the box or press Default to go back to the calculated value, or Clear all to drop every override for the profile.
 
@@ -49,7 +49,7 @@ The **Weights** tab has an editor for individual stat weights. It starts locked;
 - `/gm`: open the window
 - `/gm help`: list all commands
 - `/gm status`: print profile and weights in chat
-- `/gm profile auto|enhancement|enhtank|healing|protection|elemental|feral|affliction|destruction|combat|beastmastery|fire|holypaladin` (or Shift-click the minimap button)
+- `/gm profile auto|enhancement|enhtank|healing|protection|elemental|feral|affliction|destruction|combat|beastmastery|fire|holypaladin|retribution` (or Shift-click the minimap button)
 - `/gm gearset`: which equipment set each profile is judged against
 - `/gm gearset <profile> <set name>|auto`: bind one by hand, or give it back to name matching
 - `/gm toast on|off|lock|unlock|reset`: the gear-swap toast. After you change a piece of gear, a borderless panel with a soft dark band (clear at the edges, 50% black in the middle), set well down from the top centre of the screen, shows three lines (the new item, "replaces", the old item), the score change in colour ("+2.1% upgrade" in green, a loss in red, grey under 0.1%), the biggest stat changes and one line per other profile. It works in combat, fades in with the percent counting up from 0, fades out after a few seconds, and a new swap replaces it. Both item names are real links: hover for the tooltip, shift-click to put one in chat. Unlock it to drag it (a sample with two of your equipped items shows until your first swap); the position is saved, and it locks again at login or /reload. The Options window has a checkbox for the toast and one to unlock it.
@@ -85,7 +85,16 @@ Checked against the wowsims-based stat weights (Pre-BiS, defense cap, 5/15/31) a
 - The defense cap is 440 at level 60 (raid bosses can't crit you). Below level 60 there is no defense cap.
 - Leveling caps are 5% hit and 5% expertise.
 - Dodge and parry count at a quarter of their on-paper value, as the sims weigh them. Block value assumes Shield Block is kept up.
-- Arms and Fury have no profile yet.
+- Arms has no profile yet.
+
+## Fury Warrior
+Chosen automatically with most points in Fury, and on a warrior with no talents yet, or with `/gm profile fury`. A shield equipped switches to Protection. Checked against MythicSim's Forever Fury weights (18/31/2) at level 60 against a raid boss. Per 1% vs 1 Strength in pre-raid gear (30% crit, 6.8% hit): crit 18.9, expertise 14.9 (cap 6.5%), hit 13.8 (cap 8%), haste 8.5; Agility 0.96, Attack Power 0.5; main-hand DPS 3.6, off-hand DPS 2.4. MythicSim: expertise 15.3, hit 13.3, haste 8.7.
+
+- Your damage is white swings with both hands, Bloodthirst, Whirlwind with both weapons, Heroic Strike with spare Rage, Execute below 20% and Deep Wounds. Rage comes from swings that land, so hit, expertise, crit and haste also buy more Heroic Strikes.
+- Past the 8% hit cap, dual-wield white swings still miss: hit keeps some value for 19% more (9% with Furious Precision 3/3).
+- Past about 36% crit on the sheet (raid boss, 7% hit), white swings can't crit more often and crit is worth about a third less.
+- With no measurements the weights are for a raid boss at 60 (3 min) and one mob your level below 60 (25 sec, opened with Charge). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight (a dungeon is level 62 mobs: 6% hit and 6% expertise caps, Whirlwind on packs).
+- A set named "fury" or "dps" is used for this profile before one that only says "warrior".
 
 ## Fire Mage
 Chosen automatically with most points in Fire. Checked against MythicSim (16/32/3) and SixtySim at level 60. Per 1 spell damage: 1% hit about 14.7 (cap 17% vs raid bosses, Precision counted), 1% crit about 10.6 (a Fire crit plus Ignite is about 2.1 hits), 1% haste about 8, Intellect 0.38, Fire damage 0.92, spell piercing 2.1. With more points in Arcane than in Fire, the Arcane profile is used instead.
@@ -112,13 +121,38 @@ Chosen automatically with most points in Demonology. The demon is priced as part
 - Life Tap is your mana: Spirit adds to every tap, and solo the health you tap is a second bar, so Stamina is worth more than Spirit while leveling.
 
 ## Holy Priest
-Chosen automatically with most points in Holy or Discipline (Discipline has no profile of its own yet) and on a priest with no talents yet, or with `/gm profile holypriest`. A priest with most points in Shadow gets no automatic profile until the Shadow profile lands. 10 points = 1% of your score; heals never miss, so hit and expertise score 0.
+Chosen automatically with most points in Holy, or with `/gm profile holypriest`. 10 points = 1% of your score; heals never miss, so hit and expertise score 0.
 
 - Your healing is split across your heals (from 40: Greater Heal, Renew, Heal, Flash Heal, Prayer of Mending, Prayer of Healing), each with its own base and share of healing power. Once the Combat tab has seen your heals, your own mix takes over.
 - Forever cuts a low rank's share of healing power 5% a level once you are 12 levels past it, so Heal rank 4 keeps about half its share at 60.
 - With no measurements the weights are for a raid boss at 60 (3 min) and for one mob at a time below 60 (25 sec fights, 25 sec between them). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight instead (a dungeon is three 40 sec pulls per mana bar).
 - Intellect, Spirit and mp5 are priced over how long one mana bar lasts in those fights. Spirit counts Spiritual Guidance's healing power, regen while casting (Meditation) and between pulls.
 - At 60 against a raid boss, per point of healing power at `/gm mana high`: mp5 about 1.27, Intellect 0.75, Spirit 0.72, crit rating 0.67 (Inspiration included), haste rating 0.53, Stamina 0.3.
+
+## Discipline Priest
+Chosen automatically with most points in Discipline, or with `/gm profile discipline`. 10 points = 1% of your score, shields included; heals never miss, so hit and expertise score 0. No sim publishes Discipline healing weights, so the split from Holy rests on the talents: checked against SixtySim's crit structure and the guides' stat orders.
+
+- Power Word: Shield is a big part of your healing but takes only 10% of your healing power, so a point of healing power is worth less in % than for Holy (about +28 healing per 1% at 60, Holy about +20).
+- Crit is worth more than for Holy: a crit heal also leaves a Divine Aegis shield, Renewed Hope adds crit on shielded targets, and Inspiration armors the tank.
+- Intellect is above Spirit (no Spiritual Guidance). Intellect, Spirit and mp5 are priced over how long one mana bar lasts, as for Holy: a raid boss at 60, one mob at a time below 60, or with `/gm contexts on` a dungeon.
+- Once the Combat tab has seen your heals, your own spell mix takes over. If the game's meter shows no shields, the assumed shield share is kept.
+- At 60 against a raid boss, per point of healing power at `/gm mana high`: mp5 about 1.26, crit rating 0.91, Intellect 0.81, haste rating 0.50, Spirit 0.46, Stamina 0.3.
+
+## Shadow Priest
+Chosen automatically with most points in Shadow, and on a priest with no talents yet (levels 1-9), or with `/gm profile shadow`. Checked against ForeverDB's simulator (9/0/42, 3 min), SixtySim (14/0/37) and MythicSim (17/0/34) at level 60 against a raid boss. Per 1 spell damage, with Meditation and `/gm mana low`: hit rating about 1.29 (cap 17%, Shadow Focus counted), crit rating 0.86 (every Shadow spell crits, ticks included; 200% in Shadowform), haste rating 0.36, Intellect 0.31, spell piercing 2.24.
+
+- Your damage is your rotation: Shadow Word: Pain and Devouring Plague kept up, Mind Blast and Shadow Word: Death on cooldown, Mind Flay in between (the wand before Mind Flay). Night Elves' Starshards count as Arcane.
+- Mana decides Intellect. GearMeter reads your mana bar and regen while casting and works out whether a fight's rotation runs dry. If it does, Intellect, Spirit and mp5 are worth the spells they buy back: without Meditation Intellect can pass 2 spell damage (ForeverDB's sim says 3.85). If not, `/gm mana` (or your measured mana) sets them.
+- With no measurements the weights are for a raid boss at 60 (3 min) and for one mob your level below 60 (25 sec fights, 20 sec between them, some wand finishing). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight instead. Intellect, Spirit and mp5 are priced over how long one mana bar lasts in those fights.
+- A set named "shadow" or "dps" is used for this profile before one that only says "priest".
+
+## Survival Hunter
+Chosen automatically with most points in Survival, or with `/gm profile survival`. Checked against MythicSim's Survival weave (0/20/31, two-hander, Lone Wolf) at level 60 against a raid boss: per point of Agility, crit rating about 0.77, Intellect 0.63, expertise rating 0.47, haste rating 0.44, mp5 0.39, ranged AP 0.23, Strength 0.20; within 10% of MythicSim except expertise (lower) and Strength (higher), where the sims disagree on how much of a weave is melee.
+
+- Your damage is split into your shots, your melee, your pet, hawks and traps, and each stat moves its own part: ranged AP your shots, pet and hawks; Strength only your melee; Attack Power on items both. Agility gives 2 ranged AP, 1 melee AP and crit.
+- How much of it is melee comes from your talents: none of the melee kit (Predator's Edge, Strider Kick, Expose Prey) is about 12% of your own damage, the full kit weaved with a two-hander 36%, dual wielding or with Summon Hawk 90%. Once the Combat tab has seen 5 minutes of yours, your own split takes over.
+- Main hand, off hand and ranged weapon are all scored, and a two-hander is compared with a one-hander + off-hand pair. Dual-wielded white swings miss 19% more, so hit keeps some value past 8% when you dual wield.
+- With no measurements the weights are for a raid boss at 60 (2.5 min, 8% hit, 6.5% expertise) and one mob your level below 60 (5% / 5%). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight instead. Intellect, Spirit and mp5 are priced over how long one mana bar lasts in those fights.
 
 ## Checked against sims
 Every damage profile's level 60 weights are compared with MythicSim's published stat weights (the Talents tab lists the numbers per spec). What that changed in 0.12:
@@ -145,10 +179,21 @@ Chosen automatically with most points in Holy (31/5/15, 34/5/12 and the like), o
 - Four heals, each with its own share of healing power: Holy Light 71%, Flash of Light and Holy Shock 43%, Light's Vigil 14% on each of five. The mix is a guess (45/38/7/10 on a raid boss) until the game's meter has measured yours.
 - Crit: Holy Power makes a crit heal 225%, Illumination refunds half a crit heal's base cost, Infusion of Light speeds up the next Holy Light. Part of a crit's extra is counted as overhealing.
 - Intellect, Spirit and mp5 are priced over how long one mana bar lasts: a 3 minute boss at 60, a few short fights below it (`/gm contexts on` and `/gm gear solo|dungeon|raid` pick the fight). Spirit is the weakest mana stat: only Reverence's 30% keeps running while you cast.
-- Protection and Retribution have no profile yet: a paladin with most points there gets no score.
+- Protection has no profile yet: a paladin with most points there gets no score.
+
+## Retribution Paladin
+Chosen automatically with most points in Retribution (12/8/31 and the like) or with no talents yet, or `/gm profile retribution`. Scores are in Attack Power; 10 points = 1% of your score.
+- Two builds that talents can't tell apart. **Seal of Command** on a slow two-hander: nearly all your damage grows with weapon damage and Attack Power. Per 1 Attack Power at 60 on a raid boss: haste rating 2.5, Strength 2.2, crit rating 1.9, weapon DPS 14; spell damage about 0.5. **Seal of Righteousness** (twisting with Seal of Fury, or the Shockadin): spell damage is worth about 4.4 Attack Power, Intellect about 4 (Champion of the Light), crit and haste rating about 4.2-4.5.
+- The build comes from your measured seal damage once the Combat tab has some; before that, no Seal of Command talent, Holy Shock, or a main hand faster than 2.4 sec means Seal of Righteousness.
+- Checked against ForeverDB's Seal of Command sim (haste, Strength, crit within 10%) and SixtySim's twisting sim (expertise, haste, spell damage, crit, Agility within 10%; Intellect 30% over SixtySim's own number).
+- Hit: 8% on a raid boss; past that, hit still lands Consecration up to 17%, worth a little. Expertise counts against the boss's 6.5% dodge.
+- Crit: seals, Judgement and swings crit for 200%. Vengeance makes crit worth more while its stacks build: short fights and low crit.
+- Intellect, Spirit and mp5 are priced over how long one mana bar lasts (a 3 minute boss at 60, a few short fights below it).
+- Not modeled: Blessing of Kings (Strength reads 2.2 Attack Power, not 2.4), armor penetration, Seal of the Crusader.
 
 ## Picking a profile, and seeing all of them at once
 - **Shift-click the minimap button** for a menu of every profile your class has, plus Auto. The icon's tooltip lists all its clicks.
+- **Items you can't use** show a note instead of a score: "your class can't wear Plate", "your class can't use Two-Handed Axes", or "your class can't use this item" for class-only items ("Classes: Paladin").
 - **Hold Shift over an item** and the breakdown panel now also scores that item on your class's other profiles, so a healing ring can show its healing value without leaving your damage profile. Profiles that can't use the item say so instead of scoring it.
 - Each profile's character and weights are cached, so showing four of them costs about the same as showing one.
 
@@ -203,6 +248,10 @@ wrong comparison: it reads your spell power from a mace you would never heal in.
   everything the suffix grants would be invisible and the set would be scored as a far
   weaker item than you own. If the set's item is the one already in that slot, the worn
   link is used, since it is the same item with its full stats.
+- **Hovering the set's own item** while it waits in your bags and something else is worn
+  in that slot compares it against what you have on (the tooltip says "what you have on"),
+  not against itself, which would always read 0%. Hit, expertise and defense caps are
+  counted as the set with your worn item in that slot.
 - **Sets left in the bank.** The game only knows an item's stats once it has loaded it, and
   a set sitting in the bank often hasn't been. GearMeter asks the game to load it and
   says so meanwhile — `/gm gearset` marks the set "N slots not loaded yet" and the
@@ -286,13 +335,13 @@ GearMeter records where your damage comes from, per character. From 0.13 those m
 - The Weights tab lists model vs measured vs used. `/gm log apply off` goes back to the model only.
 
 ## Character pane
-Open your character window (C): each equipped slot shows how much of your score you'd lose if it were empty, and mousing over any slot lights coloured borders on all of them at once (red = weak, amber = ok, green = strong; weapons and empty slots aren't coloured). Borders stay off until you hover. A green glow and "+X%" mean a bag item beats that slot. The panel beside the window lists bag upgrades (drag it to move it). Hovering an equipped item shows a verdict: red **! Upgrade** (weak slot, or a bag item beats it), or a yellow/green ✓ **Keep**. How slots are ranked weak/ok/strong:
+Open your character window (C): each equipped slot shows how much of your score you'd lose if it were empty, as a plain "12.3%" (a negative one, an item that costs you more than it gives, shows "-1.2%"), and mousing over any slot lights coloured borders on all of them at once (red = weak, amber = ok, green = strong; weapons and empty slots aren't coloured). Borders stay off until you hover. A green glow and "+X%" mean a bag item beats that slot. The panel under the window (beside it if there is no room below) lists bag upgrades, with the same "GearMeter ([icon] spec)" title as the tooltip (drag it to move it). Hovering an equipped item shows a verdict: red **! Upgrade** (weak slot, or a bag item beats it), or a yellow/green ✓ **Keep**. How slots are ranked weak/ok/strong:
 - **Adjusted**: each item vs. what its slot normally gives (a wrist is about half of a chest), so it shows which slot is most worth replacing.
 - **Raw**: plain % of your score; small slots usually come last.
 Hovering an equipped item shows what it's worth: N% of your score (M points). `/gm doll on|off|adjusted|raw`.
 
 ## Minimap button
-Left-click opens the GearMeter window, right-click turns the character pane numbers on or off, drag moves it around the minimap. Works with minimap button collector addons. `/gm minimap off` hides it.
+Left-click opens the GearMeter window, right-click turns the character pane numbers on or off, drag moves it around the minimap. Works with minimap button collector addons. `/gm minimap off` hides it. The icon is a plain gold gauge with a needle on a dark field, so it stays readable at minimap size.
 
 ## Measurements tab
 GearMeter measures how you actually play (damage sources from the game's own damage meter after each fight, buff uptime, mana) and adjusts your weights to it. The tab shows what hit you, your own hits (solo only), whether item scores are adjusted yet, and combat time, fights and time per fight with a confidence level. The measured damage split ("Where your damage really comes from": white hits, weapon attacks, spells by school, pet, totems, next to what the math assumes) is in the Character tab. `/gm log reset` clears this character.
