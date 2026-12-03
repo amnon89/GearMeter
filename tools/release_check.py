@@ -36,11 +36,31 @@ def next_version(v):
 
 
 def section(body, heading):
-    """Text after a '**Heading**' marker up to the next '**' heading line."""
-    # skips the template's hint, e.g. **What** (player-visible effect, ...):
-    m = re.search(r"\*\*" + re.escape(heading) + r"\*\*[ \t]*(?:\([^)\n]*\))?[ \t]*:?(.*?)(?=\n\*\*|\Z)",
-                  body or "", re.S)
-    return m.group(1).strip() if m else ""
+    """Text under a heading in a PR body. The heading may be '**X**', a markdown heading ('## X')
+    or a plain line 'X' / 'X:', any case, with an optional '(hint)' and ':' after it. The section
+    ends at the next heading of any of those forms, or at a blank line followed by non-list text."""
+    h = re.escape(heading)
+    start = re.compile(r"^\s*(?:\*\*" + h + r":?\*\*|#{1,6}[ \t]*\*{0,2}" + h + r"\*{0,2}(?=[ \t(:]|$)|" + h +
+                       r"(?=[ \t]*[(:]|[ \t]*$))[ \t]*(?:\([^)\n]*\))?[ \t]*:?(.*)$", re.I)
+    out, found, gap = [], False, False
+    for line in (body or "").splitlines():
+        if not found:
+            m = start.match(line)
+            if m:
+                found = True
+                out.append(m.group(1))
+            continue
+        t = line.strip()
+        if t.startswith("**") or re.match(r"#{1,6}\s", t):
+            break
+        if not t:
+            gap = True
+        elif gap and not re.match(r"([-*+]|\d+[.)])\s", t):
+            break
+        else:
+            gap = False
+        out.append(line)
+    return "\n".join(out).strip()
 
 
 def pr_entry(pr):

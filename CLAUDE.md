@@ -67,7 +67,7 @@ The spec session writes these into the issue body, then labels it `ready`:
    failure twice in a row: stop, label the PR `needs-human`, say why in one comment.
    Hard tier: one Opus review pass before merge.
 5. **PR**: says what changed for the player (or "none: dark slice"), how, why (`Closes
-   #n`), the level, the count line, and for Full a short "Check in game" list of
+   #n`), the level, the count line, and for Full a short `**Check in game**` list of
    `- [ ]` items Amnon can do in a minute each. Once the review approved (Opus for
    `hard`), add label `reviewed`: that label is the approval, and `automerge.yml` merges
    when CI is green. Never add it while a finding is open.
