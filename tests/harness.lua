@@ -111,6 +111,9 @@ local function uiMock()
     if k:match("^%u") then return function() end end
     return nil
   end
+  function Frame.SetTexture(self, t) self.__texture = t end
+  function Frame.GetTexture(self) return self.__texture end
+  function Frame.SetHyperlinksEnabled(self, v) self.__hl = v and true or false end
   function Frame.SetScript(self, ev, fn) self.__scripts[ev] = fn end
   function Frame.GetScript(self, ev) return self.__scripts[ev] end
   function Frame.HookScript(self, ev, fn) self.__hooks[ev] = self.__hooks[ev] or {}; table.insert(self.__hooks[ev], fn) end
