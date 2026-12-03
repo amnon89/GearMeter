@@ -105,7 +105,7 @@ Chosen automatically with most points in Fury, and on a warrior with no talents 
 - A set named "fury" or "dps" is used for this profile before one that only says "warrior".
 
 ## Subtlety Rogue
-Chosen automatically with most points in Subtlety, or with `/gm profile subtlety`. Checked against WoWSims' Forever Subtlety weights (12/8/31 Hemorrhage) at level 60 against a raid boss. Per 1 Attack Power in pre-raid gear (28% crit, 6% hit, 1400 AP, daggers): expertise 26.4 (cap 6.5%), hit 25.2 (cap 8%), crit 19.5, haste 18.7 per 1%; Agility 1.69, Strength 1; main-hand DPS 6.2, off-hand DPS 2.2. WoWSims: expertise 24.2, hit 21.2, crit 22.8, haste 14.3, Agility 1.93. Raid confidence is low to medium: Subtlety is mostly a PvP spec.
+Chosen automatically with most points in Subtlety, or with `/gm profile subtlety`. Checked against WoWSims' Forever Subtlety weights (12/8/31 Hemorrhage) at level 60 against a raid boss. Per 1 Attack Power in pre-raid gear (28% crit, 6% hit, 1400 AP, daggers): expertise 26.5 (cap 6.5%), hit 25.2 (cap 8%), crit 19.7, haste 18.8 per 1%; Agility 1.70, Strength 1; main-hand DPS 6.3, off-hand DPS 2.2. WoWSims: expertise 24.2, hit 21.2, crit 22.8, haste 14.3, Agility 1.93. Raid confidence is low to medium: Subtlety is mostly a PvP spec.
 
 - Your damage is white swings, Hemorrhage (Sinister Strike without it), Ghostly Strike and the Garrote it allows every 20 sec, Rupture kept up at 5 combo points, Death Mark, Shank, Eviscerate with what's left, Instant Poison on the main hand and Deadly Poison on the off hand.
 - A dagger in the main hand makes Hemorrhage 145% weapon damage and Ghostly Strike 180%.

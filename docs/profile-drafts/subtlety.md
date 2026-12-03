@@ -32,7 +32,9 @@ scales with crit). Rupture rank 1: 87 over 16 sec at 5 points; no AP coefficient
   Eviscerate last; Slice and Dice at 2. A missed finisher keeps its points and costs Energy (cost / land).
   Solved by fixed-point iteration (8 rounds) on the finisher mix's average cost.
 - Bleeds: Rupture (ranks guessed past rank 1, + 24% AP, TBC's) x Serrated Blades, Garrote (Classic ranks, + 18% AP)
-  x Opportunity; both x (1 + 15% Hemorrhage debuff uptime); no armor, no crit.
+  x Opportunity; both x (1 + 15% Hemorrhage debuff uptime); no armor, no crit. The last of each runs past the
+  fight: x (1 - 8/T) Rupture, (1 - 9/T) Garrote.
+- One weapon: off-hand DPS priced on a dual-wield copy (1.5 s off hand at 80% of the main hand's DPS).
 - Death Mark: min(60% x 6 sec x (direct + 2 x bleed), cap x (1 + crit)).
 - Poisons: Assassination's fitted values (Instant 15% AP, Deadly 6% AP a stack). Deadly Poison stacks: each
   application refreshes all, so 5 x (1 - e^(-12 rate)) less the ramp (2.5 / (rate x T)), not `min(5, 12 rate)`.
@@ -44,14 +46,14 @@ R: Human, 1400 AP, 28% crit, 6% hit (3 Precision + 3 gear), main hand dagger 45.
 
 | per 1 AP | model | WoWSims (S1) | gap |
 |---|---|---|---|
-| 1% expertise | 26.4 | 24.2 | +9% |
+| 1% expertise | 26.5 | 24.2 | +9% |
 | 1% hit | 25.2 | 21.2 | +19% |
-| 1% crit | 19.5 | 22.82 | -15% |
-| 1% haste | 18.7 | 14.3 | +31% |
-| Agility | 1.69 | 1.93 | -12% |
+| 1% crit | 19.7 | 22.82 | -14% |
+| 1% haste | 18.8 | 14.3 | +31% |
+| Agility | 1.70 | 1.93 | -12% |
 | Strength | 1 | 1.1 | Blessing of Kings in the sim |
 
-D = 2621. Damage at R: white 34%, Deadly Poison 17%, Rupture 15%, Instant Poison 10%, Garrote 9%, Hemorrhage 8%,
+D = 2611. Damage at R: white 34%, Deadly Poison 18%, Rupture 14%, Instant Poison 10%, Garrote 9%, Hemorrhage 8%,
 Ghostly Strike 4%, Death Mark 2.5%, Shank 1%. Combo points run out before Death Mark's cooldown (0.018/s), so
 nothing reaches Eviscerate. Order matches S1: expertise > hit > crit > haste per 1%.
 
@@ -81,9 +83,11 @@ Ambush, Death Mark), Strength = 1 AP for any rogue in `Describe` (Assassination 
 
 Test tolerance: 20% on crit, hit, expertise and Agility against S1; haste 0.9x-1.4x (known gap).
 
-1. Rupture's and Garrote's level 60 values and AP coefficients (S2 gives rank 1 only).
-2. Whether haste speeds Energy (one Icy Veins line; same as Assassination).
-3. Death Mark's cap and crit; whether bleeds crit in Forever.
-4. Coup de Grace and Blood Splatter (in the reference build; Forever text unread): not modeled.
+1. Energy short of the fixed abilities (Ghostly Strike, Garrote, Slice and Dice, Rupture) at very low levels: builders
+   drop to 0 but those are still counted (not reachable at the reference or at 30).
+2. Rupture's and Garrote's level 60 values and AP coefficients (S2 gives rank 1 only).
+3. Whether haste speeds Energy (one Icy Veins line; same as Assassination).
+4. Death Mark's cap and crit; whether bleeds crit in Forever.
+5. Coup de Grace and Blood Splatter (in the reference build; Forever text unread): not modeled.
 Not modeled: Ambush/Premeditation openers, Backstab, Setup, Preparation/Vanish, armor penetration, weapon procs.
 TALENT_CHECKS rows wait for the live tooltips.

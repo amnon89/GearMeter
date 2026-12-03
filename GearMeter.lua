@@ -3828,9 +3828,13 @@ PROFILES.subtlety = {
     -- bleeds: no armor, no crit; Hemorrhage's debuff (+15% Rupture and Garrote, 15 sec) by uptime
     local hU = (i.hemo > 0) and min(1, x * land * 15) or 0
     local bleedK = 1 + 0.15 * hU
+    -- the last Rupture and Garrote of a fight run past it: about half their length is lost per fight
+    local Tf = max(i.T, 1)
     local ruptB = P.rank(P.RUPT, L)
-    local RUd = ru * (ruptB + S.ruptAP * A) * (1 + 0.1 * i.sb) * bleedK
-    local GAd = gaR * (garB + S.garAP * A) * (1 + 0.04 * i.opp) * bleedK * land
+    local ruK = max(0, 1 - 8 / Tf) * (1 + 0.1 * i.sb) * bleedK
+    local gaK = max(0, 1 - 9 / Tf) * (1 + 0.04 * i.opp) * bleedK * land
+    local RUd = ru * (ruptB + S.ruptAP * A) * ruK
+    local GAd = gaR * (garB + S.garAP * A) * gaK
     local evB = P.rank(P.EVIS, L)
     local evK = 1 + ce
     local EVd = ev * (evB + S.evisAP * 5 * A) * evK
@@ -3865,8 +3869,8 @@ PROFILES.subtlety = {
     end
     local T = phys + bleed + IPd + DPd + DMd
     local ipFlat = (ipD > 0) and IPd * P.rank(P.IP, L) / ipD or 0
-    local flat = (bFlat * x + evB * evK * ev) * arm + ru * ruptB * (1 + 0.1 * i.sb) * bleedK
-      + gaR * garB * (1 + 0.04 * i.opp) * bleedK * land + ipFlat + dpFlat + dm * S.dmCap * (1 + ce)
+    local flat = (bFlat * x + evB * evK * ev) * arm + ru * ruptB * ruK
+      + gaR * garB * gaK + ipFlat + dpFlat + dm * S.dmCap * (1 + ce)
     return T, flat, { white = white * arm, builder = Bd * arm, gs = GSd * arm, evis = EVd * arm, shank = SHd * arm,
       rupt = RUd, gar = GAd, dm = DMd, ip = IPd, dp = DPd, builders = x, ruptures = ru, marks = dm, evisc = ev,
       hemoUp = hU }
@@ -3896,8 +3900,17 @@ PROFILES.subtlety = {
     local ohdps
     if i.dual then
       ohdps = (at("Wo", i.Wo + 1) - T0) / dA
+    elseif L >= 10 then
+      -- one weapon: what an off hand would add (white swings, Shank, Deadly Poison), priced on a
+      -- dual-wield copy holding a 1.5 sec off hand of 80% the main hand's DPS
+      local j = {}
+      for a, b in pairs(i) do j[a] = b end
+      j.dual, j.so, j.Wo, j.shank = true, 1.5, 0.8 * i.Wm, (L >= 24) and 1 or 0
+      local o0 = P.model(j)
+      j.Wo = j.Wo + 1
+      ohdps = math.max((P.model(j) - o0) / dA, 0)
     else
-      ohdps = (L >= 10) and wdps * 0.5 * (1 + 0.25 * i.dws) or 0
+      ohdps = 0
     end
     -- past the ability cap, dual-wield white swings miss up to 19% more
     local soft = false
