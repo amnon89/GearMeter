@@ -37,10 +37,12 @@ GetItemInfoInstant = function(link)
   return 2, "Armor", "Plate", "INVTYPE_CHEST"
 end
 UnitExists = function() return true end
+local HS = false   -- Holy Shield up
 UnitBuff = function(_, i)
-  if RF == nil then return nil end    -- unused: a hidden buff is set through C_Secrets below
-  if i == 1 and RF then return "Righteous Fury" end
-  return nil
+  local list = {}
+  if RF then list[#list + 1] = "Righteous Fury" end
+  if HS then list[#list + 1] = "Holy Shield" end
+  return list[i]
 end
 local HIDDEN = false
 C_Secrets = { ShouldSpellAuraBeSecret = function() return HIDDEN end }
@@ -113,7 +115,14 @@ section("1 (automatic profile)", function()
   setTalents(HOLY); wearShield(true); auto()
   ok(A.ActiveProfile() == "holypaladin", "Holy + shield, no Righteous Fury: expected 'holypaladin', got " .. tostring((A.ActiveProfile())))
   RF = true; A.Invalidate()
+  -- the flip throws away cached scores (bag marks, pane numbers), once
+  local realInv, invs = A.Cal.Invalidate, 0
+  A.Cal.Invalidate = function() invs = invs + 1 end
   ok(A.ActiveProfile() == "protpaladin", "Holy + shield + Righteous Fury: expected 'protpaladin', got " .. tostring((A.ActiveProfile())))
+  ok(invs == 1, "Righteous Fury going up should invalidate cached scores once, got " .. invs)
+  A.ActiveProfile()
+  ok(invs == 1, "no change, no invalidation: got " .. invs)
+  A.Cal.Invalidate = realInv
   -- in combat the buff can be hidden: keep the last pick instead of flipping
   HIDDEN = true; RF = false; A.Invalidate()
   ok(A.ActiveProfile() == "protpaladin", "hidden buff: the last seen Righteous Fury should stand, got " .. tostring((A.ActiveProfile())))
@@ -300,6 +309,38 @@ section("8 (every path, tabs)", function()
     ok(okM, "Math tab threw at " .. L .. ": " .. tostring(eM))
     ok(#A.Errs() == errs0, "errors were logged: " .. tostring(A.Errs()[#A.Errs()]))
   end
+end)
+
+-- 9: review fixes: Holy Shield on the sheet, set block value, spell hit past its cap below 60
+section("9 (sheet block, set block value, spell hit cap)", function()
+  local _, prof = setup(60, REF)
+  local c = refChar(prof)
+  HS = false
+  local _, _, x0 = prof.threat(c, 0.015)
+  -- in combat with Holy Shield up the sheet reads 55%: the model must not add Holy Shield twice
+  HS = true; c.block = 55
+  local _, _, x1 = prof.threat(c, 0.015)
+  within(x1.blocks, x0.blocks, 1e-9, "Holy Shield up on the sheet: same blocks a second")
+  rel(prof.survival(c).blockv, (function() HS = false; c.block = 25; return prof.survival(c).blockv end)(), 1e-9,
+    "Holy Shield up on the sheet: same block value worth")
+  HS = false
+  -- a saved set: Strength adds block value for a paladin (20 Strength = 1)
+  UnitStat = function() return 300, 300 end
+  local gear = {}
+  for s2 = 1, 18 do gear[s2] = false end
+  H.items["950"] = { "1500 Armor", "30 Block", loc = "INVTYPE_SHIELD", sub = "Shields" }
+  gear[17] = "|Hitem:950:0|h[950]|h"
+  local cs = A.GetChar(prof, gear)
+  ok(cs.shield and cs.blockTotal == 30 + 15, "set path: shield 30 + 300 Strength / 20 = 45 block value, got " .. tostring(cs.blockTotal))
+  UnitStat = nil
+  -- level 40 solo, 4.5% hit: spells (4% miss) can't miss any more, only the swings' part is left
+  local _, p40 = setup(40, REF, 400, 60)
+  local c40 = refChar(p40, 40)
+  c40.hitNow = 3
+  local wA = p40.threat(c40, 0.015)
+  c40.hitNow = 4.5
+  local wB = p40.threat(c40, 0.015)
+  ok(c40.protHit.spell == 0 and wB.hitp < wA.hitp, "past the 4% spell cap the spells' part of hit should be gone")
 end)
 
 DB.contexts = nil
