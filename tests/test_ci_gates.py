@@ -222,7 +222,8 @@ class Package(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             names = zipfile.ZipFile(r.stdout.strip()).namelist()
             self.assertEqual(sorted(names), ["GearMeter/GearMeter.lua", "GearMeter/GearMeter.toc",
-                                           "GearMeter/Media/GearMeter-icon.tga"])
+                                           "GearMeter/Media/GearMeter-icon.tga",
+                                           "GearMeter/Media/GearMeter-minimap.tga"])
 
 
 if __name__ == "__main__":
