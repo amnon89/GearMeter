@@ -71,8 +71,8 @@ def list_threads(call, channel):
 
 
 def defuse(text):
-    """Keep Discord text from pinging GitHub users or teams."""
-    return text.replace("@", "@​")
+    """Keep Discord text from pinging GitHub users/teams or forging a dedupe marker."""
+    return text.replace("@", "@​").replace("<!--", "<!​--")
 
 
 def build_issue(thread, starter, guild):
