@@ -2056,6 +2056,51 @@ bd.GMSync = function()
   end
   bd:SetHeight(h)
 end
+-- Put the panel where it covers neither the item tooltip nor the game's comparison tooltips
+-- (#158): below the lowest of them if the panel fits above the screen's bottom edge, else
+-- above the highest if it fits under the top edge, else beside them. Runs after the lines
+-- are added, since the height is only known then.
+bd.GMPlace = function()
+  local function geo(f)
+    if not (f and f.IsShown and f:IsShown() and f.GetLeft) then return end
+    local l, b = f:GetLeft(), f:GetBottom()
+    if not (l and b) then return end
+    local r = f.GetRight and f:GetRight() or nil
+    local t = f.GetTop and f:GetTop() or nil
+    return l, b, r, t
+  end
+  local left, bottom, right, top, minLeft
+  local l, b, r, t = geo(bdOwner)
+  if not l then return end   -- no geometry: keep the fallback anchor under the owner
+  left, bottom, right, top = l, b, r, t
+  minLeft = l
+  for _, n in ipairs({ "ShoppingTooltip1", "ShoppingTooltip2", "ShoppingTooltip3" }) do
+    l, b, r, t = geo(_G[n])
+    if l then
+      minLeft, bottom = math.min(minLeft, l), math.min(bottom, b)
+      if r then right = math.max(right or r, r) end
+      if t then top = math.max(top or t, t) end
+    end
+  end
+  local h = bd.GetHeight and bd:GetHeight() or 0
+  local sh = UIParent.GetHeight and UIParent:GetHeight() or 0
+  bd:ClearAllPoints()
+  if bottom - 2 - h >= 0 or not top or sh <= 0 then
+    bd:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, bottom - 2)
+  elseif top + 2 + h <= sh then
+    bd:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left, top + 2)
+  else
+    local ow = UIParent.GetWidth and UIParent:GetWidth() or 0
+    local oTop = bdOwner.GetTop and bdOwner:GetTop() or top
+    if right and ow > 0 and right + 2 + (bd:GetWidth() or 0) > ow then
+      bd:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", minLeft - 2, oTop)
+    elseif right then
+      bd:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", right + 2, oTop)
+    else
+      bd:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", minLeft - 2, oTop)
+    end
+  end
+end
 -- Pulled out of the OnUpdate below so it can be exercised directly
 local function BuildBreakdown()
   bdAnySet = false
@@ -2066,18 +2111,9 @@ local function BuildBreakdown()
   -- ring with both finger slots full, the game adds its own comparison tooltips beside the
   -- item; anchoring to the item alone put this panel underneath them, and they drew over
   -- its right-hand column so the other-profile scores were half hidden.
-  local left, bottom = bdOwner:GetLeft(), bdOwner:GetBottom()
-  for _, n in ipairs({ "ShoppingTooltip1", "ShoppingTooltip2", "ShoppingTooltip3" }) do
-    local other = _G[n]
-    if other and other:IsShown() and other:GetBottom() then
-      bottom = math.min(bottom or other:GetBottom(), other:GetBottom())
-    end
-  end
-  if left and bottom then
-    bd:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, bottom - 2)
-  else
-    bd:SetPoint("TOPLEFT", bdOwner, "BOTTOMLEFT", 0, -2)
-  end
+  -- Placement needs the panel's height, which is known only once the lines are in, so it
+  -- happens at the end (bd.GMPlace); park it under the owner meanwhile.
+  bd:SetPoint("TOPLEFT", bdOwner, "BOTTOMLEFT", 0, -2)
   -- and if something still lands on top of it, be the one on top
   bd:SetFrameStrata("TOOLTIP")
   bd:SetFrameLevel((bdOwner.GetFrameLevel and bdOwner:GetFrameLevel() or 0) + 10)
@@ -2122,6 +2158,7 @@ local function BuildBreakdown()
   end
   bd:Show()
   bd.GMSync()
+  bd.GMPlace()
 end
 
 local watcher = CreateFrame("Frame")
@@ -2129,7 +2166,7 @@ bd.GMTick = function()
   local show = bdOwner and bdRows and bdOwner:IsShown() and IsShiftKeyDown()
   if show then
     if not bdBuilt then BuildBreakdown(); bdBuilt = true
-    elseif bdOwner.GetWidth and bdOwner:GetWidth() ~= bd.gmWidth then bd.GMSync() end
+    elseif bdOwner.GetWidth and bdOwner:GetWidth() ~= bd.gmWidth then bd.GMSync(); bd.GMPlace() end
   elseif bd:IsShown() then
     bd:Hide(); bdBuilt = false
   end
