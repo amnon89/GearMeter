@@ -29,6 +29,7 @@ H.set("SHAMAN", "Dwarf", 30, 192, 0)
 local plain = item(7757, "INVTYPE_HAND", "Leather", { "Equip: +6 Attack Power.", "+4 Stamina", "+6 Agility" })
 local big = item(7758, "INVTYPE_HAND", "Leather", { "+20 Attack Power", "+10 Agility", "+5 Stamina" })
 local big2 = item(7759, "INVTYPE_HAND", "Leather", { "+22 Attack Power", "+10 Agility", "+5 Stamina" })
+local big3 = item(7760, "INVTYPE_HAND", "Leather", { "+21 Attack Power", "+10 Agility", "+5 Stamina" })
 local function loot(link, n)
   local msg = n and LOOT_ITEM_SELF_MULTIPLE:format(link, n) or LOOT_ITEM_SELF:format(link)
   H.fire("CHAT_MSG_LOOT", msg, "", "", "", "Tester")
@@ -133,24 +134,34 @@ loot(big)
 ok(#sent == 0, "emote while switched off")
 DB.upgradeEmote = true
 
--- first equip: equip wording, once per item ID
+-- an item that already had its loot emote does not emote again when first equipped
 expire(); clear()
 E[10] = plain; Q.Snapshot(); E[10] = big
 Q.Flush()
+ok(#sent == 0, "loot-emoted item emoted again on equip")
+
+-- first equip: equip wording, once per item ID
+expire(); clear()
+E[10] = plain; Q.Snapshot(); E[10] = big3
+Q.Flush()
 ok(#sent == 1, "first equip of an upgrade sent " .. #sent .. " emotes")
-ok(sent[1].text:find(big, 1, true), "equip emote lacks the link: " .. sent[1].text)
+ok(sent[1].text:find(big3, 1, true), "equip emote lacks the link: " .. sent[1].text)
 ok(not sent[1].text:find("^just looted"), "loot wording on equip: " .. sent[1].text)
 expire(); clear()
 Q.Snapshot(); E[10] = plain; Q.Flush()     -- back to the worse pair: a downgrade
 ok(#sent == 0, "emote on a downgrade swap")
 expire(); clear()
-Q.Snapshot(); E[10] = big; Q.Flush()       -- big again: not its first equip
+Q.Snapshot(); E[10] = big3; Q.Flush()      -- big3 again: not its first equip
 ok(#sent == 0, "emote on a repeat equip")
-ok(DB.emoteSeen and DB.emoteSeen[7758], "equipped item ID not saved in SavedVariables")
+ok(DB.emoteSeen and DB.emoteSeen["Tester-PvE"] and DB.emoteSeen["Tester-PvE"][7760],
+  "equipped item ID not saved per character in SavedVariables")
 -- gear worn at login counts as already seen
 E[10] = big2
 H.fire("PLAYER_ENTERING_WORLD")
-ok(DB.emoteSeen[7759], "gear worn at login not marked seen")
+ok(Q.Seen()[7759], "gear worn at login not marked seen")
+-- another character has its own list
+DB.emoteSeen["Tester-PvE"] = nil
+ok(not Q.Seen()[7760], "seen list not per character")
 
 -- /gm emote: on/off/threshold, and test (real equipped item, ignores throttle, threshold and off)
 UI.slash("emote off"); ok(DB.upgradeEmote == false, "/gm emote off")

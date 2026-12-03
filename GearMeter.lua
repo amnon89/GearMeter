@@ -35,7 +35,7 @@ do -- scoped: only InitDB reads these (main chunk's 200-local cap, see CLAUDE.md
     equipDiffPos = {},    -- { x, y } offset of the toast's top-centre from the screen's top-centre
     upgradeEmote = true,  -- public /e when you loot or first equip an upgrade (/gm emote on|off)
     upgradeEmoteMin = 1,  -- minimum % gain for that emote
-    emoteSeen = {},       -- item IDs already equipped once (no second "equips" emote)
+    emoteSeen = {},       -- character -> item IDs already equipped or loot-emoted (no second emote)
   }
 
   function InitDB()
@@ -6113,22 +6113,32 @@ do
       return
     end
     if r.tooLow or r.wearNote or not r.pct then return end
-    return Equip.Emote("loot", link, r.pct)
+    local sent = Equip.Emote("loot", link, r.pct)
+    -- the drop already had its emote: putting it on later is not news
+    if sent then local id = tonumber(link:match("item:(%d+)")); if id then Equip.Seen()[id] = true end end
+    return sent
   end
 
   local function idOf(link) return link and tonumber(link:match("item:(%d+)")) end
+  -- per character: an alt's first equip of an item ID the main wore still counts
+  function Equip.Seen()
+    DB.emoteSeen = DB.emoteSeen or {}
+    local k = CharKey()
+    DB.emoteSeen[k] = type(DB.emoteSeen[k]) == "table" and DB.emoteSeen[k] or {}
+    return DB.emoteSeen[k]
+  end
 
   -- every piece in an equip diff gets marked seen; the best not-seen-before upgrade emotes
   function Equip.EmoteEquip(rec)
     if not DB or not rec or not rec.entries then return end
-    DB.emoteSeen = DB.emoteSeen or {}
+    local seen = Equip.Seen()
     local best
     for _, e in ipairs(rec.entries) do
       for _, l in ipairs({ e.newLink or false, e.newLink2 or false }) do
         local id = l and idOf(l)
         if id then
-          if not DB.emoteSeen[id] and l == e.newLink and not e.enchantOnly and (not best or e.pct > best.pct) then best = e end
-          DB.emoteSeen[id] = true
+          if not seen[id] and l == e.newLink and not e.enchantOnly and (not best or e.pct > best.pct) then best = e end
+          seen[id] = true
         end
       end
     end
@@ -6138,10 +6148,10 @@ do
   -- gear worn at login is not a first equip
   function Equip.SeedSeen()
     if not DB then return end
-    DB.emoteSeen = DB.emoteSeen or {}
+    local seen = Equip.Seen()
     for _, s in ipairs(SLOT_IDS) do
       local id = idOf(GetInventoryItemLink("player", s))
-      if id then DB.emoteSeen[id] = true end
+      if id then seen[id] = true end
     end
   end
 
