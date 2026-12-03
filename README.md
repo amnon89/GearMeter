@@ -3,9 +3,9 @@
 Gear comparison for **WoW Forever**. Hover any item and GearMeter tells you whether it's an upgrade for your spec, using your actual level, talents and gear:
 
     GearMeter ([icon] Affliction)
-      Upgrade: +1.3% of your score (+12.4)
-      vs [Your Current Item]
-      hold Shift for breakdown
+    Upgrade: +1.3% of your score (+12.4)
+    vs [Your Current Item]
+    hold Shift for breakdown
 
 **Bag marks:** items in your bags that are an upgrade of at least 1% of your score get marked. With Baganator, GearMeter becomes Baganator's upgrade-detection source (its green arrow); you can also enable the "GearMeter: upgrade %" corner in Baganator's icon settings to see the %. With the default bags, a green "+X%" appears on the icon. Change the threshold with `/gm threshold <pct>`.
 
