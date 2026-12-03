@@ -12,7 +12,7 @@ Gear comparison for **WoW Forever**. Hover any item and GearMeter tells you whet
 **Score** turns every stat into one number so different stats can be added up: 1 score = 1 Attack Power for melee specs, 1 spell power for casters. The % shown is the item's share of your total score. Hold **Shift** while hovering to see what each stat difference is worth.
 
 ## Supported specs
-Enhancement and Elemental Shaman, Feral Druid (cat) and Feral Bear tank, Affliction, Demonology and Destruction Warlock, Assassination and Combat Rogue, Beast Mastery and Survival Hunter, Arms, Fury and Protection Warrior, Arcane, Fire and Frost Mage, Discipline, Holy and Shadow Priest, Holy, Protection and Retribution Paladin, Restoration Druid, Enhancement tank, shaman Healing.
+Enhancement and Elemental Shaman, Feral Druid (cat) and Feral Bear tank, Affliction, Demonology and Destruction Warlock, Assassination, Combat and Subtlety Rogue, Beast Mastery and Survival Hunter, Arms, Fury and Protection Warrior, Arcane, Fire and Frost Mage, Discipline, Holy and Shadow Priest, Holy, Protection and Retribution Paladin, Balance and Restoration Druid, Enhancement tank, shaman Healing.
 Racial passives that change stat values are counted automatically (Dwarf hit, Human Spirit, Gnome mana, Orc pet damage).
 The profile is picked automatically from your class and the talent tree with the most points. Change it with `/gm profile <name>`.
 
@@ -49,7 +49,7 @@ The **Weights** tab has an editor for individual stat weights. It starts locked;
 - `/gm`: open the window
 - `/gm help`: list all commands
 - `/gm status`: print profile and weights in chat
-- `/gm profile auto|enhancement|enhtank|healing|protection|elemental|feral|bear|affliction|destruction|assassination|combat|beastmastery|fire|holypaladin|retribution|protpaladin` (or Shift-click the minimap button)
+- `/gm profile auto|enhancement|enhtank|healing|protection|elemental|feral|bear|affliction|destruction|assassination|combat|subtlety|beastmastery|fire|holypaladin|retribution|protpaladin|balance` (or Shift-click the minimap button)
 - `/gm gearset`: which equipment set each profile is judged against
 - `/gm gearset <profile> <set name>|auto`: bind one by hand, or give it back to name matching
 - `/gm toast on|off|lock|unlock|reset`: the gear-swap toast. After you change a piece of gear, a borderless panel with a soft dark band (clear at the edges, 50% black in the middle), set well down from the top centre of the screen, shows three lines (the new item, "replaces", the old item), the score change in colour ("+2.1% upgrade" in green, a loss in red, grey under 0.1%), the biggest stat changes and one line per other profile. It works in combat, fades in with the percent counting up from 0, fades out after a few seconds, and a new swap replaces it. Both item names are real links: hover for the tooltip, shift-click to put one in chat. Unlock it to drag it (a sample with two of your equipped items shows until your first swap); the position is saved, and it locks again at login or /reload. The Options window has a checkbox for the toast and one to unlock it.
@@ -124,6 +124,16 @@ Chosen automatically with most points in Assassination, or with `/gm profile ass
 - Past the 8% hit cap, dual-wield white swings still miss: hit keeps some value for 19% more.
 - With no measurements the weights are for a raid boss at 60 (3 min) and one mob your level below 60 (25 sec). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight (a dungeon is level 62 mobs: 6% hit and 6% expertise caps).
 - A set named "assa", "mutilate" or "dps" is used for this profile before one that only says "rogue".
+
+## Subtlety Rogue
+Chosen automatically with most points in Subtlety, or with `/gm profile subtlety`. Checked against WoWSims' Forever Subtlety weights (12/8/31 Hemorrhage) at level 60 against a raid boss. Per 1 Attack Power in pre-raid gear (28% crit, 6% hit, 1400 AP, daggers): expertise 26.5 (cap 6.5%), hit 25.2 (cap 8%), crit 19.7, haste 18.8 per 1%; Agility 1.70, Strength 1; main-hand DPS 6.3, off-hand DPS 2.2. WoWSims: expertise 24.2, hit 21.2, crit 22.8, haste 14.3, Agility 1.93. Raid confidence is low to medium: Subtlety is mostly a PvP spec.
+
+- Your damage is white swings, Hemorrhage (Sinister Strike without it), Ghostly Strike and the Garrote it allows every 20 sec, Rupture kept up at 5 combo points, Death Mark, Shank, Eviscerate with what's left, Instant Poison on the main hand and Deadly Poison on the off hand.
+- A dagger in the main hand makes Hemorrhage 145% weapon damage and Ghostly Strike 180%.
+- Rupture and Garrote ignore armor and don't crit, so crit is worth less than for Assassination. Hit and expertise make combo points: a missed Hemorrhage gives none.
+- Haste speeds up Energy as well as swings. Past the 8% hit cap, dual-wield white swings still miss: hit keeps some value for 19% more.
+- With no measurements the weights are for a raid boss at 60 (3 min) and one mob your level below 60 (25 sec). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight (a dungeon is level 62 mobs: 6% hit and 6% expertise caps).
+- A set named "sub", "hemo" or "dps" is used for this profile before one that only says "rogue".
 
 ## Fire Mage
 Chosen automatically with most points in Fire. Checked against MythicSim (16/32/3) and SixtySim at level 60. Per 1 spell damage: 1% hit about 14.7 (cap 17% vs raid bosses, Precision counted), 1% crit about 10.6 (a Fire crit plus Ignite is about 2.1 hits), 1% haste about 8, Intellect 0.38, Fire damage 0.92, spell piercing 2.1. With more points in Arcane than in Fire, the Arcane profile is used instead.
@@ -227,6 +237,15 @@ Righteous Fury multiplies Holy threat by 1.9 and white hits not at all, so spell
 - Block chance adds threat (more Holy Shield hits and Reckoning swings) as well as survival. Dodge and parry count at half their on-paper value.
 - Mana stats are priced over one mana bar, less what Shield Specialization's block refunds give back: with 2/2 on a boss they score little.
 - A dungeon pull counts three mobs on you, so Consecration and blocks are worth more there (`/gm contexts on`, `/gm gear dungeon`).
+
+## Balance Druid
+Chosen automatically with most points in Balance (38/0/13, 41/0/10 and the like), on a druid with no talents yet (no Cat Form before 20, you level on Wrath), or `/gm profile balance`. Scores are in spell power; 10 points = 1% of your score.
+- Per spell power at 60 on a raid boss: hit rating about 1.2, haste rating 0.9, crit rating 0.7, Intellect 0.2-0.3. Checked against MythicSim's 38/0/13 sim (hit 1.16, haste 1.00, crit 0.71, Intellect 0.21), within 15%.
+- Spell damage: Starfire and Moonfire are Arcane (about 62-67% of what spell damage adds on a boss), Wrath, Insect Swarm and Hurricane Nature. School-only spell damage counts for its part only; your measured spell mix replaces the split.
+- Hit cap: 16% on a raid boss (a spell lands 99% at most), 5% on dungeon mobs, 3% on your level. Nature's Reach gives 4%. A missed Wrath also loses its Eclipse charges, so hit is worth a little more than one cast.
+- Crit: every spell crits, DoT ticks too; with Vengeance for 200%. Nature's Grace counts the haste a crit buys.
+- Intellect, Spirit and mp5 are priced over how long one mana bar lasts (a 2 minute boss at 60, a few short fights below it). Spirit only counts while casting through Reflection.
+- Not modeled: Dreamstate, Innervate, Moonkin Aura's value to the raid.
 
 ## Restoration Druid
 Chosen automatically with most points in Restoration (11/0/40, 18/0/33 and the like), or `/gm profile restodruid`. 10 points = 1% of your score; heals never miss, so hit and expertise score 0, and spell damage on its own scores nothing. Checked against SixtySim's Restoration weights (1 boss, 3 min): with SixtySim's own mana pressure and no overhealing, Spirit, Intellect and crit land within 15% in the same order (mp5 > Spirit > Intellect > healing power > crit).

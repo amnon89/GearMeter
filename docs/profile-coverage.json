@@ -7,7 +7,7 @@
     "medium": "Forever guide OR sim/tier-list support, with some community discussion",
     "low": "community anecdotes only, or only vanilla/SoD sources"
   },
-  "counts": { "models": 29, "exists": 26, "missing": 3, "missing_excluding_low_confidence": 3 },
+  "counts": { "models": 29, "exists": 27, "missing": 2, "missing_excluding_low_confidence": 2 },
 
   "models": [
     { "model": "arms", "class": "WARRIOR", "role": "melee dps", "trees": ["Arms"], "detect": "most points in Arms", "status": "exists", "existingKey": "arms", "confidence": "medium",
@@ -53,7 +53,7 @@
     { "model": "combat", "class": "ROGUE", "role": "melee dps", "trees": ["Combat"], "detect": "most points in Combat", "status": "exists", "existingKey": "combat", "confidence": "medium",
       "evidence": ["https://forever-hub.com/en/guides/rogue-guide", "https://hackverso.com/en/wowforever/rogue/"],
       "notes": "Check against Forever: Hack and Slash replaces weapon specs (sword/axe +5% extra attack, dagger/fist +5% crit, mace 15% armor pen). AUTO currently sends all 3 trees here." },
-    { "model": "subtlety", "class": "ROGUE", "role": "melee dps", "trees": ["Subtlety"], "detect": "most points in Subtlety", "status": "missing", "confidence": "medium",
+    { "model": "subtlety", "class": "ROGUE", "role": "melee dps", "trees": ["Subtlety"], "detect": "most points in Subtlety", "status": "exists", "existingKey": "subtlety", "confidence": "medium",
       "split": "bleeds + Death Mark stored burst; dagger main hand raises Hemorrhage to 145%",
       "evidence": ["https://forever-hub.com/en/guides/rogue-guide", "https://news.blizzard.com/en-us/article/24310968/world-of-warcraft-forever-class-deep-dives-rogue-and-warlock"],
       "notes": "Raid confidence low-medium (mainly a PvP spec, S in PvP)." },
@@ -106,12 +106,12 @@
       "evidence": ["https://www.wowhead.com/forever/guide/classes/warlock/destruction/stat-priority-pve-dps", "https://mythicsim.com/wow-forever/warlock"],
       "notes": "Check against Forever: Wowhead values +Fire at ~2/3 SP and +Shadow at ~1/3 (Shadowflame build)." },
 
-    { "model": "balance", "class": "DRUID", "role": "caster dps", "trees": ["Balance"], "detect": "most points in Balance", "status": "missing", "confidence": "medium",
+    { "model": "balance", "class": "DRUID", "role": "caster dps", "trees": ["Balance"], "detect": "most points in Balance", "status": "exists", "existingKey": "balance", "confidence": "medium",
       "evidence": ["https://www.icy-veins.com/wow-forever/balance-druid-ranged-dps-pve-guide", "https://www.warcrafttavern.com/forever/guides/druid/"],
-      "notes": "Eclipse, Genesis; Nature's Reach gives hit; Omen of Clarity baseline. B-tier in snippets." },
+      "notes": "Eclipse, Genesis; Nature's Reach gives hit; Omen of Clarity baseline. B-tier in snippets. Landed (#230): checked against MythicSim 38/0/13; hit cap 16% (99% max land chance)." },
     { "model": "feral", "class": "DRUID", "role": "melee dps", "trees": ["Feral"], "detect": "Feral + Cat Form (or no Bear Form)", "status": "exists", "existingKey": "feral", "confidence": "medium",
       "evidence": ["https://www.icy-veins.com/wow-forever/feral-druid-melee-dps-and-tank-pve-stat-priority"],
-      "notes": "Check against Forever: weapon DPS > Expertise 6.5% > Hit 8% (Nature's Reach up to 4%) > Agi > Str; fixed 1.0s attack speed in Cat. AUTO currently sends all 3 Druid trees here." },
+      "notes": "Check against Forever: weapon DPS > Expertise 6.5% > Hit 8% (Nature's Reach up to 4%) > Agi > Str; fixed 1.0s attack speed in Cat. AUTO sends Feral (and Restoration, until it has a profile) here; Balance has its own since #230." },
     { "model": "bear", "class": "DRUID", "role": "tank", "trees": ["Feral"], "detect": "Feral + Bear Form (form check, like the shield check)", "status": "exists", "confidence": "medium",
       "split": "shares Cat's DPS/threat priority but adds a mitigation layer: Armor (75% cap at 17,265 vs level 63) > Defense (440?) > Sta > Agi > Dodge; expertise up to 14% when tanking",
       "evidence": ["https://www.icy-veins.com/wow-forever/feral-druid-melee-dps-and-tank-pve-guide", "https://www.icy-veins.com/wow-forever/pve-tier-list-tank-specs"],

@@ -95,11 +95,18 @@ section("1 (automatic profile)", function()
   FORM = 5; H.fire("UPDATE_SHAPESHIFT_FORM")
   ok(DB.bearForm["Tester-PvE"] == true, "Bear Form event: the bear form should be saved")
   ok(A.ActiveProfile() == "bear", "Bear Form (below 40): expected 'bear', got " .. tostring((A.ActiveProfile())))
-  -- no talents yet: a druid levels as Feral, and Bear Form still means tanking
+  -- no talents yet: a druid levels as Balance (#230); only a Feral druid's Bear Form means tanking
   setTalents({}); FORM = 8
-  ok(A.ActiveProfile() == "bear", "no talents, Bear Form: expected 'bear', got " .. tostring((A.ActiveProfile())))
-  FORM = 1
-  ok(A.ActiveProfile() == "feral", "no talents, Cat Form: expected 'feral', got " .. tostring((A.ActiveProfile())))
+  ok(A.ActiveProfile() == "balance", "no talents, Bear Form: expected 'balance', got " .. tostring((A.ActiveProfile())))
+  -- Balance and Restoration stay themselves in Bear Form
+  setTalents({ ["Moonkin Form"] = 1, ["Nature's Grace"] = 1, Moonglow = 3, ["Improved Wrath"] = 5 })
+  ok(A.ActiveProfile() == "balance", "Balance in Bear Form: expected 'balance', got " .. tostring((A.ActiveProfile())))
+  setTalents({ Swiftmend = 1, ["Improved Rejuvenation"] = 3, ["Gift of Nature"] = 5 })
+  ok(A.ActiveProfile() == "bear", "under 31 Restoration, no healing gear, Bear Form: expected 'bear' (#232 makes it Feral), got " .. tostring((A.ActiveProfile())))
+  local R31 = { Swiftmend = 1, ["Improved Rejuvenation"] = 3, ["Gift of Nature"] = 5, ["Nature's Focus"] = 5, ["Heart of the Wild"] = 5,
+    Naturalist = 5, Subtlety = 5, ["Tranquil Spirit"] = 2 }
+  setTalents(R31)
+  ok(A.ActiveProfile() == "restodruid", "31 Restoration in Bear Form: expected 'restodruid', got " .. tostring((A.ActiveProfile())))
   -- other classes don't look at the form
   H.set("WARRIOR", "Human", 60, 1800, 0)
   FORM = 8; DB.bearForm = nil
