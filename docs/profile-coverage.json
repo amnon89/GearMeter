@@ -7,7 +7,7 @@
     "medium": "Forever guide OR sim/tier-list support, with some community discussion",
     "low": "community anecdotes only, or only vanilla/SoD sources"
   },
-  "counts": { "models": 29, "exists": 19, "missing": 10, "missing_excluding_low_confidence": 9 },
+  "counts": { "models": 29, "exists": 20, "missing": 9, "missing_excluding_low_confidence": 8 },
 
   "models": [
     { "model": "arms", "class": "WARRIOR", "role": "melee dps", "trees": ["Arms"], "detect": "most points in Arms", "status": "missing", "confidence": "medium",
@@ -41,7 +41,7 @@
       "split": "merge BM+MM: same stat order (weapon dmg, 8% hit, crit, Agi, AP; Int via Careful Aim); differences are talents (Mortal Shots 230% crits) and pet share, which the formula already reads. Turret vs weave: same model.",
       "evidence": ["https://www.wowhead.com/forever/guide/classes/tier-lists/dps-pve-rankings", "https://www.icy-veins.com/wow-forever/beast-mastery-hunter-ranged-dps-pve-stat-priority"],
       "notes": "Consider a display rename (e.g. 'Hunter (Ranged)') and verify MM talent coverage (Sniper Shot, Resourcefulness, Trueshot Aura). Pet gets 10% AP, 100% crit, 8% hit. Lone Wolf +20% with no pet." },
-    { "model": "survival", "class": "HUNTER", "role": "melee dps", "trees": ["Survival"], "detect": "most points in Survival (AUTO currently sends it to beastmastery)", "status": "missing", "confidence": "high",
+    { "model": "survival", "class": "HUNTER", "role": "melee dps", "trees": ["Survival"], "detect": "most points in Survival", "status": "exists", "existingKey": "survival", "confidence": "high",
       "split": "reworked into dual-wield melee: 1 melee AP per Agi (vs 2 ranged), melee weapon + off-hand, dodge/parry; Surefooted 3% hit",
       "evidence": ["https://www.icy-veins.com/wow-forever/survival-hunter-melee-dps-pve-guide", "https://www.icy-veins.com/wow-forever/survival-hunter-melee-dps-pve-stat-priority"],
       "notes": "Survival weave (0/20/31) is S-tier in Wowhead and MythicSim; it mixes ranged and melee, so the model needs both weapon sets. Mongoose Bite uses weapon damage; Predator's Edge +30% melee crit dmg, +50% off-hand." },

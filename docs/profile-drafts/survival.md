@@ -1,5 +1,8 @@
 # Survival Hunter profile (`survival`): research and derivation
 
+**Landed in #227** with mana moved to the per-encounter bar (see `QUEUE.md`, Landed). The rest of
+this page is the draft as written.
+
 Draft for `PROFILES.survival` (code in `survival.lua`, next to this file). Written 26 Nov 2026,
 against the live game after the 25 Nov hotfixes (client 1.60.1, sims on clients 70707 / 71139).
 

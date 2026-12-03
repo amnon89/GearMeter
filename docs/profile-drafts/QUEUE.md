@@ -25,7 +25,7 @@ instead of starting new ones.
 The drafts below predate the per-encounter rule in `BRIEF.md`. They still price mana on the
 fixed 3-minute window, so each needs a revision pass before it lands:
 
-- survival
+- (none left)
 
 Other fixes found by later drafts:
 
@@ -43,6 +43,12 @@ Other fixes found by later drafts:
 
 ## Landed
 
+- survival: landed on main (#227, `tests/run102-survival.lua`). Revised from the draft: mana is priced over one
+  mana bar per encounter (frost's `enc`/`ctxFor`/`encounter`; raid 150 s, dungeon 40 s, solo 25 s + 20 s), so a
+  measured 180 s raid gives mp5 = 36 x manaW and the draft's Resourcefulness multiplier on Intellect/mp5 became
+  a cheaper mana rate (more fights per bar). Caps follow the encounter (raid 8 / 6.5, dungeon 6 / 5.5 guess,
+  solo and below 60 5 / 5). Character tab shows a shots/melee/pet/hawks/traps stack; `other` dropped.
+  Not done: TALENT_CHECKS rows (Predator's Edge, Expose Prey, Savage Strikes) wait for the live tooltips.
 - frost: landed on main (#219, `tests/run95-frost.lua`). Reference implementation for the per-encounter
   `enc` pattern. One change from the draft: `cal.ctx` picks the encounter only with `/gm contexts on`;
   with the split off every fight is filed as "solo", so the level default (raid at 60) stands.
