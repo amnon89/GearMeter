@@ -1,8 +1,8 @@
-# INCOMPLETE: Balance Druid (`balance`) research notes
+# Balance Druid (`balance`): research notes and derivation
 
-**Status: stopped at the user's request on 2026-11-27, partway through research.** There is no
-derivation, comparison table or final profile yet. `balance.lua` holds only a skeleton and the
-proposed rows outside `PROFILES`. The next agent should resume from "Next steps".
+**Status: landed (#230), `PROFILES.balance` in `GearMeter.lua`, test `tests/run230-balance.lua`.**
+Research stopped on 2026-11-27 and was finished on 2026-12-03; the derivation is at the end
+("Derivation, 3 Dec"). Earlier sections are the 27 Nov notes, kept as found.
 
 ## Sources read (2026-11-27)
 
@@ -149,3 +149,76 @@ proposed rows outside `PROFILES`. The next agent should resume from "Next steps"
 
 Read the engine files above. Derive the shares and coefficients, write the profile, then build
 the comparison tables (raid, dungeon, solo, level 30) and the acceptance criteria.
+
+## Derivation, 3 Dec (what landed)
+
+### Sources added
+
+- MythicSim engine, commit 89a501bf7 (3 Dec), read through the GitHub API:
+  - `fixtures/mage/prepared-v2/production-balance-druid.{request,go-result}.json`: wowsims Go
+    reference, 41/0/10 (`5532220115501351--505`), level 63 boss, 120 s, 3000 runs, 506 dps.
+    Damage split: Starfire 54.6%, Moonfire DoT 13.1%, Moonfire hit 5.0%, Insect Swarm 15.0%,
+    Wrath 12.2%. Misses 9.0% on every spell. Crit: Starfire 18.4%, Wrath 18.2%, Moonfire 28.6%
+    (Improved Moonfire +5% a point). Nature's Grace up 27 s of 120 (23%, 10 procs, casts only);
+    Eclipse up 88 s; Clearcasting 6 procs. Starfire 2.44 s a cast on average.
+  - `src/classes/druid/prepare/balance.rs`, `talents/{eclipse,natures_grace}.rs`,
+    `tests/forever_balance_20261125.rs`: Nature's Reach 2 ranks, 2% spell hit a rank; Nature's
+    Majesty +2% crit a rank; Vengeance +20% crit bonus a rank on all damaging spells (DoTs too);
+    Improved Moonfire +5% damage and crit a point; Genesis 2% periodic a rank; Moonglow cost %.
+    25 Nov: Improved Wrath is Starlight Wrath (-0.1 s a rank on Wrath and Starfire, -10% Wrath
+    cost a rank), Improved Starfire is 2 ranks of stun chance only, Eclipse adds 7/13/20% crit to
+    Wrath and banks its charges only on a Wrath that lands, Moonfury's square is Dreamstate
+    (the sim gives it nothing), Moonkin Form +10% Arcane and Nature damage. Board reference:
+    38/0/13 (`5532220115201351--0553`).
+- MythicSim stat priority page (pinned 3 Dec, 38/0/13, 2 min boss, 10,000 runs), per spell
+  damage: hit rating 1.16 ±0.035, haste rating 1.00 ±0.039, crit rating 0.71 ±0.019, Intellect
+  0.21, Arcane 0.62 / Nature 0.38, mp5 and Spirit 0. Hit cap 16% ("never less than 1%" to miss).
+- SixtySim: no Balance page on 3 Dec.
+
+### Open questions, settled
+
+1. Rank counts: Nature's Reach 2 (4%), Improved Starfire 2 (stun only), Eclipse 3, Moonglow 3.
+2. Hit cap: 16% against a raid boss. Base miss 17%, but a spell lands 99% at most. The profile's
+   cap is the encounter's miss less 1 (dungeon 5%, solo 3%). Frost, Arcane and Shadow use the full
+   miss chance (17%); that one point is theirs to revisit.
+3. Eclipse: banks 2 charges per landed Wrath, each takes about 0.5 s off one Starfire.
+4. The re-measured 38/0/13 weights are the ones above.
+
+### Model
+
+D = 1 / sum(share / (base/coef + spell power)), as frost. Base/coef at 60: Starfire 533/1.0,
+Wrath 251/0.571 = 440, Moonfire 212/0.15 = 1413 on hit and 384/0.52 = 738 DoT, Insect Swarm
+186/0.948 = 196, Hurricane 1340/0.333 = 4020 a target; lower levels by frost's Frostbolt fit.
+
+- Haste: the time freed goes to the filler: p x (Starfire + Wrath + Hurricane share) / (share of
+  the fight not spent on DoT recasts' global cooldowns), less the mana it costs.
+- Crit: p x sum(share x CritMul(0.5 x (1 + 0.2 Vengeance), crit + spell's own bonus)) + Nature's
+  Grace: 1% crit = 0.01 x casts/sec x 3 s x 10% haste, outside its measured uptime.
+- Hit: p / land chance x (filler + 0.6 x DoT share + Eclipse/3 x Wrath share). A missed DoT costs
+  its recast (about 60% of what the cast deals); a missed Wrath loses about 1 s of Starfire time
+  as well, about as much as the Wrath.
+- Mana: frost's one-bar horizon (raid 120 s, dungeon 40 s + 15, solo 25 s + 20). Rate 2 mana a
+  level a second, Moonglow, Improved Wrath on Wrath, Omen (6.5%, doubled in Moonkin Form).
+  Spirit 0.1 mana/sec a point, Reflection 5% a rank while casting. Intellect 15 mana + 1/60% crit,
+  Heart of the Wild +4% a rank.
+
+### Comparison (reference: Night Elf 60, 38/0/13, 600 spell damage, 20% crit, 8% hit, /gm mana low)
+
+| per spell damage | model | MythicSim | |
+|---|---|---|---|
+| hit rating | 1.19 | 1.16 | +3% |
+| haste rating | 0.87 | 1.00 | -13% (0.93 with mana at 0) |
+| crit rating | 0.70 | 0.71 | -2% |
+| Intellect | 0.29 | 0.21 | crit part 0.20; the rest is /gm mana low |
+| Arcane share | 0.67 | 0.62 | |
+| D | 1098 | about 1110 (866 dps / 0.779) | |
+
+Test tolerance: hit, haste and crit rating within 15%, the Arcane share within 0.07, Intellect
+0.15-0.32. Level 30 solo: Wrath leads, Nature's Reach's 4% is past the 3% cap.
+
+### Not modeled
+
+Dreamstate (Forever value unknown; the sim gives it 0), Innervate, Faerie Fire, Moonkin Aura's raid
+value, Improved Starfire's stun, the 10% Moonkin Form and Genesis multipliers (they scale every
+share alike or are in the fixture's split already), which rank you cast. TALENT_CHECKS rows wait for
+the live tooltips.

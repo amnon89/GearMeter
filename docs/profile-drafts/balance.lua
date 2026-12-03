@@ -1,5 +1,5 @@
--- INCOMPLETE: docs/profile-drafts/balance.lua (stopped at the user's request, 27 Nov 2026).
--- Nothing here is derived or ready to paste. See balance.md for findings and next steps.
+-- docs/profile-drafts/balance.lua: the 27 Nov skeleton, kept as found. SUPERSEDED: the profile
+-- landed as PROFILES.balance in GearMeter.lua (#230); see balance.md, "Derivation, 3 Dec".
 -- Only the rows outside PROFILES are proposed below, as comments.
 
 ------------------------------------------------------------------------

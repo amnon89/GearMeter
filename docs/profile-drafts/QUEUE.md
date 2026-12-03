@@ -13,7 +13,7 @@ instead of starting new ones.
 | 4 | holypaladin | Holy Paladin (owns TREES.PALADIN) | landed (#225) | ses_de5bd7f30ffeDZB4ttbl1Zu5up |
 | 5 | protpaladin | Protection Paladin | landed (#228) | ses_de5bd62b5ffeepBnmJ6tQFymZ4 |
 | 6 | retribution | Retribution Paladin (+ Shockadin branch) | landed (#229) | ses_de5bd49b0ffeqxO8XX7ki7G2Mg |
-| 7 | balance | Balance Druid | running | ses_de45dfcfeffeEqCFzuGIcNa4Kh |
+| 7 | balance | Balance Druid | landed (#230) | ses_de45dfcfeffeEqCFzuGIcNa4Kh |
 | 8 | bear | Feral Bear tank | running | ses_de45cd4daffertn7joG1VwWfw0 |
 | 9 | restodruid | Restoration Druid | landed (#232) | new |
 | 10 | arms | Arms Warrior | landed (#233) | new |
@@ -43,6 +43,14 @@ Other fixes found by later drafts:
 
 ## Landed
 
+- balance: landed on main (#230, `tests/run230-balance.lua`). The draft stopped mid-research; finished from
+  MythicSim's engine (89a501bf7): the spell mix of its wowsims fixture `production-balance-druid` (2 min boss:
+  Starfire 55%, Moonfire 5 + 13%, Insect Swarm 15%, Wrath 12%) and the 25 Nov talent changes (Starlight Wrath,
+  Eclipse +20% Wrath crit, Nature's Reach 2 ranks = 4%). Frost's `ctxFor`/`enc` with a one-bar horizon (raid
+  120 s). Hit cap = the encounter's miss chance less 1 (99% max land chance: 16% raid, as MythicSim), not the
+  17% the other casters use. Against MythicSim's 38/0/13 weights: hit rating 1.19 vs 1.16, haste 0.87 vs 1.00,
+  crit 0.70 vs 0.71, Arcane share 0.67 vs 0.62. `AUTO.DRUID[1]` and the 0-talent druid -> balance (no Cat Form
+  before 20). Not done: TALENT_CHECKS rows (live tooltips first), Dreamstate, Innervate.
 - survival: landed on main (#227, `tests/run102-survival.lua`). Revised from the draft: mana is priced over one
   mana bar per encounter (frost's `enc`/`ctxFor`/`encounter`; raid 150 s, dungeon 40 s, solo 25 s + 20 s), so a
   measured 180 s raid gives mp5 = 36 x manaW and the draft's Resourcefulness multiplier on Intellect/mp5 became
