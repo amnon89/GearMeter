@@ -4979,6 +4979,8 @@ local function BuildWindow()
     Check("GearMeterOptScale", "Ratings worth more below 60", function() return DB.scale end, function(v) f.Run("scale " .. OnOff(v)) end),
     Check("GearMeterOptCalApply", "Adjust weights to measurements", function() return DB.calApply ~= false end, function(v) f.Run("log apply " .. OnOff(v)) end),
     Check("GearMeterOptEmote", "Emote upgrades (public /e)", function() return DB.upgradeEmote ~= false end, function(v) f.Run("emote " .. OnOff(v)) end),
+    Check("GearMeterOptToast", "Gear-swap toast", function() return DB.equipDiff ~= false end, function(v) f.Run("toast " .. OnOff(v)) end),
+    Check("GearMeterOptToastLock", "Unlock the toast to move it", function() return DB.equipDiffLock == false end, function(v) f.Run(v and "toast unlock" or "toast lock") end),
     -- the solo/dungeon/raid split (DB.contexts, default off) is hidden on purpose: no box here,
     -- not in /gm help or the README. /gm contexts on brings it back.
   }
@@ -5659,7 +5661,7 @@ local function HandleSlash(msg)
     if a == "lock" or a == "off" then Equip.HideToast() end
     if a == "unlock" then
       -- stays up while unlocked so it can be placed
-      Equip.ShowToast(Equip.last or { pct = 0, alt = {}, entries = { {} } })
+      Equip.ShowToast(Equip.last or Equip.Sample())
       Equip.toastGen = (Equip.toastGen or 0) + 1
     end
     Print(string.format("equip toast: %s, %s", DB.equipDiff and "on" or "off", DB.equipDiffLock == false and "unlocked" or "locked"))
@@ -5930,9 +5932,23 @@ do
       f:SetBackdropColor(0.05, 0.05, 0.08, 0.85)
       f:SetBackdropBorderColor(0.3, 0.3, 0.35, 1)
     end
+    f.icon = f:CreateTexture(nil, "ARTWORK")
+    if type(f.icon) == "table" then
+      f.icon:SetTexture(MINIMAP_ICON)
+      f.icon:SetSize(24, 24)
+      f.icon:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -6)
+    end
     f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     f.title:SetPoint("TOP", f, "TOP", 0, -8)
-    f.title:SetWidth(300)
+    f.title:SetWidth(260)
+    f:SetHyperlinksEnabled(true)
+    f:SetScript("OnHyperlinkEnter", function(self, link)
+      if GameTooltip then GameTooltip:SetOwner(self, "ANCHOR_BOTTOM"); GameTooltip:SetHyperlink(link); GameTooltip:Show() end
+    end)
+    f:SetScript("OnHyperlinkLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    f:SetScript("OnHyperlinkClick", function(_, link, text, button)
+      if SetItemRef then SetItemRef(link, text, button) end
+    end)
     f.delta = f:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
     f.delta:SetPoint("TOP", f.title, "BOTTOM", 0, -4)
     f.stats = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -5957,21 +5973,33 @@ do
   end
   function Equip.ApplyLock()
     local f = Equip.frame
-    if f then f:EnableMouse(DB.equipDiffLock == false) end
+    if f then f:EnableMouse(true) end -- links need the mouse; dragging is gated on the lock
   end
   function Equip.HideToast()
     Equip.toastGen = (Equip.toastGen or 0) + 1
     if Equip.frame then Equip.frame:Hide() end
   end
   local function nameOf(link)
-    if not link then return "(empty)" end
-    local ok, n = pcall((C_Item and C_Item.GetItemInfo) or GetItemInfo, link)
-    if not ok then n = nil end
-    return n and (link:match("^|c%x+") or "") .. n .. (link:match("^|c%x+") and "|r" or "") or link
+    return link or "(empty)"
+  end
+  -- what an unlocked toast shows before any swap: two equipped items, else a plain hint
+  function Equip.Sample()
+    local got = {}
+    for _, l in pairs(Equip.Read()) do if l then got[#got + 1] = l end end
+    table.sort(got)
+    if #got >= 2 then return { sample = true, title = got[1] .. " replaces " .. got[2] } end
+    return { sample = true }
   end
   function Equip.ShowToast(rec)
-    if not DB or DB.equipDiff == false or not rec or not rec.entries or not rec.entries[1] then return end
+    if not DB or DB.equipDiff == false or not rec then return end
+    if not rec.sample and not (rec.entries and rec.entries[1]) then return end
     local f = Equip.Frame()
+    if rec.sample then
+      f.title:SetText(rec.title or "")
+      f.delta:SetText("|cff9d9d9dDrag to move|r")
+      f.stats:SetText(""); f.alt:SetText("")
+      f:SetHeight(rec.title and 60 or 40)
+    else
     local e = rec.entries[1]
     local title = nameOf(e.newLink) .. " replaces " .. nameOf(e.oldLink)
     if #rec.entries > 1 then title = title .. string.format(" (+%d more)", #rec.entries - 1) end
@@ -5987,6 +6015,7 @@ do
     end
     f.alt:SetText(table.concat(al, "\n"))
     f:SetHeight(60 + 14 * #sl + 14 * #al)
+    end
     Equip.ApplyLock()
     Equip.Place()
     if UIFrameFadeRemoveFrame then pcall(UIFrameFadeRemoveFrame, f) end -- cancel a running fade-out
