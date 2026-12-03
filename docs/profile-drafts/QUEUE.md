@@ -11,11 +11,11 @@ instead of starting new ones.
 | 2 | demonology | Demonology Warlock | landed (#221) | ses_de5bd9632ffed2ugXhGna3t9w9 |
 | 3 | discipline | Discipline Priest | landed (#223) | ses_de5bdc9a7ffeGuGUPRneu6K2B9 |
 | 4 | holypaladin | Holy Paladin (owns TREES.PALADIN) | landed (#225) | ses_de5bd7f30ffeDZB4ttbl1Zu5up |
-| 5 | protpaladin | Protection Paladin | queued, after holypaladin | ses_de5bd62b5ffeepBnmJ6tQFymZ4 |
+| 5 | protpaladin | Protection Paladin | landed (#228) | ses_de5bd62b5ffeepBnmJ6tQFymZ4 |
 | 6 | retribution | Retribution Paladin (+ Shockadin branch) | landed (#229) | ses_de5bd49b0ffeqxO8XX7ki7G2Mg |
 | 7 | balance | Balance Druid | running | ses_de45dfcfeffeEqCFzuGIcNa4Kh |
 | 8 | bear | Feral Bear tank | running | ses_de45cd4daffertn7joG1VwWfw0 |
-| 9 | restodruid | Restoration Druid | queued | new |
+| 9 | restodruid | Restoration Druid | landed (#232) | new |
 | 10 | arms | Arms Warrior | landed (#233) | new |
 | 11 | assassination | Assassination Rogue | queued | new |
 | 12 | subtlety | Subtlety Rogue | queued | new |
@@ -110,6 +110,20 @@ Other fixes found by later drafts:
   hit cap = the encounter's melee miss, Consecration's spell hit past it through `softHit`. `AUTO.PALADIN[3]` and the
   0-talent paladin -> retribution. TALENT_CHECKS rows from ForeverDB text (unverified until read live). Not done:
   Seal of Righteousness/Fury bases (fitted), Blessing of Kings, armor penetration.
+- protpaladin: landed on main (#228, `tests/run102-protpaladin.lua`). Researched and built in one pass (no prior
+  draft): `protpaladin.md`. Threat + survival on `DB.tankSurvival` (default 45), as protection; frost's
+  `ctxFor`/`enc` (raid at 60, solo below), caps follow the encounter, `softHit` keeps the spells' share of hit
+  between 8% and 17%. Mana over one bar in spell damage, times what Shield Specialization's block refunds leave
+  uncovered. `AUTO.PALADIN[2] = "protpaladin"`; any paladin with a shield and Righteous Fury up is tanking
+  (`CalHook.HasBuff`; a hidden buff keeps the last pick). WATCH Holy Shield and Redoubt, SET_HINT tank. Not done:
+  TALENT_CHECKS rows (live tooltips first), Holy Shield's spell damage share and Consecration's base (guesses).
+- restodruid: landed on main (#232, `tests/run232-restodruid.lua`). No draft existed; built from research in
+  `restodruid.md` (ForeverDB spell ranks and talents, SixtySim's 11/0/40 benchmark). Holypriest's shares-and-bases D,
+  plus Bloom (heals for your Spirit when a Rejuvenation or Regrowth runs out: grows D, adds a direct Spirit value),
+  HoT ticks crit, Healing Touch rank 10 in a raid (SixtySim). Mana over one bar (raid 180 s, dungeon 3 x 40 s, solo
+  25 s), Reflection 50% at 3/3, one Innervate per raid bar. Per-encounter spell mix (raid sourced, dungeon and solo
+  guess). `AUTO.DRUID[3] = "restodruid"`, `WATCH` (Innervate, Clearcasting), `SET_HINT`. Not done: TALENT_CHECKS rows
+  (live tooltips first), Regrowth's HoT share (Classic 0.1 a tick, unverified), Wild Growth's base past rank 1.
 - arms: landed on main (#233, `tests/run233-arms.lua`). No draft existed; built from research in `arms.md`. Fury's
   hit tables, `ctxFor`, Heroic Strike and Execute ranks; its own `enc` (raid 180 s with Windfury Totem, dungeon 40 s
   two targets, solo 25 s). Rage pays Rend > Overpower > Slam > Mortal Strike > Spearing Strike > Whirlwind (packs)
