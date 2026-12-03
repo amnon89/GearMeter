@@ -32,6 +32,9 @@ local function finite(v) return type(v) == "number" and v == v and v > -math.hug
 -- the form, as the game reports it: 8 Dire Bear, 5 Bear, 1 Cat, nil caster
 local FORM = 8
 GetShapeshiftFormID = function() return FORM end
+-- the bar index: 0 caster (GetShapeshiftFormID gives nil there), a secret one stays secret
+GetShapeshiftForm = function() if FORM == "secret" then return FORM end return FORM == nil and 0 or 1 end
+GetShapeshiftFormInfo = function() return "icon", true, true, 0 end
 
 -- 41/0/10 tank build (RankedBoost Forever, 28 Nov 2026), plus Thick Hide 3
 local REF = { ["Primal Bite"] = 1, Lacerate = 1, ["Feral Charge"] = 1, ["Natural Reaction"] = 5, ["Rend and Tear"] = 5,
@@ -213,7 +216,21 @@ section("6 (armor from items in form)", function()
   local s2, d2 = prof.survival(c)
   rel(d2.armor, 12000, 1e-9, "out of form: armor scaled to Dire Bear")
   rel(s2.armor, s.armor, 1e-9, "out of form: same armor weight as in form")
+  -- out of form the sheet's health lacks Heart of the Wild's 20%: scaled too
+  rel(d2.hp, 8500 * 1.2, 1e-9, "out of form: health scaled by Heart of the Wild")
+  -- review: a form the game won't tell is not "out of form" (no double x4.6)
+  FORM = "secret"; issecretvalue = function(v) return v == "secret" end
+  c.armor = 12000
+  local _, d3 = prof.survival(c)
+  issecretvalue = nil
+  within(d3.armor, 12000, 1e-9, "unknown form: the sheet's armor as it is")
+  within(d3.hp, 8500, 1e-9, "unknown form: the sheet's health as it is")
+  -- review: a saved set's item armor counts x4.6 in form
   FORM = 8
+  c.gear, c.gearDelta = {}, { armor = 500 }
+  local _, d4 = prof.survival(c)
+  within(d4.armor, 12000 + 3.6 * 500, 1e-9, "set: +500 item armor shows as +2300 in Dire Bear")
+  c.gear, c.gearDelta = nil, nil
 end)
 
 -- 7: level 30 solo
