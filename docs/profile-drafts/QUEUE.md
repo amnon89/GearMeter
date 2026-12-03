@@ -7,7 +7,7 @@ instead of starting new ones.
 
 | # | Key | Model | Status | Session |
 |---|---|---|---|---|
-| 1 | arcane | Arcane Mage | drafted | ses_de5bdaf7affeuO8Do69mXL7w8k |
+| 1 | arcane | Arcane Mage | landed (#220) | ses_de5bdaf7affeuO8Do69mXL7w8k |
 | 2 | demonology | Demonology Warlock | drafted | ses_de5bd9632ffed2ugXhGna3t9w9 |
 | 3 | discipline | Discipline Priest | drafted | ses_de5bdc9a7ffeGuGUPRneu6K2B9 |
 | 4 | holypaladin | Holy Paladin (owns TREES.PALADIN) | running | ses_de5bd7f30ffeDZB4ttbl1Zu5up |
@@ -49,3 +49,8 @@ Other fixes found by later drafts:
 - frost: landed on main (#219, `tests/run95-frost.lua`). Reference implementation for the per-encounter
   `enc` pattern. One change from the draft: `cal.ctx` picks the encounter only with `/gm contexts on`;
   with the split off every fight is filed as "solo", so the level default (raid at 60) stands.
+- arcane: landed on main (#220, `tests/run96-arcane.lua`), on the frost pattern: `ctxFor` gates `cal.ctx` on
+  `/gm contexts on`, and `defaultCaps` follows the encounter's miss chance (the draft used `SpellCaps`
+  and `c.ctx`). The `party` row is kept, inert until a party context records fights. Not done:
+  draft block [6] (TALENT_CHECKS rows; needs the live tooltips read first) and the optional
+  Arcane Blast uptime note in `Weights()` (its 0.91 is the raid default only).

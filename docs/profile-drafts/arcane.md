@@ -1,6 +1,6 @@
 # Arcane Mage (`arcane`): weight model draft
 
-Status: draft, 27 Nov 2026. Code: `docs/profile-drafts/arcane.lua` (block [1] drops in after
+Status: landed on main in #220 (3 Dec 2026); the changes from this draft are in `QUEUE.md`. Draft of 27 Nov 2026. Code: `docs/profile-drafts/arcane.lua` (block [1] drops in after
 `PROFILES.frost`; blocks [2] to [7] are the changes outside PROFILES). Nothing in the addon, tests or
 tools was changed. Numbers below were computed with a line-for-line JavaScript port of block [1]
 (no shell was used).
