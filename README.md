@@ -2,7 +2,7 @@
 
 Gear comparison for **WoW Forever**. Hover any item and GearMeter tells you whether it's an upgrade for your spec, using your actual level, talents and gear:
 
-    [icon] GearMeter (Affliction)
+    GearMeter ([icon] Affliction)
       Upgrade: +1.3% of your score (+12.4)
       vs [Your Current Item]
       hold Shift for breakdown
@@ -286,7 +286,7 @@ GearMeter records where your damage comes from, per character. From 0.13 those m
 - The Weights tab lists model vs measured vs used. `/gm log apply off` goes back to the model only.
 
 ## Character pane
-Open your character window (C): each equipped slot shows how much of your score you'd lose if it were empty, and mousing over any slot lights coloured borders on all of them at once (red = weak, amber = ok, green = strong; weapons and empty slots aren't coloured). Borders stay off until you hover. A green glow and "+X%" mean a bag item beats that slot. The panel beside the window lists bag upgrades (drag it to move it). Hovering an equipped item shows a verdict: red **! Upgrade** (weak slot, or a bag item beats it), or a yellow/green ✓ **Keep**. How slots are ranked weak/ok/strong:
+Open your character window (C): each equipped slot shows how much of your score you'd lose if it were empty, and mousing over any slot lights coloured borders on all of them at once (red = weak, amber = ok, green = strong; weapons and empty slots aren't coloured). Borders stay off until you hover. A green glow and "+X%" mean a bag item beats that slot. The panel under the window (beside it if there is no room below) lists bag upgrades, with the same "GearMeter ([icon] spec)" title as the tooltip (drag it to move it). Hovering an equipped item shows a verdict: red **! Upgrade** (weak slot, or a bag item beats it), or a yellow/green ✓ **Keep**. How slots are ranked weak/ok/strong:
 - **Adjusted**: each item vs. what its slot normally gives (a wrist is about half of a chest), so it shows which slot is most worth replacing.
 - **Raw**: plain % of your score; small slots usually come last.
 Hovering an equipped item shows what it's worth: N% of your score (M points). `/gm doll on|off|adjusted|raw`.
