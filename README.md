@@ -12,7 +12,7 @@ Gear comparison for **WoW Forever**. Hover any item and GearMeter tells you whet
 **Score** turns every stat into one number so different stats can be added up: 1 score = 1 Attack Power for melee specs, 1 spell power for casters. Hold **Shift** while hovering to see what each stat difference is worth.
 
 ## Supported specs
-Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery Hunter, Protection Warrior, Arcane, Fire and Frost Mage, Enhancement tank, shaman Healing.
+Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery Hunter, Protection Warrior, Arcane, Fire and Frost Mage, Holy Paladin, Enhancement tank, shaman Healing.
 Racial passives that change stat values are counted automatically (Dwarf hit, Human Spirit, Gnome mana, Orc pet damage).
 The profile is picked automatically from your class and the talent tree with the most points. Change it with `/gm profile <name>`.
 
@@ -49,7 +49,7 @@ The **Weights** tab has an editor for individual stat weights. It starts locked;
 - `/gm`: open the window
 - `/gm help`: list all commands
 - `/gm status`: print profile and weights in chat
-- `/gm profile auto|enhancement|enhtank|healing|protection|elemental|feral|affliction|destruction|combat|beastmastery|fire` (or Shift-click the minimap button)
+- `/gm profile auto|enhancement|enhtank|healing|protection|elemental|feral|affliction|destruction|combat|beastmastery|fire|holypaladin` (or Shift-click the minimap button)
 - `/gm gearset`: which equipment set each profile is judged against
 - `/gm gearset <profile> <set name>|auto`: bind one by hand, or give it back to name matching
 - `/gm toast on|off|lock|unlock|reset`: the gear-swap toast. After you change a piece of gear, a borderless panel with a soft dark band (clear at the edges, 50% black in the middle), set well down from the top centre of the screen, shows three lines (the new item, "replaces", the old item), the score change in colour ("+2.1% upgrade" in green, a loss in red, grey under 0.1%), the biggest stat changes and one line per other profile. It works in combat, fades in with the percent counting up from 0, fades out after a few seconds, and a new swap replaces it. Both item names are real links: hover for the tooltip, shift-click to put one in chat. Unlock it to drag it (a sample with two of your equipped items shows until your first swap); the position is saved, and it locks again at login or /reload. The Options window has a checkbox for the toast and one to unlock it.
@@ -129,6 +129,14 @@ Written for an off-spec healer: it reads the talents you actually have, so it wo
 - Intellect is strong with Mental Quickness 2/2: 30% of it becomes healing power, on top of mana and spell crit.
 - Mana weights are a judgment call, not sim output — there is no published Forever resto sim. `/gm mana low|normal|high` moves them.
 - Not modeled: Chain Heal, overhealing, Healing Stream Totem, downranking. The Measurements tab can't help either: the game's meter reports damage, not healing.
+
+## Holy Paladin
+Chosen automatically with most points in Holy (31/5/15, 34/5/12 and the like), or `/gm profile holypaladin`. Checked against SixtySim's Holy weights for 1, 2 and 3 minute boss fights (within 15% per stat at 3 min, same order) and MythicSim's engine. Per 1 healing power, a level 60 Holy paladin on a raid boss at `/gm mana high`: mp5 about 1.2, crit rating 1.1, Intellect 0.9, haste rating 0.5, Spirit 0.3.
+- 10 score = 1% more healing. Heals never miss, so hit and expertise score 0; spell damage on its own scores nothing.
+- Four heals, each with its own share of healing power: Holy Light 71%, Flash of Light and Holy Shock 43%, Light's Vigil 14% on each of five. The mix is a guess (45/38/7/10 on a raid boss) until the game's meter has measured yours.
+- Crit: Holy Power makes a crit heal 225%, Illumination refunds half a crit heal's base cost, Infusion of Light speeds up the next Holy Light. Part of a crit's extra is counted as overhealing.
+- Intellect, Spirit and mp5 are priced over how long one mana bar lasts: a 3 minute boss at 60, a few short fights below it (`/gm contexts on` and `/gm gear solo|dungeon|raid` pick the fight). Spirit is the weakest mana stat: only Reverence's 30% keeps running while you cast.
+- Protection and Retribution have no profile yet: a paladin with most points there gets no score.
 
 ## Picking a profile, and seeing all of them at once
 - **Shift-click the minimap button** for a menu of every profile your class has, plus Auto. The icon's tooltip lists all its clicks.
