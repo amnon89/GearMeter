@@ -9630,6 +9630,8 @@ local function Layout(text, y)
         fs:SetText(rest)
         y = y - math.max(fs:GetStringHeight(), m:GetStringHeight()) - 3
       else
+        -- a section heading (H(): a whole line in gold) gets extra room above it
+        if y < -8 and body:find("^|cffe6c36a") and body:find("|r$") then y = y - 10 end
         local fs = NewFS()
         fs:SetPoint("TOPLEFT", indent, y); fs:SetWidth(WIDTH - indent)
         fs:SetText(body)
@@ -9661,6 +9663,14 @@ local function ShowText(text)
     y = y - win.weightH
   end
   winScrollChild:SetHeight(-y + 20)
+  -- a scroll bar only when the tab's content is taller than the window shows
+  local sc = win.scroll
+  local bar = sc and (sc.usBar or sc.ScrollBar or _G[(sc.GetName and sc:GetName() or "") .. "ScrollBar"])
+  if type(bar) == "table" and type(bar.SetShown) == "function" then
+    local fits = (-y + 20) <= ((sc.GetHeight and sc:GetHeight()) or 0) + 1
+    bar:SetShown(not fits)
+    if fits and sc.SetVerticalScroll then sc:SetVerticalScroll(0) end
+  end
 end
 
 local function RefreshWindow()
@@ -9807,6 +9817,15 @@ local function BuildWindow()
     if ok and f then
       f.usForever = true
       if f.SetTitle then f:SetTitle("GearMeter") end
+      -- title left-aligned just right of the portrait, like ForeverGold's, not centred
+      do
+        local tt = (f.GetTitleText and f:GetTitleText()) or (type(f.TitleContainer) == "table" and f.TitleContainer.TitleText) or f.TitleText
+        if type(tt) == "table" and tt.ClearAllPoints and tt.SetPoint then
+          tt:ClearAllPoints()
+          tt:SetPoint("TOPLEFT", f, "TOPLEFT", 62, -5)
+          if tt.SetJustifyH then tt:SetJustifyH("LEFT") end
+        end
+      end
       if f.SetPortraitToAsset then pcall(f.SetPortraitToAsset, f, "Interface\\AddOns\\GearMeter\\Media\\GearMeter-icon") end
       -- Questie's Forever background (QuestieOptionsWindow.lua): the template's Bg as a dark brown at 85%
       if type(f.Bg) == "table" and f.Bg.SetColorTexture then f.Bg:SetColorTexture(30 / 255, 23 / 255, 18 / 255, 0.85) end

@@ -63,4 +63,12 @@ wheel(sf, 5); ok(pos == 0, "wheel scrolled above the top: " .. pos)
 A.SetTab(1); A.RefreshWindow()
 ok(UI.text():find("Settings"), "Overview text no longer shows")
 
+-- the bar shows only when the content is taller than the scroll area (Settings and Measurements fit)
+sf.GetHeight = function() return 5000 end
+A.SetTab(1); A.RefreshWindow()
+ok(not bar:IsShown(), "scroll bar shown although the Settings tab fits")
+sf.GetHeight = function() return 10 end
+A.SetTab(1); A.RefreshWindow()
+ok(bar:IsShown(), "scroll bar hidden although the content is taller than the window")
+
 print("run75 OK")
