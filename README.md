@@ -12,7 +12,7 @@ Gear comparison for **WoW Forever**. Hover any item and GearMeter tells you whet
 **Score** turns every stat into one number so different stats can be added up: 1 score = 1 Attack Power for melee specs, 1 spell power for casters. The % shown is the item's share of your total score. Hold **Shift** while hovering to see what each stat difference is worth.
 
 ## Supported specs
-Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery Hunter, Protection Warrior, Arcane, Fire and Frost Mage, Discipline, Holy and Shadow Priest, Holy and Retribution Paladin, Enhancement tank, shaman Healing.
+Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery and Survival Hunter, Fury and Protection Warrior, Arcane, Fire and Frost Mage, Discipline, Holy and Shadow Priest, Holy and Retribution Paladin, Enhancement tank, shaman Healing.
 Racial passives that change stat values are counted automatically (Dwarf hit, Human Spirit, Gnome mana, Orc pet damage).
 The profile is picked automatically from your class and the talent tree with the most points. Change it with `/gm profile <name>`.
 
@@ -85,7 +85,16 @@ Checked against the wowsims-based stat weights (Pre-BiS, defense cap, 5/15/31) a
 - The defense cap is 440 at level 60 (raid bosses can't crit you). Below level 60 there is no defense cap.
 - Leveling caps are 5% hit and 5% expertise.
 - Dodge and parry count at a quarter of their on-paper value, as the sims weigh them. Block value assumes Shield Block is kept up.
-- Arms and Fury have no profile yet.
+- Arms has no profile yet.
+
+## Fury Warrior
+Chosen automatically with most points in Fury, and on a warrior with no talents yet, or with `/gm profile fury`. A shield equipped switches to Protection. Checked against MythicSim's Forever Fury weights (18/31/2) at level 60 against a raid boss. Per 1% vs 1 Strength in pre-raid gear (30% crit, 6.8% hit): crit 18.9, expertise 14.9 (cap 6.5%), hit 13.8 (cap 8%), haste 8.5; Agility 0.96, Attack Power 0.5; main-hand DPS 3.6, off-hand DPS 2.4. MythicSim: expertise 15.3, hit 13.3, haste 8.7.
+
+- Your damage is white swings with both hands, Bloodthirst, Whirlwind with both weapons, Heroic Strike with spare Rage, Execute below 20% and Deep Wounds. Rage comes from swings that land, so hit, expertise, crit and haste also buy more Heroic Strikes.
+- Past the 8% hit cap, dual-wield white swings still miss: hit keeps some value for 19% more (9% with Furious Precision 3/3).
+- Past about 36% crit on the sheet (raid boss, 7% hit), white swings can't crit more often and crit is worth about a third less.
+- With no measurements the weights are for a raid boss at 60 (3 min) and one mob your level below 60 (25 sec, opened with Charge). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight (a dungeon is level 62 mobs: 6% hit and 6% expertise caps, Whirlwind on packs).
+- A set named "fury" or "dps" is used for this profile before one that only says "warrior".
 
 ## Fire Mage
 Chosen automatically with most points in Fire. Checked against MythicSim (16/32/3) and SixtySim at level 60. Per 1 spell damage: 1% hit about 14.7 (cap 17% vs raid bosses, Precision counted), 1% crit about 10.6 (a Fire crit plus Ignite is about 2.1 hits), 1% haste about 8, Intellect 0.38, Fire damage 0.92, spell piercing 2.1. With more points in Arcane than in Fire, the Arcane profile is used instead.
@@ -136,6 +145,14 @@ Chosen automatically with most points in Shadow, and on a priest with no talents
 - Mana decides Intellect. GearMeter reads your mana bar and regen while casting and works out whether a fight's rotation runs dry. If it does, Intellect, Spirit and mp5 are worth the spells they buy back: without Meditation Intellect can pass 2 spell damage (ForeverDB's sim says 3.85). If not, `/gm mana` (or your measured mana) sets them.
 - With no measurements the weights are for a raid boss at 60 (3 min) and for one mob your level below 60 (25 sec fights, 20 sec between them, some wand finishing). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight instead. Intellect, Spirit and mp5 are priced over how long one mana bar lasts in those fights.
 - A set named "shadow" or "dps" is used for this profile before one that only says "priest".
+
+## Survival Hunter
+Chosen automatically with most points in Survival, or with `/gm profile survival`. Checked against MythicSim's Survival weave (0/20/31, two-hander, Lone Wolf) at level 60 against a raid boss: per point of Agility, crit rating about 0.77, Intellect 0.63, expertise rating 0.47, haste rating 0.44, mp5 0.39, ranged AP 0.23, Strength 0.20; within 10% of MythicSim except expertise (lower) and Strength (higher), where the sims disagree on how much of a weave is melee.
+
+- Your damage is split into your shots, your melee, your pet, hawks and traps, and each stat moves its own part: ranged AP your shots, pet and hawks; Strength only your melee; Attack Power on items both. Agility gives 2 ranged AP, 1 melee AP and crit.
+- How much of it is melee comes from your talents: none of the melee kit (Predator's Edge, Strider Kick, Expose Prey) is about 12% of your own damage, the full kit weaved with a two-hander 36%, dual wielding or with Summon Hawk 90%. Once the Combat tab has seen 5 minutes of yours, your own split takes over.
+- Main hand, off hand and ranged weapon are all scored, and a two-hander is compared with a one-hander + off-hand pair. Dual-wielded white swings miss 19% more, so hit keeps some value past 8% when you dual wield.
+- With no measurements the weights are for a raid boss at 60 (2.5 min, 8% hit, 6.5% expertise) and one mob your level below 60 (5% / 5%). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight instead. Intellect, Spirit and mp5 are priced over how long one mana bar lasts in those fights.
 
 ## Checked against sims
 Every damage profile's level 60 weights are compared with MythicSim's published stat weights (the Talents tab lists the numbers per spec). What that changed in 0.12:
