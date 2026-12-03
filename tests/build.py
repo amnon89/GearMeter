@@ -22,6 +22,7 @@ function __EC_ALL() return { Cal=Cal, PROFILES=PROFILES, ItemValue=ItemValue, Pa
     if b:IsShown() then t[#t+1]=b:GetText() end end return table.concat(t," | ") end,
   ProfMenuClick=function(i) local b=profMenu.buttons[i]; b:GetScript("OnClick")(b) end,
   BDRows=function() return bdRows end,
+  BDPanel=function() return bd, BuildBreakdown, SetBreakdown, watcher end,
   BDCapture=function(link, prof, owner, placed)
     local out = {}
     bd.AddLine = function(_, x) out[#out+1] = tostring(x) end
