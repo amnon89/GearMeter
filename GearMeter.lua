@@ -1449,7 +1449,7 @@ PROFILES.arms = {
   -- Rage costs and cooldowns. Sourced: Overpower 5 Rage, Spearing Strike 15 Rage / 20 sec,
   -- Slam 15 Rage / 15 sec (-2.5 sec per Improved Slam rank), Mortal Strike 6 sec, Whirlwind
   -- 10 sec (SixtySim, ForeverDB). Guesses (Classic): Mortal Strike 30, Rend 10, Overpower 5 sec.
-  cost = { ms = 30, slam = 15, op = 5, rend = 10, spear = 15, ww = 25 },
+  cost = { ms = 30, slam = 15, op = 5, rend = 10, spear = 15, ww = 25, sweep = 30 },
   assume = {
     execute = 0.2, execExtra = 20, ibrRage = 0.083,   -- as Fury's
     rsRage = 4 * 5 / 15,  -- Reckless Swings on every cooldown: ForeverDB's Arms priority puts it first
@@ -1540,9 +1540,10 @@ PROFILES.arms = {
     local landM = 1 - mwM - d
     local landO = i.dual and (1 - mwO - d) or 0
     -- Slam without Improved Slam 2/2 holds the next swing for its cast (it's only used with 1+)
+    local ef = (L >= 24) and S.execute or 0                     -- the Execute phase's share of the fight
     local slamOn = i.isl > 0 and L >= 30
     local slamCD = 15 - 2.5 * i.isl
-    local hold = (slamOn and i.isl < 2) and (1.5 - 0.25 * i.isl) / slamCD or 0
+    local hold = (slamOn and i.isl < 2) and (1 - ef) * (1.5 - 0.25 * i.isl) / slamCD or 0   -- no Slam below 20%
     -- Weaponmaster (sword): an extra main-hand swing per landed white swing, 1% per rank
     -- Windfury Totem in a raid (both SixtySim's and MythicSim's raid sims have it): 20% of landed
     -- main-hand swings add one more, which makes Rage too (Nov 16 hotfix). Its +AP is left out.
@@ -1556,7 +1557,6 @@ PROFILES.arms = {
       + i.am / 3 + (L >= 10 and 1 / 3 or 0)
       + S.rsRage * i.rs + S.ibrRage * i.ibr
       + i.hurt + i.start / max(i.T, 1)
-    local ef = (L >= 24) and S.execute or 0
     -- the rotation, in priority order, while the target is above 20%
     local R = gen
     local function take(maxRate, cost)
@@ -1564,6 +1564,8 @@ PROFILES.arms = {
       R = R - r * cost
       return r
     end
+    -- Sweeping Strikes first on a pack (30 Rage every 30 sec: Classic's, guess)
+    local ssRate = take((i.ss > 0 and i.tgt >= 2) and 1 / S.sweepCD or 0, C.sweep)
     local rend, rendL = P.lookup(P.REND_RANKS, L, 2)
     local rendRate = take(rend > 0 and 1 / rendL[3] or 0, C.rend)
     local rendUp = rendL and min(1, rendRate * rendL[3]) or 0
@@ -1609,8 +1611,8 @@ PROFILES.arms = {
     -- Sweeping Strikes: on two or more targets, the next 5 landed hits copied every 30 sec
     local hits = rM * landM + rO * landO + yl
     local SWd = 0
-    if i.ss > 0 and i.tgt >= 2 and hits > 0 then
-      SWd = min(1, 5 / S.sweepCD / hits) * (MHw + OHw + HSd + MSd + SLd + OPd + SPd)
+    if ssRate > 0 and hits > 0 then
+      SWd = up * min(1, 5 * ssRate / hits) * (MHw + OHw + HSd + MSd + SLd + OPd + SPd)
     end
     -- Deep Wounds: each crit bleeds 20% per rank of the main hand's average damage; ignores armor
     local critsM = rM * (1 - fh * up) * cwM + ce * yl + up * opRate * (1 - my) * (opCrit - ce) + ce * land * ef * math.max(gen, 0) / (15 - 2.5 * i.ie + S.execExtra)
@@ -5885,7 +5887,7 @@ local INFO = {
       "Rage comes from swings that land, not from how hard they hit: hit, expertise, crit and haste make Rage, Strength and weapon DPS don't. Rage goes to Rend, Overpower, Slam, Mortal Strike, Spearing Strike, Whirlwind, then Heroic Strike; short of it, the last ones drop. Intellect and mana score 0.",
       "Caps: the hit table of the fight (8% hit and 6.5% expertise on a raid boss).",
       "Checked against MythicSim's Forever Arms weights at 60 (32/18/1, per 1%, Strength = 1): crit 16.1, expertise 11.0, haste 8.5, Agility 0.87, Attack Power 0.45. SixtySim and ForeverDB disagree with each other by more than that (see docs/profile-drafts/arms.md).",
-      "Not modeled: Windfury Totem, Recklessness, Death Wish, weapon skill, armor penetration (Weaponmaster with a mace), Blessing of Kings. Mortal Strike's Rage cost and the Slam, Overpower and Rend ranks are Classic's until Forever's are published.",
+      "Not modeled: Recklessness, Death Wish, weapon skill, armor penetration (Weaponmaster with a mace), Blessing of Kings. Weaponmaster follows the weapon you wear: a sword's extra swings stay in the weights when you look at an axe, and an axe's crit (on your character sheet) when you look at a sword. Mortal Strike's Rage cost and the Slam, Overpower and Rend ranks are Classic's until Forever's are published.",
     },
   },
   fire = {
