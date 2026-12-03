@@ -82,3 +82,10 @@ a UI popup). No per-swing combat log, ever. Don't propose features that assume o
 - PC: run Python as `C:\Users\Amnon\AppData\Local\Programs\Python\Python312\python.exe`
   (`python`/`python3` resolve to 3.15 without `lupa`, or the Store stub).
 - Mac: `~/dev/wow/forever/GearMeter`. PC: `C:\Users\Amnon\GearMeter`.
+
+## Where bug reports come from
+
+Players post in the Discord `#bug-reports` forum. `.github/workflows/discord-bugs.yml` (every 15 min,
+`tools/discord_bugs.py`) opens one `bug` + `inbox` issue per thread, marked
+`<!-- discord-thread:<id> -->` for dedupe, and replies in the thread with the link. Needs secret
+`DISCORD_BOT_TOKEN` and variable `DISCORD_BUG_CHANNEL`; skips cleanly without them.
