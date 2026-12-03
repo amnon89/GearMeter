@@ -52,6 +52,7 @@ The **Weights** tab has an editor for individual stat weights. It starts locked;
 - `/gm profile auto|enhancement|enhtank|healing|protection|elemental|feral|affliction|destruction|combat|beastmastery|fire` (or Shift-click the minimap button)
 - `/gm gearset`: which equipment set each profile is judged against
 - `/gm gearset <profile> <set name>|auto`: bind one by hand, or give it back to name matching
+- `/gm toast on|off|lock|unlock|reset`: the gear-swap toast. After you change a piece of gear, a small panel at the top centre of the screen shows "new replaces old", the score change in colour ("+2.1% upgrade" in green, a loss in red, grey under 0.1%), the biggest stat changes and one line per other profile. It works in combat, fades after a few seconds, and a new swap replaces it. Unlock it to drag it; the position is saved.
 - `/gm mana auto|low|med|high`: how much mana matters to you
 - `/gm combat`: the Measurements tab in chat
 - `/gm log apply on|off`: whether measurements feed the weights
