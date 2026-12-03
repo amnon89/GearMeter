@@ -1,5 +1,5 @@
 -- run233: Arms Warrior profile (#233).
--- Reference character and tolerances: docs/profile-drafts/arms.md §4 and §6.
+-- Reference character and tolerances: docs/profile-drafts/arms.md Â§4 and Â§6.
 --   1 automatic pick: most points in Arms -> arms; Fury stays fury; a shield -> protection
 --   2 reference level 60 raid warrior (32/18/1, two-handed axe): MythicSim's order and numbers
 --   3 encounter defaults and switches (raid at 60, solo below; measured context and fight length)
@@ -30,7 +30,7 @@ GetCritChance = function() return CRIT end
 UnitAttackSpeed = function() return SPEED_MH, nil end
 C_Spell = { GetSpellInfo = function(name) local id = KNOWN[name]; return id and { spellID = id } or nil end }
 
--- MythicSim's 32/18/1 (arms.md §3)
+-- MythicSim's 32/18/1 (arms.md Â§3)
 local REF = {
   ["Improved Heroic Strike"] = 3, ["Improved Rend"] = 3, ["Improved Tactical Mastery"] = 3, ["Improved Overpower"] = 2,
   ["Anger Management"] = 1, ["Deep Wounds"] = 3, ["Spearing Strike"] = 1, ["Two-Handed Weapon Specialization"] = 3,
@@ -62,7 +62,7 @@ local function wear(hitPct, mh, sub, kind)
   end
   A.Invalidate()
 end
--- §4 R: Human 60, 1700 AP, two-handed axe 66 DPS 3.6 s, 8% hit (MythicSim: at the cap), 30% crit
+-- Â§4 R: Human 60, 1700 AP, two-handed axe 66 DPS 3.6 s, 8% hit (MythicSim: at the cap), 30% crit
 local function setup(level, talents, ap, opts)
   opts = opts or {}
   CRIT, SPEED_MH = opts.crit or 30, opts.smh or 3.6
@@ -121,11 +121,11 @@ section("1 (automatic profile)", function()
   A.HandleSlash("profile auto")
 end)
 
--- 2: the reference raid warrior (arms.md �4). MythicSim (per rating point, Strength = 1, with
+-- 2: the reference raid warrior (arms.md §4). MythicSim (per rating point, Strength = 1, with
 -- Blessing of Kings: Strength = 2.2 AP): crit 1.15, expertise 1.10, Agility 0.87, haste 0.85,
 -- AP 0.45, per 1%: crit 16.1, expertise 11.0, haste 8.5. The model has no Kings (Strength = 2 AP),
--- so its values per Strength are compared after x 2 / 2.2. Tolerance (�6): 20% on crit and haste,
--- 15% on Agility and AP. Expertise is a known gap (�6: each dodge offers an Overpower), checked
+-- so its values per Strength are compared after x 2 / 2.2. Tolerance (§6): 20% on crit and haste,
+-- 15% on Agility and AP. Expertise is a known gap (§6: each dodge offers an Overpower), checked
 -- against the model's own range only.
 section("2 (reference level 60 raid warrior)", function()
   local _, prof = setup(60, REF)
@@ -190,7 +190,7 @@ section("3 (encounters)", function()
   c.cal = { ctx = "solo", b = 0 }
   local _, _, xs = prof.weights(c, 0)
   ok(xs.miss == 5 and xs.dodge == 5 and xs.T == 25, "solo at 60: 5% / 5%, 25 s")
-  ok(xs.parts.gen > xr.parts.gen - 1, "solo: Charge and being hit make up for no Windfury Totem")
+  ok(xs.parts.gen > xd.parts.gen + 0.9, "solo: Rage from being hit (1/s) on top of a dungeon's, got " .. xs.parts.gen .. " vs " .. xd.parts.gen)
   local cl = A.GetChar(prof); cl.level = 50; cl.cal = { ctx = "raid", b = 0 }
   local _, _, xl = prof.weights(cl, 0)
   ok(xl.miss == 6 and xl.T == 40, "level 50 raid: dungeon table and 40 s pulls")
