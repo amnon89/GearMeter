@@ -46,5 +46,6 @@ Other fixes found by later drafts:
 
 ## Landed
 
-- frost: in `GearMeter.lua` on `feat/frost-mage`, QA-verified 55/55. Its validation deploy is
-  waiting on the flurry task's lock.
+- frost: landed on main (#219, `tests/run95-frost.lua`). Reference implementation for the per-encounter
+  `enc` pattern. One change from the draft: `cal.ctx` picks the encounter only with `/gm contexts on`;
+  with the split off every fight is filed as "solo", so the level default (raid at 60) stands.
