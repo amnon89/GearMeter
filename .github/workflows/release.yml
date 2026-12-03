@@ -1,12 +1,18 @@
 name: Nightly pre-release
 # 04:30 UTC (06:30 Israel in winter, 07:30 in summer: GitHub cron is UTC only).
-# Bundles everything merged since the last tag into ONE -beta pre-release, uploads to CurseForge as an Alpha
-# (BigWigs packager: the tag name decides the release type); Amnon installs it with the CurseForge app on Alpha.
+# Bundles everything merged since the last tag into ONE -alpha pre-release (tag v<ver>-alpha.<YYYYMMDDHHMM>) and
+# uploads it to CurseForge as an Alpha (BigWigs packager: the tag name decides the release type); Amnon installs
+# it with the CurseForge app on Alpha. Manual runs build even with nothing new when `force` is ticked.
 # Needs: secrets PROJECT_PAT, CF_API_KEY, NTFY_TOPIC; variable CF_PROJECT_ID.
 on:
   schedule:
     - cron: "30 4 * * *"
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Build even if nothing merged since the last tag"
+        type: boolean
+        default: false
 permissions:
   contents: write
   issues: write
@@ -34,10 +40,13 @@ jobs:
           last=$(git describe --tags --abbrev=0 2>/dev/null || true)
           range=${last:+$last..}HEAD
           git log --first-parent --pretty='- %s' "$range" > notes.md
-          if [ ! -s notes.md ]; then echo "nothing merged since ${last:-start}"; exit 0; fi
+          if [ ! -s notes.md ]; then
+            if [ "${{ inputs.force }}" != "true" ]; then echo "nothing merged since ${last:-start}"; exit 0; fi
+            echo "- Forced rebuild (nothing merged since ${last:-start})" > notes.md
+          fi
           cur=$(sed -n 's/^## Version: *//p' GearMeter.toc | tr -d '\r')
           ver=$(python3 -c "import sys; sys.path.insert(0, 'tools'); import release_check as r; print(r.next_version('$cur'))")
-          echo "tag=v${ver}-beta.$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+          echo "tag=v${ver}-alpha.$(date -u +%Y%m%d%H%M)" >> "$GITHUB_OUTPUT"
           echo "ver=$ver" >> "$GITHUB_OUTPUT"
       - name: Test, then package
         if: steps.new.outputs.tag != ''
@@ -58,11 +67,11 @@ jobs:
         run: python tools/release_check.py collect
       # CurseForge gets the nightly as Alpha (Amnon installs it with the CurseForge app set to Alpha);
       # the signed-off build goes up as Beta/Release from ingame-check.yml. The packager reads the
-      # file type from the tag on HEAD, so tag HEAD locally (never pushed) with an -alpha name.
+      # file type from the tag on HEAD, so tag HEAD locally (never pushed) with the -alpha name.
       - name: CurseForge alpha tag
         if: steps.new.outputs.tag != '' && vars.CF_PROJECT_ID != ''
         run: |
-          git tag "$(python tools/release_check.py alpha-tag "${{ steps.new.outputs.tag }}")"
+          git tag "${{ steps.new.outputs.tag }}"
           git tag --points-at HEAD
           rm -rf dist notes.md   # keep them out of the CurseForge package
       - uses: BigWigsMods/packager@v2
