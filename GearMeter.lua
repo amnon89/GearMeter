@@ -2006,6 +2006,27 @@ local function SetBreakdown(owner, rows, prof, link)
   bdOwner, bdRows, bdProf, bdLink, bdBuilt = owner, rows, prof, link, false
   bd:Hide()
 end
+-- Make the panel exactly as wide as the tooltip it hangs under (it used to size to its own
+-- longest row and stick out past it), wrapping any row that no longer fits, then take the
+-- height from the wrapped lines. The game re-fits a tooltip to its text on Show, so this
+-- runs after Show and again whenever the owner's width changes.
+bd.GMSync = function()
+  local w = bdOwner and bdOwner.GetWidth and bdOwner:GetWidth()
+  if not w or w < 60 then return end
+  bd.gmWidth = w
+  bd:SetWidth(w)
+  local h = 20
+  for i = 1, bd:NumLines() or 0 do
+    local l, r = _G["GearMeterBreakdownTipTextLeft" .. i], _G["GearMeterBreakdownTipTextRight" .. i]
+    if l then
+      local rw = (r and r:IsShown() and (r:GetText() or "") ~= "") and (r:GetStringWidth() or 0) + 12 or 0
+      l:SetWidth(math.max(40, w - 20 - rw))
+      if l.SetWordWrap then l:SetWordWrap(true) end
+      h = h + math.max(l:GetStringHeight() or 0, (r and r:IsShown()) and r:GetStringHeight() or 0) + 2
+    end
+  end
+  bd:SetHeight(h)
+end
 -- Pulled out of the OnUpdate below so it can be exercised directly
 local function BuildBreakdown()
   bdAnySet = false
@@ -2063,17 +2084,20 @@ local function BuildBreakdown()
     bd:AddLine("|cff999999Each profile is judged against its own equipment set where you have one.|r")
   end
   bd:Show()
+  bd.GMSync()
 end
 
 local watcher = CreateFrame("Frame")
-watcher:SetScript("OnUpdate", function()
+bd.GMTick = function()
   local show = bdOwner and bdRows and bdOwner:IsShown() and IsShiftKeyDown()
   if show then
-    if not bdBuilt then BuildBreakdown(); bdBuilt = true end
+    if not bdBuilt then BuildBreakdown(); bdBuilt = true
+    elseif bdOwner.GetWidth and bdOwner:GetWidth() ~= bd.gmWidth then bd.GMSync() end
   elseif bd:IsShown() then
     bd:Hide(); bdBuilt = false
   end
-end)
+end
+watcher:SetScript("OnUpdate", bd.GMTick)
 
 local STAT_NAMES = {
   wdps="Weapon DPS", ohdps="Off-hand DPS", wanddps="Wand DPS", rangeddps="Ranged weapon DPS",
