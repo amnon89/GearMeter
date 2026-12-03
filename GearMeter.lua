@@ -6198,6 +6198,12 @@ end
 
 -- Shift-click the minimap button: pick which profile scores your gear
 local profMenu
+-- WoW Forever has no global MouseIsOver (#174): ask the frame itself, fall back to the global
+function Doll.IsOver(f)
+  if type(f.IsMouseOver) == "function" then return f:IsMouseOver() and true or false end
+  if type(MouseIsOver) == "function" then return MouseIsOver(f) and true or false end
+  return false
+end
 local function SetProfile(k)
   DB.profiles[CharKey()] = k      -- nil means auto
   InvalidateUpgrades()
@@ -6226,7 +6232,7 @@ local function BuildProfileMenu()
     self.t = (self.t or 0) + el
     if self.t < 0.25 then return end
     self.t = 0
-    if MouseIsOver(self) or (minimapBtn and MouseIsOver(minimapBtn)) then self.away = 0
+    if Doll.IsOver(self) or (minimapBtn and Doll.IsOver(minimapBtn)) then self.away = 0
     else
       self.away = (self.away or 0) + 1
       if self.away >= 6 then self:Hide() end
