@@ -270,7 +270,7 @@ end)
 -- Affliction keeps the old division exactly.
 section("7 (demon not counted twice)", function()
   local src = { ["Shadow Bolt"] = { d = 600, school = "Shadow", kind = "me" }, Corruption = { d = 150, school = "Shadow", kind = "me" },
-    Melee = { d = 250, school = "Physical", kind = "pet" } }
+    ["Pet melee"] = { d = 250, school = "Physical", kind = "pet" } }
   local _, prof = setup(60, SHADOW, 600, "Succubus")
   measured(10, 0, 0, "raid", src)
   local c = A.GetChar(prof)
@@ -280,7 +280,9 @@ section("7 (demon not counted twice)", function()
   ok(math.abs(Dw - Draw) < 1e-9, string.format("demonology: Weights() D %.3f should equal the profile's D %.3f (no extra 1/(1-pet))", Dw, Draw))
   local note
   for _, r in ipairs(c.calNotes or {}) do if r[1] == "Demon's share of your damage" then note = r end end
-  ok(note and note[2] > 0.1 and note[3] == c.cal.pet, "the demon note should show the model's share against the measured one")
+  ok(note and note[3] == c.cal.pet, "the demon note should show the measured share")
+  local _, _, x0 = prof.weights(setmetatable({ cal = false }, { __index = c }), DB.manaCare)
+  ok(math.abs(note[2] - x0.pet) < 1e-9, string.format("the note's model column (%.3f) should be the share before the measured mix (%.3f)", note[2], x0.pet))
   -- Affliction with the same data: D / (1 - Mix(0, pet, b)), as before #221
   setTalents(AFFLICTION)
   A.HandleSlash("profile affliction"); A.Invalidate()
@@ -316,12 +318,20 @@ section("8 (encounters)", function()
   ok(math.abs(prof.weights(c, 0.017).mp5 - 36 * 0.017) < 1e-9, "raid, measured 180 s: mp5 should be exactly 36 x manaW")
   -- §10.9: a measured AoE mix raises Fire; an unknown spell counts as 'other'
   c.hitNow = 8
-  c.cal = { ctx = "raid", b = 1, srcShare = { Hellfire = 0.5, ["Bane of Agony"] = 0.2, Corruption = 0.1, Melee = 0.2 } }
+  c.cal = { ctx = "raid", b = 1, srcShare = { Hellfire = 0.5, ["Bane of Agony"] = 0.2, Corruption = 0.1, ["Pet melee"] = 0.2 } }
   local wa = prof.weights(c, 0.03)
   ok(wa.sp_Fire > 0.3 and wa.sp_Fire > 1.5 * wr.sp_Fire, string.format("Hellfire mix: Fire share %.3f should be above 0.3 (raid default %.3f)", wa.sp_Fire, wr.sp_Fire))
   c.cal = { ctx = "raid", b = 1, srcShare = { ["Shadow Bolt"] = 0.7, Shoot = 0.3 } }
   local wo, Do = prof.weights(c, 0.03)
   ok(wo.pierce / (Do / 100) < 0.185, "an unknown spell should lower piercing below 0.185 per %")
+  -- the demon's damage as the Combat tab labels it ("Pet melee", "Pet <spell>") stays the demon's:
+  -- it scales with your hit and crit and isn't pierced; other warlock spells still scale
+  c.cal = { ctx = "raid", b = 1, srcShare = { ["Shadow Bolt"] = 0.4, Corruption = 0.15, Shadowburn = 0.05,
+    ["Pet melee"] = 0.15, ["Pet Lash of Pain"] = 0.05, ["Pet Demonic Brand"] = 0.1, ["Melee (white hits)"] = 0.1 } }
+  local wm, Dm, xm = prof.weights(c, 0.03)
+  ok(math.abs(xm.petUsed - 0.3) < 1e-9, string.format("measured demon labels: demon share should be 0.30, got %.3f", xm.petUsed))
+  within(xm.shares.other, 0.1, 1e-9, "only your own white hits count as 'other'")
+  within(wm.pierce / (Dm / 100), 0.185 * 0.6, 1e-9, "piercing per %: your own scaling spells only (0.6 of the damage)")
 end)
 section("8b (robustness)", function()
   local oldF = UnitCreatureFamily
