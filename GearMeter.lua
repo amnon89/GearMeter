@@ -1173,8 +1173,14 @@ PROFILES.feral = {
   defaultCaps = MeleeCaps,
   other = function() return 0.22, "Bleeds and ability base damage" end,
   agiCrit = 20, agiAP = 1, intCrit = 60,
+  -- #179: the paw keeps the weapon's DPS (MythicSim engine forms.rs), but only white swings
+  -- and Shred/Claw use it; Rip, Rake and Ferocious Bite don't. MythicSim Feral EP: weapon
+  -- damage 3.31 / Attack Power 0.36 = 9.2 AP per weapon DPS.
+  wdpsAP = 9.2,
+  wdpsWhy = "your paws swing with your weapon's DPS; Rip, Rake and Ferocious Bite don't use it (1 DPS = 9.2 AP)",
   weights = function(c, manaW)
-    local D, p = meleeBase(c, c.wdps)
+    local wAP = PROFILES.feral.wdpsAP
+    local D, p = meleeBase(c, c.wdps * wAP / 14)
     -- about 22% of a cat's damage (bleeds, ability base damage) doesn't grow with Attack Power
     D = D / 0.78; p = D / 100
     local ni, hotw = c.t("Natural Instinct"), c.t("Heart of the Wild")
@@ -1184,7 +1190,7 @@ PROFILES.feral = {
       str = 2 * (1 + 0.04 * hotw), ap = 1,
       agi = 1 + critPct / 20 + 2 * ARMOR_W,
       int = 15 * manaW * 0.3, spi = 0.02, mp5 = manaW * 8,
-      sta = 0.15, wdps = 14,
+      sta = 0.15, wdps = wAP,
       critp = critPct, critr = critPct / ratingPer(14, c.level),
       hitp = hitPct, hitr = hitPct / ratingPer(10, c.level),
       expp = hitPct * 0.97, expr = hitPct * 0.97 / ratingPer(10, c.level),
@@ -2900,7 +2906,8 @@ local INFO = {
     },
     notes = {
       "Assumes Cat Form damage, not Bear tanking.",
-      "Damage base = (Attack Power + 14 x weapon DPS) / 0.78: about 22% of a cat's damage (bleeds, ability base damage) doesn't grow with Attack Power. Forever adds weapon DPS to form damage.",
+      "Damage base = (Attack Power + 9.2 x weapon DPS) / 0.78: about 22% of a cat's damage (bleeds, ability base damage) doesn't grow with Attack Power.",
+      "Weapon DPS: Cat Form swings with your weapon's DPS (one swing a second), so the weapon isn't just a stat stick. Only white swings and Shred/Claw use it; Rip, Rake and Ferocious Bite grow with Attack Power alone, so 1 weapon DPS = 9.2 Attack Power (MythicSim: weapon damage 3.31 per Agility), not the 14 other melee get.",
       "Checked against MythicSim's Feral weights at 60 (9/32/10): per 1 Agility, Strength 0.89, 1% crit 10.9, 1% hit 6.9, 1% expertise 6.7, 1% haste 5.5, Attack Power 0.36. Hit and expertise are worth less than for other melee because most of a missed ability's energy comes back.",
       "Caps: while leveling 5% hit and 5% expertise (mobs your level). At level 60 they are for raid bosses: 8% hit, 6.5% expertise from behind. Past the cap they score 0.",
       "Crit is valued with the crit you already have: the more crit, the less each extra 1% adds in %.",
@@ -3279,7 +3286,10 @@ local function H(t) return "\n" .. GOLD .. t .. "|r\n" end
 
 local function Why(k, prof, c, hitCap, expCap)
   local L = c.level
-  if k == "wdps" then return "damage added to every weapon swing (14 AP = 1 DPS)" end
+  if k == "wdps" then
+    if prof.wdpsWhy then return prof.wdpsWhy end
+    return "damage added to every weapon swing (14 AP = 1 DPS)"
+  end
   if k == "ohdps" then return "off-hand weapon damage, reduced by the off-hand penalty" end
   if k == "wanddps" then return "wand damage while leveling" end
   if k == "rangeddps" then return "Auto Shot and shot damage (14 ranged AP = 1 DPS)" end
@@ -3449,7 +3459,9 @@ do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLA
       if prof.other then oShare, oLabel = prof.other(c) end
       local wpart = math.max(D * (1 - oShare) - c.ap, 0)
       t[#t + 1] = H("Your damage base: " .. math.floor(D + 0.5) .. " score")
-      t[#t + 1] = string.format("@@stack~Attack Power:%.3f:%s;Weapon DPS x14:%.3f:%s", c.ap / D, COL.gold, wpart / D, COL.orange)
+      local wAP = prof.wdpsAP or 14
+      t[#t + 1] = string.format("@@stack~Attack Power:%.3f:%s;Weapon DPS x%s:%.3f:%s", c.ap / D, COL.gold,
+        wAP == math.floor(wAP) and string.format("%d", wAP) or string.format("%.1f", wAP), wpart / D, COL.orange)
         .. (oLabel and string.format(";%s:%.3f:%s", oLabel, oShare, COL.purple) or "")
       t[#t + 1] = GRAY .. "Crit, hit and haste are valued as a % of this base.|r"
     end

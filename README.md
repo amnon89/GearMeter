@@ -96,6 +96,7 @@ Every damage profile's level 60 weights are compared with MythicSim's published 
 - Crit is valued with the crit you already have; spell hit by your real chance to land a spell.
 - Enhancement counts its spell damage (20-35% of the total), so spell damage and Intellect are worth more and the % shown on items is of all your damage.
 - Affliction: hit and haste worth less. Destruction: Shadow Bolt build by default, Fire build with Incinerate. Feral and Combat: hit, expertise and haste re-tuned.
+- Feral: Cat Form swings with your weapon's DPS, but Rip, Rake and Ferocious Bite don't use it, so 1 weapon DPS counts as 9.2 Attack Power (MythicSim), not 14. Weapons score lower for cats and the Character tab's weapon slice is smaller.
 - Sims assume short raid fights where mana hardly matters; `/gm mana low` matches them.
 
 ## Healing (shaman)
