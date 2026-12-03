@@ -5986,14 +5986,16 @@ do
     local w = UIParent.GetWidth and UIParent:GetWidth() or 1920
     local h = UIParent.GetHeight and UIParent:GetHeight() or 1080
     x = math.max(-w / 2, math.min(w / 2, tonumber(x) or 0))
-    y = math.max(-h, math.min(0, tonumber(y) or -120))
+    y = math.max(-h, math.min(0, tonumber(y) or Equip.DEFY))
     return x, y
   end
+  Equip.DEFY = -200   -- default distance below the top edge (#207: clear of the screen top)
+  Equip.ANIM = 0.5    -- fade-in and count-up seconds (#210)
   function Equip.Place()
     local f = Equip.frame
     if not f then return end
     local p = DB and DB.equipDiffPos or {}
-    local x, y = Equip.ClampPos(p.x or 0, p.y or -120)
+    local x, y = Equip.ClampPos(p.x or 0, p.y or Equip.DEFY)
     f:ClearAllPoints()
     f:SetPoint("TOP", UIParent, "TOP", x, y)
   end
@@ -6005,20 +6007,32 @@ do
     f:SetClampedToScreen(true)
     f:SetMovable(true)
     f:RegisterForDrag("LeftButton")
-    if f.SetBackdrop then
-      f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
-      f:SetBackdropColor(0.05, 0.05, 0.08, 0.85)
-      f:SetBackdropBorderColor(0.3, 0.3, 0.35, 1)
+    -- no border, no icon (#208, #211): a horizontal black gradient, clear at the edges, 50% in the middle
+    f.bgL = f:CreateTexture(nil, "BACKGROUND")
+    f.bgR = f:CreateTexture(nil, "BACKGROUND")
+    if type(f.bgL) == "table" and f.bgL.SetPoint then
+      for _, t in ipairs({ f.bgL, f.bgR }) do t:SetTexture("Interface\\Buttons\\WHITE8X8") end
+      f.bgL:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0); f.bgL:SetPoint("BOTTOMRIGHT", f, "BOTTOM", 0, 0)
+      f.bgR:SetPoint("TOPLEFT", f, "TOP", 0, 0); f.bgR:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+      if f.bgL.SetGradientAlpha then
+        f.bgL:SetGradientAlpha("HORIZONTAL", 0, 0, 0, 0, 0, 0, 0, 0.5)
+        f.bgR:SetGradientAlpha("HORIZONTAL", 0, 0, 0, 0.5, 0, 0, 0, 0)
+      elseif f.bgL.SetGradient and CreateColor then
+        f.bgL:SetGradient("HORIZONTAL", CreateColor(0, 0, 0, 0), CreateColor(0, 0, 0, 0.5))
+        f.bgR:SetGradient("HORIZONTAL", CreateColor(0, 0, 0, 0.5), CreateColor(0, 0, 0, 0))
+      else -- no gradient API: a flat translucent black, never the opaque white WHITE8X8 default
+        for _, t in ipairs({ f.bgL, f.bgR }) do if t.SetVertexColor then t:SetVertexColor(0, 0, 0, 0.3) end end
+      end
     end
-    f.icon = f:CreateTexture(nil, "ARTWORK")
-    if type(f.icon) == "table" then
-      f.icon:SetTexture(MINIMAP_ICON)
-      f.icon:SetSize(24, 24)
-      f.icon:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -6)
-    end
+    -- three lines (#209): new item, "replaces", old item
     f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    f.title:SetPoint("TOP", f, "TOP", 0, -8)
-    f.title:SetWidth(260)
+    f.title:SetPoint("TOP", f, "TOP", 0, -10)
+    f.title:SetWidth(300)
+    f.repl = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.repl:SetPoint("TOP", f.title, "BOTTOM", 0, -2)
+    f.old = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.old:SetPoint("TOP", f.repl, "BOTTOM", 0, -2)
+    f.old:SetWidth(300)
     if f.SetHyperlinksEnabled then f:SetHyperlinksEnabled(true) end
     f:SetScript("OnHyperlinkEnter", function(self, link)
       if GameTooltip then GameTooltip:SetOwner(self, "ANCHOR_BOTTOM"); GameTooltip:SetHyperlink(link); GameTooltip:Show() end
@@ -6028,11 +6042,12 @@ do
       if SetItemRef then SetItemRef(link, text, button) end
     end)
     f.delta = f:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
-    f.delta:SetPoint("TOP", f.title, "BOTTOM", 0, -4)
+    f.delta:SetPoint("TOP", f.old, "BOTTOM", 0, -6)
     f.stats = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     f.stats:SetPoint("TOP", f.delta, "BOTTOM", 0, -4)
     f.alt = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     f.alt:SetPoint("TOP", f.stats, "BOTTOM", 0, -4)
+    f:SetScript("OnUpdate", function(self, dt) Equip.Anim(self, dt) end)
     f:SetScript("OnDragStart", function(self)
       if DB and DB.equipDiffLock == false then self:StartMoving() end
     end)
@@ -6053,9 +6068,21 @@ do
     local f = Equip.frame
     if f then f:EnableMouse(true) end -- links need the mouse; dragging is gated on the lock
   end
+  -- fade in and count the percent up from 0 over Equip.ANIM seconds (#210); a sample toast has no percent
+  function Equip.DeltaText(f, p)
+    f.delta:SetText("|c" .. pctColor(f.pct) .. pctText(p) .. (f.pct >= 0.1 and " upgrade" or "") .. "|r")
+  end
+  function Equip.Anim(f, dt)
+    if not f.animT then return end
+    f.animT = f.animT + (dt or 0)
+    local k = math.min(1, f.animT / Equip.ANIM)
+    if f.animFade then f:SetAlpha(k) end
+    if f.pct then Equip.DeltaText(f, f.pct * k) end
+    if k >= 1 then f.animT = nil end
+  end
   function Equip.HideToast()
     Equip.toastGen = (Equip.toastGen or 0) + 1
-    if Equip.frame then Equip.frame:Hide() end
+    if Equip.frame then Equip.frame.animT = nil; Equip.frame:Hide() end
   end
   local function nameOf(link)
     return link or "(empty)"
@@ -6065,24 +6092,26 @@ do
     local got = {}
     for _, l in pairs(Equip.Read()) do if l then got[#got + 1] = l end end
     table.sort(got)
-    if #got >= 2 then return { sample = true, title = got[1] .. " replaces " .. got[2] } end
+    if #got >= 2 then return { sample = true, newLink = got[1], oldLink = got[2] } end
     return { sample = true }
   end
   function Equip.ShowToast(rec)
     if not DB or DB.equipDiff == false or not rec then return end
     if not rec.sample and not (rec.entries and rec.entries[1]) then return end
     local f = Equip.Frame()
+    f.pct = nil
     if rec.sample then
-      f.title:SetText(rec.title or "")
+      f.title:SetText(rec.newLink or ""); f.repl:SetText(rec.newLink and "replaces" or ""); f.old:SetText(rec.oldLink or "")
       f.delta:SetText("|cff9d9d9dDrag to move|r")
       f.stats:SetText(""); f.alt:SetText("")
-      f:SetHeight(rec.title and 60 or 40)
+      f:SetHeight(rec.newLink and 90 or 50)
     else
     local e = rec.entries[1]
-    local title = nameOf(e.newLink) .. " replaces " .. nameOf(e.oldLink)
-    if #rec.entries > 1 then title = title .. string.format(" (+%d more)", #rec.entries - 1) end
-    f.title:SetText(title)
-    f.delta:SetText("|c" .. pctColor(rec.pct) .. pctText(rec.pct) .. (rec.pct >= 0.1 and " upgrade" or "") .. "|r")
+    f.title:SetText(nameOf(e.newLink))
+    f.repl:SetText("replaces")
+    f.old:SetText(nameOf(e.oldLink) .. (#rec.entries > 1 and string.format(" (+%d more)", #rec.entries - 1) or ""))
+    f.pct = rec.pct
+    Equip.DeltaText(f, rec.pct)
     local sl = {}
     for _, l in ipairs(Equip.StatLines(e, 5)) do sl[#sl + 1] = l end
     f.stats:SetText(table.concat(sl, "\n"))
@@ -6092,18 +6121,21 @@ do
       al[#al + 1] = ((pr and pr.name) or a.profKey) .. ": |c" .. pctColor(a.pct) .. pctText(a.pct) .. "|r"
     end
     f.alt:SetText(table.concat(al, "\n"))
-    f:SetHeight(60 + 14 * #sl + 14 * #al)
+    f:SetHeight(92 + 14 * #sl + 14 * #al)
     end
     Equip.ApplyLock()
     Equip.Place()
     if UIFrameFadeRemoveFrame then pcall(UIFrameFadeRemoveFrame, f) end -- cancel a running fade-out
-    f:SetAlpha(1)
+    f.animT, f.animFade = 0, true
+    f:SetAlpha(0)
+    if f.pct then Equip.DeltaText(f, 0) end
     f:Show()
     -- a new toast replaces the old one: bump the generation so the old timer is a no-op
     Equip.toastGen = (Equip.toastGen or 0) + 1
     local gen = Equip.toastGen
     local function done()
       if gen ~= Equip.toastGen or DB.equipDiffLock == false then return end
+      f.animT = nil -- a short duration must not leave the fade-in fighting the fade-out
       if UIFrameFadeOut then
         UIFrameFadeOut(f, 0.5, 1, 0)
         if C_Timer and C_Timer.After then C_Timer.After(0.5, function() if gen == Equip.toastGen then f:Hide() end end) else f:Hide() end
