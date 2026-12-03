@@ -66,7 +66,6 @@ if ($guard) { Fail $guard }
 $guard = Test-HistoryGuard $HistoryDir $Destination $RepoRoot
 if ($guard) { Fail $guard }
 
-$AddOnsDir = Split-Path -Parent $Destination
 # What is installed now.
 $Cur = @{ $Script:AddonName = (Get-FileSetHashes $Destination $Script:AddonName) }
 $curAddon = $Script:AddonName
