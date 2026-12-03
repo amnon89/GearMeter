@@ -2013,7 +2013,10 @@ end
 bd.GMSync = function()
   local w = bdOwner and bdOwner.GetWidth and bdOwner:GetWidth()
   if not w or w < 60 then return end
-  bd.gmWidth = w
+  -- widths are in each frame's own scale; carry the owner's width over to ours
+  local os_, bs = bdOwner.GetEffectiveScale and bdOwner:GetEffectiveScale(), bd:GetEffectiveScale()
+  if os_ and bs and bs > 0 then w = w * os_ / bs end
+  bd.gmWidth = bdOwner:GetWidth()
   bd:SetWidth(w)
   local h = 20
   for i = 1, bd:NumLines() or 0 do
@@ -2030,6 +2033,7 @@ end
 -- Pulled out of the OnUpdate below so it can be exercised directly
 local function BuildBreakdown()
   bdAnySet = false
+  bd.gmWidth = nil
   bd:SetOwner(bdOwner, "ANCHOR_NONE")
   bd:ClearAllPoints()
   -- Sit below EVERYTHING the game has put up, not just the item tooltip. When you hover a
