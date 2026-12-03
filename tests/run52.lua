@@ -56,7 +56,8 @@ local function pick(tier, wantUp)
   for s = 1, 19 do local r = d.rows[s]
     if r and not r.empty and not r.weapon and s ~= 16 and s ~= 17 and r.link and r.tier == tier and ((d.ups[s] ~= nil) == wantUp) then return s end end
 end
-local function hov(s) local t = newtip(); A.AddCompare(t, d.rows[s].link); dump(s, t); return t end
+-- the closing "Item percentages ..." explanation (#268) is checked in run54; the layout rules here are about the lines before it
+local function hov(s) local t = newtip(); A.AddCompare(t, d.rows[s].link); dump(s, t); local n = #t.lines; if t.lines[n] and t.lines[n]:find("^Item percentages") then t.lines[n] = nil end; return t end
 local function idx(tip, s) for i, l in ipairs(tip.lines) do if l:find(s, 1, true) then return i end end end
 local function req(tip, s, what) local i = idx(tip, s); assert(i, what .. ": no line containing '" .. s .. "'"); return i end
 

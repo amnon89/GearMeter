@@ -15,7 +15,8 @@ local CK = "Tester-PvE"
 local function staWeight()
   local save = nil
   A.SetTab(2); A.RefreshWindow()
-  local s = UI.text():match("([%d%.]+)%s+Stamina%*?")
+  -- the per-stat list is gone (#268); the priority line carries the same cached weight
+  local s = UI.text():match("Stamina%s*%(([%d%.]+)%)")
   A.SetTab(1); A.RefreshWindow()
   return s
 end
@@ -26,7 +27,7 @@ local function invalidates(action)
   DB.overrides[KEY] = { sta = 22 }                         -- no invalidation
   action()
   A.SetTab(2); A.RefreshWindow()
-  local seen = UI.text():match("([%d%.]+)%s+Stamina%*?")
+  local seen = UI.text():match("Stamina%s*%(([%d%.]+)%)")
   DB.overrides[KEY] = nil
   A.Invalidate()
   A.SetTab(1); A.RefreshWindow()

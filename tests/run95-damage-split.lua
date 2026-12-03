@@ -28,7 +28,7 @@ s.src = {
 t = charTab()
 local at = t:find("Where your damage really comes from", 1, true)
 assert(at, "missing heading:\n" .. t)
-assert(at < t:find("Caps", 1, true), "split should come before Caps")
+assert(not t:find("Caps", 1, true), "Caps section is gone from the Character tab (#268)")
 local stack = t:match("@@stack~(White hits:[^\n]*)", at)
 assert(stack, "measured stack should lead with the biggest group:\n" .. t:sub(at))
 assert(stack:find("White hits:0.5000", 1, true) and stack:find("Nature spells:0.2000", 1, true), "wrong shares: " .. stack)

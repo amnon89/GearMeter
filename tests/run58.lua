@@ -13,8 +13,10 @@ local function ov() return DB.overrides[KEY] and DB.overrides[KEY].sta end
 -- what the Weights tab says Stamina is worth: weight text, and whether it is marked as an override
 local function staLine()
   A.SetTab(2); A.RefreshWindow()
-  local w, star = UI.text():match("([%d%.]+)%s+Stamina(%*?)")
-  return w, star == "*"
+  -- the Score-per-point text is gone (#268); the unlocked editor's Stamina box carries the same number
+  GearMeterFrame.weightsUnlocked = true; A.RefreshWindow()
+  local w = GearMeterWeight_sta and UI.visible(GearMeterWeight_sta) and GearMeterWeight_sta:GetText() or nil
+  return w, ov() ~= nil
 end
 local function reset()
   DB.overrides[KEY] = nil
@@ -72,7 +74,7 @@ ok(ov() == 0, "criterion 10: committing 0 did not set the override to 0 (got " .
 local wt = A.Weights(KEY, PROF, A.GetChar(PROF))
 ok(wt.sta == 0, "criterion 10: scoring still uses Stamina " .. tostring(wt.sta) .. " after setting 0")
 w = staLine()
-ok(w == nil, "criterion 10: Weights tab still lists Stamina at " .. tostring(w) .. " after setting 0")
+ok(w == "0.00", "criterion 10: Weights tab shows Stamina at " .. tostring(w) .. " after setting 0 (want 0.00)")
 
 -- rejects bad input
 UI.commit(GearMeterWeight_sta, "7")
@@ -122,7 +124,7 @@ w, star = staLine()
 ok(w == "7.00" and star, "setup: Weights tab should show 7.00 for Stamina, shows " .. tostring(w))
 UI.slash("set sta 0")
 w = staLine()
-ok(w == nil, "criterion 11: after '/gm set sta 0' the Weights tab still lists Stamina at " .. tostring(w))
+ok(w == "0.00", "criterion 11: after '/gm set sta 0' the Weights tab shows Stamina at " .. tostring(w))
 
 reset()
 DB.overrides[KEY] = { sta = 7 }; A.Invalidate(); staLine()
