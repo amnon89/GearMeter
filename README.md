@@ -12,7 +12,7 @@ Gear comparison for **WoW Forever**. Hover any item and GearMeter tells you whet
 **Score** turns every stat into one number so different stats can be added up: 1 score = 1 Attack Power for melee specs, 1 spell power for casters. The % shown is the item's share of your total score. Hold **Shift** while hovering to see what each stat difference is worth.
 
 ## Supported specs
-Enhancement and Elemental Shaman, Feral Druid (cat) and Feral Bear tank, Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery and Survival Hunter, Fury and Protection Warrior, Arcane, Fire and Frost Mage, Discipline, Holy and Shadow Priest, Holy and Retribution Paladin, Enhancement tank, shaman Healing.
+Enhancement and Elemental Shaman, Feral Druid (cat) and Feral Bear tank, Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery and Survival Hunter, Fury and Protection Warrior, Arcane, Fire and Frost Mage, Discipline, Holy and Shadow Priest, Holy, Protection and Retribution Paladin, Enhancement tank, shaman Healing.
 Racial passives that change stat values are counted automatically (Dwarf hit, Human Spirit, Gnome mana, Orc pet damage).
 The profile is picked automatically from your class and the talent tree with the most points. Change it with `/gm profile <name>`.
 
@@ -49,7 +49,7 @@ The **Weights** tab has an editor for individual stat weights. It starts locked;
 - `/gm`: open the window
 - `/gm help`: list all commands
 - `/gm status`: print profile and weights in chat
-- `/gm profile auto|enhancement|enhtank|healing|protection|elemental|feral|bear|affliction|destruction|combat|beastmastery|fire|holypaladin|retribution` (or Shift-click the minimap button)
+- `/gm profile auto|enhancement|enhtank|healing|protection|elemental|feral|bear|affliction|destruction|combat|beastmastery|fire|holypaladin|retribution|protpaladin` (or Shift-click the minimap button)
 - `/gm gearset`: which equipment set each profile is judged against
 - `/gm gearset <profile> <set name>|auto`: bind one by hand, or give it back to name matching
 - `/gm toast on|off|lock|unlock|reset`: the gear-swap toast. After you change a piece of gear, a borderless panel with a soft dark band (clear at the edges, 50% black in the middle), set well down from the top centre of the screen, shows three lines (the new item, "replaces", the old item), the score change in colour ("+2.1% upgrade" in green, a loss in red, grey under 0.1%), the biggest stat changes and one line per other profile. It works in combat, fades in with the percent counting up from 0, fades out after a few seconds, and a new swap replaces it. Both item names are real links: hover for the tooltip, shift-click to put one in chat. Unlock it to drag it (a sample with two of your equipped items shows until your first swap); the position is saved, and it locks again at login or /reload. The Options window has a checkbox for the toast and one to unlock it.
@@ -190,8 +190,6 @@ Chosen automatically with most points in Holy (31/5/15, 34/5/12 and the like), o
 - Four heals, each with its own share of healing power: Holy Light 71%, Flash of Light and Holy Shock 43%, Light's Vigil 14% on each of five. The mix is a guess (45/38/7/10 on a raid boss) until the game's meter has measured yours.
 - Crit: Holy Power makes a crit heal 225%, Illumination refunds half a crit heal's base cost, Infusion of Light speeds up the next Holy Light. Part of a crit's extra is counted as overhealing.
 - Intellect, Spirit and mp5 are priced over how long one mana bar lasts: a 3 minute boss at 60, a few short fights below it (`/gm contexts on` and `/gm gear solo|dungeon|raid` pick the fight). Spirit is the weakest mana stat: only Reverence's 30% keeps running while you cast.
-- Protection has no profile yet: a paladin with most points there gets no score.
-
 ## Retribution Paladin
 Chosen automatically with most points in Retribution (12/8/31 and the like) or with no talents yet, or `/gm profile retribution`. Scores are in Attack Power; 10 points = 1% of your score.
 - Two builds that talents can't tell apart. **Seal of Command** on a slow two-hander: nearly all your damage grows with weapon damage and Attack Power. Per 1 Attack Power at 60 on a raid boss: haste rating 2.5, Strength 2.2, crit rating 1.9, weapon DPS 14; spell damage about 0.5. **Seal of Righteousness** (twisting with Seal of Fury, or the Shockadin): spell damage is worth about 4.4 Attack Power, Intellect about 4 (Champion of the Light), crit and haste rating about 4.2-4.5.
@@ -201,6 +199,16 @@ Chosen automatically with most points in Retribution (12/8/31 and the like) or w
 - Crit: seals, Judgement and swings crit for 200%. Vengeance makes crit worth more while its stacks build: short fights and low crit.
 - Intellect, Spirit and mp5 are priced over how long one mana bar lasts (a 3 minute boss at 60, a few short fights below it).
 - Not modeled: Blessing of Kings (Strength reads 2.2 Attack Power, not 2.4), armor penetration, Seal of the Crusader.
+
+## Protection Paladin
+Chosen automatically with most points in Protection (0/35/16 and the like), or when a paladin has a shield on and Righteous Fury up, whatever the talents (a Holy paladin with a shield and no Righteous Fury stays Holy). Or `/gm profile protpaladin`. Your score = 45% survival + 55% threat by default (`/gm tank <survival %>`); 10 points = 1% of your score.
+
+Righteous Fury multiplies Holy threat by 1.9 and white hits not at all, so spell damage is your main threat stat: Holy Shield, Seal of Fury, Holy Strike, Consecration and Judgement all grow with it. Checked against SixtySim's threat weights (Nov 2026). At level 60 on a raid boss, per 1 spell damage of threat: expertise rating 1.8, crit rating 0.6, Strength 0.6, haste rating 0.4, Agility 0.3, Attack Power 0.3.
+
+- Caps at 60 vs bosses: 8% hit for swings, Holy Strike and Judgement, 17% for Holy Shield and Consecration (hit past 8% keeps only that part of its value), 6.5% expertise, Defense 440 (each point below it is worth 15 Stamina). Below 60: 5% hit, 5% expertise, no defense cap.
+- Block chance adds threat (more Holy Shield hits and Reckoning swings) as well as survival. Dodge and parry count at half their on-paper value.
+- Mana stats are priced over one mana bar, less what Shield Specialization's block refunds give back: with 2/2 on a boss they score little.
+- A dungeon pull counts three mobs on you, so Consecration and blocks are worth more there (`/gm contexts on`, `/gm gear dungeon`).
 
 ## Picking a profile, and seeing all of them at once
 - **Shift-click the minimap button** for a menu of every profile your class has, plus Auto. The icon's tooltip lists all its clicks.
