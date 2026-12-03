@@ -4,6 +4,7 @@ the last stable release and the in-game checks, as tick boxes, collected from th
 
     release_check.py collect <candidate_tag>   (nightly, after the pre-release) open or update it
     release_check.py ready                     (issue event) print "yes <sha> <version>" or "no"
+    release_check.py notes <range> <cf> <gh>   write the CurseForge (players only) and GitHub release notes
     release_check.py cf-tag <version>          tag for the CurseForge upload (beta unless CF_RELEASE_TYPE=release)
 
 When Amnon ticks every box (or closes the issue as completed), ingame-check.yml tags the stable
@@ -84,11 +85,73 @@ def log_range(tags):
     return f"{stable}..HEAD" if stable else f"{BASELINE}..HEAD"
 
 
-def merged_prs_since_stable():
-    rng = log_range(sh("git", "tag", "--list", "v*", "--sort=-creatordate").split())
-    nums = re.findall(r"Merge pull request #(\d+)", sh("git", "log", "--first-parent", "--merges", "--format=%s", rng))
-    prs = [json.loads(sh("gh", "pr", "view", n, "--json", "number,title,body")) for n in reversed(nums)]
+def pr_numbers(log):
+    """PR numbers (oldest first) from `git log --format=%s` lines. Only merge-commit subjects count:
+    a bare "#7" elsewhere is an issue or a reference, not a PR (#116)."""
+    return list(reversed(re.findall(r"^Merge pull request #(\d+)(?!\d)", log, re.M)))
+
+
+def gh_view(n):
+    return json.loads(sh("gh", "pr", "view", n, "--json", "number,title,body"))
+
+
+def fetch_prs(nums, view=gh_view):
+    """PR dicts for nums; a number that is not a PR is skipped, never fatal."""
+    prs = []
+    for n in nums:
+        try:
+            prs.append(view(n))
+        except subprocess.CalledProcessError:
+            print(f"#{n}: not a PR, skipped", file=sys.stderr)
     return prs
+
+
+def merged_prs(rng):
+    return fetch_prs(pr_numbers(sh("git", "log", "--first-parent", "--merges", "--format=%s", rng)))
+
+
+def merged_prs_since_stable():
+    return merged_prs(log_range(sh("git", "tag", "--list", "v*", "--sort=-creatordate").split()))
+
+
+REF = re.compile(r"\s*\(#\d+\)|\s*#\d+")
+NEUTRAL ="- Maintenance and internal improvements."
+SMOKE = ("In-game smoke (5 min): log in with no Lua errors; hover an item on each spec; "
+         "open Settings and Combat tabs; /reload keeps saved settings.")
+
+
+def cf_notes(prs):
+    """CurseForge changelog: players only. One line per PR with a player-visible change; no
+    testing items, smoke checklist or links."""
+    lines = []
+    for pr in prs:
+        what, _ = pr_entry(pr)
+        if what and not re.match(r"none(?![a-z])", what, re.I):
+            what = REF.sub("", what).strip()   # no issue/PR refs for players
+            lines.append(f"- {what}")
+    return "\n".join(lines or [NEUTRAL]) + "\n"
+
+
+def gh_notes(prs, issue_url=""):
+    """GitHub pre-release notes: what changed, the in-game check items as tick boxes, the smoke line."""
+    lines = ["## What changed", ""]
+    checks = []
+    for pr in prs:
+        what, items = pr_entry(pr)
+        lines.append(f"- #{pr['number']} {what}")
+        checks += [f"#{pr['number']}: {c}" for c in items]
+    lines += ["", "## Check in game", ""]
+    lines += [f"- [ ] {c}" for c in checks] or ["(nothing to check in game)"]
+    lines += ["", SMOKE]
+    if issue_url:
+        lines += ["", f"Tick these off in the in-game check issue: {issue_url}"]
+    return "\n".join(lines) + "\n"
+
+
+def write_notes(rng, cf_path, gh_path, issue_url=""):
+    prs = merged_prs(rng)
+    open(cf_path, "w", encoding="utf-8").write(cf_notes(prs))
+    open(gh_path, "w", encoding="utf-8").write(gh_notes(prs, issue_url))
 
 
 def open_issue():
@@ -125,6 +188,8 @@ if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "collect":
         collect()
+    elif cmd == "notes":   # notes <git range> <cf file> <github file> [issue url]
+        write_notes(*sys.argv[2:6])
     elif cmd == "cf-tag":
         print(cf_tag(sys.argv[2], os.environ.get("CF_RELEASE_TYPE")))
     elif cmd == "ready":
