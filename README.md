@@ -12,7 +12,7 @@ Gear comparison for **WoW Forever**. Hover any item and GearMeter tells you whet
 **Score** turns every stat into one number so different stats can be added up: 1 score = 1 Attack Power for melee specs, 1 spell power for casters. The % shown is the item's share of your total score. Hold **Shift** while hovering to see what each stat difference is worth.
 
 ## Supported specs
-Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery and Survival Hunter, Fury and Protection Warrior, Arcane, Fire and Frost Mage, Discipline, Holy and Shadow Priest, Holy, Protection and Retribution Paladin, Restoration Druid, Enhancement tank, shaman Healing.
+Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery and Survival Hunter, Arms, Fury and Protection Warrior, Arcane, Fire and Frost Mage, Discipline, Holy and Shadow Priest, Holy, Protection and Retribution Paladin, Restoration Druid, Enhancement tank, shaman Healing.
 Racial passives that change stat values are counted automatically (Dwarf hit, Human Spirit, Gnome mana, Orc pet damage).
 The profile is picked automatically from your class and the talent tree with the most points. Change it with `/gm profile <name>`.
 
@@ -85,7 +85,15 @@ Checked against the wowsims-based stat weights (Pre-BiS, defense cap, 5/15/31) a
 - The defense cap is 440 at level 60 (raid bosses can't crit you). Below level 60 there is no defense cap.
 - Leveling caps are 5% hit and 5% expertise.
 - Dodge and parry count at a quarter of their on-paper value, as the sims weigh them. Block value assumes Shield Block is kept up.
-- Arms has no profile yet.
+
+## Arms Warrior
+Chosen automatically with most points in Arms, or with `/gm profile arms`. A shield equipped switches to Protection. Checked against MythicSim's Forever Arms weights (32/18/1), SixtySim and ForeverDB at level 60 against a raid boss. Per 1% vs 1 Strength with a 66 DPS two-handed axe (30% crit, 8% hit): crit 19.2, haste 10.8, expertise 7.2 (cap 6.5%), hit 22 below the 8% cap; Agility 0.97, Attack Power 0.5; weapon DPS 8.8. MythicSim (with Blessing of Kings): crit 16.1, expertise 11.0, haste 8.5, Agility 0.87.
+
+- Your damage is white swings, Mortal Strike, Slam (with Improved Slam), Overpower, Spearing Strike, Rend, Heroic Strike with spare Rage, Execute below 20% and Deep Wounds. Rage pays for them in that order; short of Rage, Spearing Strike and Heroic Strike go first, and hit, crit and haste are worth more.
+- Expertise is worth less than the sims say: every dodge also offers an Overpower, so fewer dodges mean fewer Overpowers.
+- Weaponmaster with a sword adds extra swings; with an axe its crit is already on your character sheet; a mace's armor ignore isn't modeled.
+- With no measurements the weights are for a raid boss at 60 (3 min, Windfury Totem in the raid) and one mob your level below 60 (25 sec, opened with Charge). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight (a dungeon is level 62 mobs, two in reach for Sweeping Strikes and Whirlwind).
+- A set named "arms" or "dps" is used for this profile before one that only says "warrior".
 
 ## Fury Warrior
 Chosen automatically with most points in Fury, and on a warrior with no talents yet, or with `/gm profile fury`. A shield equipped switches to Protection. Checked against MythicSim's Forever Fury weights (18/31/2) at level 60 against a raid boss. Per 1% vs 1 Strength in pre-raid gear (30% crit, 6.8% hit): crit 18.9, expertise 14.9 (cap 6.5%), hit 13.8 (cap 8%), haste 8.5; Agility 0.96, Attack Power 0.5; main-hand DPS 3.6, off-hand DPS 2.4. MythicSim: expertise 15.3, hit 13.3, haste 8.7.

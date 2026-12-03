@@ -16,7 +16,7 @@ instead of starting new ones.
 | 7 | balance | Balance Druid | running | ses_de45dfcfeffeEqCFzuGIcNa4Kh |
 | 8 | bear | Feral Bear tank | running | ses_de45cd4daffertn7joG1VwWfw0 |
 | 9 | restodruid | Restoration Druid | landed (#232) | new |
-| 10 | arms | Arms Warrior | queued | new |
+| 10 | arms | Arms Warrior | landed (#233) | new |
 | 11 | assassination | Assassination Rogue | queued | new |
 | 12 | subtlety | Subtlety Rogue | queued | new |
 
@@ -124,3 +124,9 @@ Other fixes found by later drafts:
   25 s), Reflection 50% at 3/3, one Innervate per raid bar. Per-encounter spell mix (raid sourced, dungeon and solo
   guess). `AUTO.DRUID[3] = "restodruid"`, `WATCH` (Innervate, Clearcasting), `SET_HINT`. Not done: TALENT_CHECKS rows
   (live tooltips first), Regrowth's HoT share (Classic 0.1 a tick, unverified), Wild Growth's base past rank 1.
+- arms: landed on main (#233, `tests/run233-arms.lua`). No draft existed; built from research in `arms.md`. Fury's
+  hit tables, `ctxFor`, Heroic Strike and Execute ranks; its own `enc` (raid 180 s with Windfury Totem, dungeon 40 s
+  two targets, solo 25 s). Rage pays Rend > Overpower > Slam > Mortal Strike > Spearing Strike > Whirlwind (packs)
+  in order, spare to Heroic Strike, all to Execute below 20%. Within 20% of MythicSim on crit, haste, Agility and AP
+  (after Kings); expertise 35% low (each dodge offers an Overpower). Not done: Forever's Mortal Strike cost and the
+  Slam/Overpower/Rend ranks (Classic's used), mace Weaponmaster armor ignore, TALENT_CHECKS rows.

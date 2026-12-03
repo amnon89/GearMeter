@@ -10,8 +10,8 @@
   "counts": { "models": 29, "exists": 20, "missing": 9, "missing_excluding_low_confidence": 8 },
 
   "models": [
-    { "model": "arms", "class": "WARRIOR", "role": "melee dps", "trees": ["Arms"], "detect": "most points in Arms", "status": "missing", "confidence": "medium",
-      "split": "slow two-hander + Mortal Strike vs Fury's dual-wield + Flurry; no published Arms weights",
+    { "model": "arms", "class": "WARRIOR", "role": "melee dps", "trees": ["Arms"], "detect": "most points in Arms", "status": "exists", "existingKey": "arms", "confidence": "medium",
+      "split": "slow two-hander + Mortal Strike vs Fury's dual-wield + Flurry; MythicSim, SixtySim and ForeverDB publish Arms weights (they disagree)",
       "evidence": ["https://www.icy-veins.com/wow-forever/arms-warrior-melee-dps-pve-guide", "https://forever-hub.com/en/guides/warrior-guide"],
       "notes": "Mostly seen as a leveling/PvP spec; raid tier B-A. Weaponmaster replaces weapon specs (not race-bound)." },
     { "model": "fury", "class": "WARRIOR", "role": "melee dps", "trees": ["Fury"], "detect": "most points in Fury", "status": "exists", "existingKey": "fury", "confidence": "high",
