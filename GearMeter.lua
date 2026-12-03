@@ -1281,14 +1281,19 @@ PROFILES.demonology = {
     dungeon = { T = 40,  G = 15, gapW = 0.5, miss = 6,  mmiss = 6, aoe = 0.25, brand = 0.5, petUp = 0.9, ext = 20, hpTap = 0.15 },
     solo    = { T = 30,  G = 20, gapW = 1,   miss = 4,  mmiss = 5, aoe = 0,    brand = 1,   petUp = 1,   ext = 0,  hpTap = 0.3, drain = true },
   },
-  -- the game meter's names -> parts; anything else (wand, trinkets) is "other": doesn't scale
+  -- the Combat tab's source labels -> parts; anything else (wand, your own white hits, trinkets,
+  -- the Imp's Fire Shield) is "other": doesn't scale. The demon's are labeled "Pet melee" and
+  -- "Pet <spell>"; Demonic Brand is listed both ways, as the game may credit it to you or the demon.
+  -- Other warlock trees' spells count as the closest part (they scale with spell power too).
   spells = {
-    ["Shadow Bolt"] = "sb", ["Death Coil"] = "sb", ["Searing Pain"] = "sear", ["Immolate"] = "imm",
-    ["Soul Fire"] = "sf", ["Corruption"] = "corr", ["Siphon Life"] = "corr",
+    ["Shadow Bolt"] = "sb", ["Death Coil"] = "sb", ["Shadowburn"] = "sb", ["Haunt"] = "sb",
+    ["Searing Pain"] = "sear", ["Incinerate"] = "sear", ["Conflagrate"] = "sear", ["Immolate"] = "imm",
+    ["Soul Fire"] = "sf", ["Corruption"] = "corr", ["Siphon Life"] = "corr", ["Unstable Affliction"] = "corr",
     ["Bane of Agony"] = "bane", ["Bane of Doom"] = "bane", ["Curse of Agony"] = "bane", ["Curse of Doom"] = "bane",
     ["Drain Life"] = "dl", ["Drain Soul"] = "dl", ["Hellfire"] = "hf", ["Hellfire Effect"] = "hf", ["Rain of Fire"] = "hf",
-    ["Firebolt"] = "pf", ["Lash of Pain"] = "pl", ["Demonic Brand"] = "brand", ["Torment"] = "pm", ["Shadow Bite"] = "pm",
-    ["Melee"] = "pm", ["Auto Attack"] = "pm", ["Attack"] = "pm", ["Melee Attack"] = "pm",
+    ["Seed of Corruption"] = "hf",
+    ["Pet melee"] = "pm", ["Pet Torment"] = "pm", ["Pet Shadow Bite"] = "pm", ["Pet Firebolt"] = "pf",
+    ["Pet Lash of Pain"] = "pl", ["Pet Demonic Brand"] = "brand", ["Demonic Brand"] = "brand",
   },
   -- Each part's base damage over its coefficient (spell-power units) at level 60. Client rows:
   -- Shadow Bolt 268 / 0.857, Searing Pain 114 / 0.429, Immolate 158 / 0.20 + 55 / 0.13 a tick,
@@ -1341,7 +1346,8 @@ PROFILES.demonology = {
   end,
 
   -- Returns the damage shares (demon included), D (+1 spell power = +1/D of ALL your damage, demon
-  -- included), the Shadow and Fire parts of what spell power adds, the variant and the demon.
+  -- included), the Shadow and Fire parts of what spell power adds, the variant, the demon and the
+  -- demon's modeled share (before the measured mix: the Math tab shows it against the measured one).
   parts = function(c, e)
     local prof = PROFILES.demonology
     local t, L, sp = c.t, c.level, math.max(c.sp or 0, 0)
@@ -1417,6 +1423,7 @@ PROFILES.demonology = {
     tot = math.max(tot, 1e-6)
     local s = {}
     for k, v in pairs(a) do s[k] = v / tot end
+    local petModel = s.pm + s.pl + s.pf + s.brand      -- the demon's share before any measured mix
 
     -- your own mix, demon included, once the Combat tab has seen enough of it
     if cal and cal.srcShare then
@@ -1444,14 +1451,14 @@ PROFILES.demonology = {
       elseif k == "sear" or k == "immD" or k == "immT" or k == "sf" or k == "hf" or k == "brand" then fi = fi + x end
     end
     inv = math.max(inv, 1e-6)
-    return s, 1 / inv, sh / inv, fi / inv, fire, demon
+    return s, 1 / inv, sh / inv, fi / inv, fire, demon, petModel
   end,
 
   weights = function(c, manaW)
     local prof = PROFILES.demonology
     local t, L = c.t, c.level
     local e = prof.encounter(c)
-    local s, D, shF, fiF, fire, demon = prof.parts(c, e)
+    local s, D, shF, fiF, fire, demon, petModel = prof.parts(c, e)
     local p = D / 100
     local other = s.other or 0
     local hn = c.hitNow or 0
@@ -1524,13 +1531,13 @@ PROFILES.demonology = {
       critp = critPct, critr = critPct / ratingPer(14, L),
       hitp = hitPct, hitr = hitPct / ratingPer(10, L),
       haster = math.max(0.3 * p * hf, p * hf - manaW * 0.01 * rate * n * e.T) / ratingPer(10, L),
-      pierce = p * 0.185 * (1 - other - s.pm), armor = ARMOR_W * 0.5,
+      pierce = p * 0.185 * (1 - other - s.pm - s.pl - s.pf - s.brand), armor = ARMOR_W * 0.5,   -- your demon doesn't pierce
       wanddps = L < 60 and 0.6 or 0.2,
       str = 0, agi = 0, ap = 0, wdps = 0, expp = 0, expr = 0,
     }
     -- third value: display/tests (Weights() reads x.pet for the demon note; x.model is absent here)
     return w, D, { enc = e.ctx, T = e.T, G = e.G, bars = n, horizon = H, taps = taps, shares = s,
-      variant = fire and "fire" or "shadow", demon = demon, pet = s.pm + s.pl + s.pf + s.brand }
+      variant = fire and "fire" or "shadow", demon = demon, pet = petModel, petUsed = s.pm + s.pl + s.pf + s.brand }
   end,
   talentHit = function(c) return c.t("Suppression") end,   -- 1% a rank
 }
