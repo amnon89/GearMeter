@@ -63,9 +63,10 @@ check(got == suffLink, "1. set cloak in bags should resolve to [Pillager's Cloak
 local r = A.CompareItem(suffLink, "enhancement")
 print(string.format("hover suffixed cloak vs set: %s%.1f%% / %s (vs %s)", (r and (r.pct or 0) >= 0) and "+" or "",
   r and r.pct or 0, tostring(r and r.score), name(r and r.wornLink)))
-check(r and r.wornLink and name(r.wornLink) == "Pillager's Cloak of the Tiger",
-  "1. tooltip 'vs' item should be [Pillager's Cloak of the Tiger], got [" .. name(r and r.wornLink) .. "]")
-check(r and math.abs(r.pct or 0) < 1 and not (r.pct and r.pct > 1), "2. same item as the set's should be ~0, got " .. tostring(r and r.pct))
+-- since #182 the set's own item in your bags is judged against what you wear, not itself
+check(r and r.wornLink and name(r.wornLink) == "Imperial Cloak" and r.onYou,
+  "1. hovering the set's own cloak should compare vs the worn [Imperial Cloak], got [" .. name(r and r.wornLink) .. "]")
+check(r and r.pct and math.abs(r.pct) > 0.1, "2. the set's cloak vs the worn one should not read ~0 (itself), got " .. tostring(r and r.pct))
 local r3 = A.CompareItem(otherLink, "enhancement")
 print("other cloak with identical stats vs set:", r3 and r3.pct)
 check(r3 and math.abs(r3.pct or 0) < 1, "3. a cloak with the set cloak's stats should be ~0 (Str+Agi in baseline), got " .. tostring(r3 and r3.pct))

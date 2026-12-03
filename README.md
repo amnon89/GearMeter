@@ -166,6 +166,7 @@ Chosen automatically with most points in Holy (31/5/15, 34/5/12 and the like), o
 
 ## Picking a profile, and seeing all of them at once
 - **Shift-click the minimap button** for a menu of every profile your class has, plus Auto. The icon's tooltip lists all its clicks.
+- **Items you can't use** show a note instead of a score: "your class can't wear Plate", "your class can't use Two-Handed Axes", or "your class can't use this item" for class-only items ("Classes: Paladin").
 - **Hold Shift over an item** and the breakdown panel now also scores that item on your class's other profiles, so a healing ring can show its healing value without leaving your damage profile. Profiles that can't use the item say so instead of scoring it.
 - Each profile's character and weights are cached, so showing four of them costs about the same as showing one.
 
@@ -220,6 +221,10 @@ wrong comparison: it reads your spell power from a mace you would never heal in.
   everything the suffix grants would be invisible and the set would be scored as a far
   weaker item than you own. If the set's item is the one already in that slot, the worn
   link is used, since it is the same item with its full stats.
+- **Hovering the set's own item** while it waits in your bags and something else is worn
+  in that slot compares it against what you have on (the tooltip says "what you have on"),
+  not against itself, which would always read 0%. Hit, expertise and defense caps are
+  counted as the set with your worn item in that slot.
 - **Sets left in the bank.** The game only knows an item's stats once it has loaded it, and
   a set sitting in the bank often hasn't been. GearMeter asks the game to load it and
   says so meanwhile — `/gm gearset` marks the set "N slots not loaded yet" and the
@@ -303,7 +308,7 @@ GearMeter records where your damage comes from, per character. From 0.13 those m
 - The Weights tab lists model vs measured vs used. `/gm log apply off` goes back to the model only.
 
 ## Character pane
-Open your character window (C): each equipped slot shows how much of your score you'd lose if it were empty, and mousing over any slot lights coloured borders on all of them at once (red = weak, amber = ok, green = strong; weapons and empty slots aren't coloured). Borders stay off until you hover. A green glow and "+X%" mean a bag item beats that slot. The panel under the window (beside it if there is no room below) lists bag upgrades, with the same "GearMeter ([icon] spec)" title as the tooltip (drag it to move it). Hovering an equipped item shows a verdict: red **! Upgrade** (weak slot, or a bag item beats it), or a yellow/green ✓ **Keep**. How slots are ranked weak/ok/strong:
+Open your character window (C): each equipped slot shows how much of your score you'd lose if it were empty, as a plain "12.3%" (a negative one, an item that costs you more than it gives, shows "-1.2%"), and mousing over any slot lights coloured borders on all of them at once (red = weak, amber = ok, green = strong; weapons and empty slots aren't coloured). Borders stay off until you hover. A green glow and "+X%" mean a bag item beats that slot. The panel under the window (beside it if there is no room below) lists bag upgrades, with the same "GearMeter ([icon] spec)" title as the tooltip (drag it to move it). Hovering an equipped item shows a verdict: red **! Upgrade** (weak slot, or a bag item beats it), or a yellow/green ✓ **Keep**. How slots are ranked weak/ok/strong:
 - **Adjusted**: each item vs. what its slot normally gives (a wrist is about half of a chest), so it shows which slot is most worth replacing.
 - **Raw**: plain % of your score; small slots usually come last.
 Hovering an equipped item shows what it's worth: N% of your score (M points). `/gm doll on|off|adjusted|raw`.
