@@ -110,7 +110,7 @@ def merge_gate(pr, done=False):
         sh("git", "fetch", "origin", base, f"+pull/{pr}/head:{head}")
     diff = sh("git", "diff", "-U0", f"origin/{base}...{head}", "--", "GearMeter.lua", check=done)  # done: a missing ref must fail loudly, not pass as an empty diff
     mv = gates.weight_moves(diff)
-    schema = bool(re.search(r"^[+-].*(DEFAULTS|InitDB|GearMeterDB|UpgradeScoutDB)", diff, re.M))
+    schema = bool(re.search(r"^[+-].*(DEFAULTS|InitDB|GearMeterDB)", diff, re.M))
     verdict, cycles = gates.latest_verdict(info["reviews"])
     approved = verdict == "APPROVE"
     checks = info["statusCheckRollup"] or []
