@@ -12,7 +12,7 @@ Gear comparison for **WoW Forever**. Hover any item and GearMeter tells you whet
 **Score** turns every stat into one number so different stats can be added up: 1 score = 1 Attack Power for melee specs, 1 spell power for casters. Hold **Shift** while hovering to see what each stat difference is worth.
 
 ## Supported specs
-Enhancement and Elemental Shaman, Feral Druid (cat), Affliction and Destruction Warlock, Combat Rogue, Beast Mastery Hunter, Protection Warrior, Fire Mage, Enhancement tank, shaman Healing.
+Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery Hunter, Protection Warrior, Arcane, Fire and Frost Mage, Enhancement tank, shaman Healing.
 Racial passives that change stat values are counted automatically (Dwarf hit, Human Spirit, Gnome mana, Orc pet damage).
 The profile is picked automatically from your class and the talent tree with the most points. Change it with `/gm profile <name>`.
 
@@ -24,7 +24,7 @@ The profile is picked automatically from your class and the talent tree with the
 3. Restart the game (a /reload doesn't pick up new addons).
 4. If the AddOns list says "out of date" or "incompatible", tick **Load out of date AddOns**.
 
-**Upgrading from UpgradeScout** (this addon's name before 0.29): delete the old `UpgradeScout` folder from AddOns so the two don't both load. In `WTF\Account\<account>\SavedVariables\` (and each character's `SavedVariables` folder), copy `UpgradeScout.lua` to `GearMeter.lua` if there's no `GearMeter.lua` yet. Your settings and measurements come across on first login. The chat command is now `/gm` (or `/gearmeter`); `/us` and `/scout` are gone.
+**Upgrading from UpgradeScout** (this addon's name before 0.29): delete the old `UpgradeScout` folder from AddOns so the two don't both load. Settings and measurements from before 0.29 are no longer migrated. If you still have `UpgradeScout.lua` in `WTF\Account\<account>\SavedVariables\` (or a character's `SavedVariables` folder), you can delete it by hand. The chat command is now `/gm` (or `/gearmeter`); `/us` and `/scout` are gone.
 
 ## Learn how it works
 Type `/gm` to open the GearMeter window:
@@ -52,7 +52,7 @@ The **Weights** tab has an editor for individual stat weights. It starts locked;
 - `/gm profile auto|enhancement|enhtank|healing|protection|elemental|feral|affliction|destruction|combat|beastmastery|fire` (or Shift-click the minimap button)
 - `/gm gearset`: which equipment set each profile is judged against
 - `/gm gearset <profile> <set name>|auto`: bind one by hand, or give it back to name matching
-- `/gm toast on|off|lock|unlock|reset`: the gear-swap toast. After you change a piece of gear, a small panel at the top centre of the screen shows "new replaces old", the score change in colour ("+2.1% upgrade" in green, a loss in red, grey under 0.1%), the biggest stat changes and one line per other profile. It works in combat, fades after a few seconds, and a new swap replaces it. The addon icon sits in its corner and both item names are real links: hover for the tooltip, shift-click to put one in chat. Unlock it to drag it (a sample with two of your equipped items shows until your first swap); the position is saved, and it locks again at login or /reload. The Options window has a checkbox for the toast and one to unlock it.
+- `/gm toast on|off|lock|unlock|reset`: the gear-swap toast. After you change a piece of gear, a borderless panel with a soft dark band (clear at the edges, 50% black in the middle), set well down from the top centre of the screen, shows three lines (the new item, "replaces", the old item), the score change in colour ("+2.1% upgrade" in green, a loss in red, grey under 0.1%), the biggest stat changes and one line per other profile. It works in combat, fades in with the percent counting up from 0, fades out after a few seconds, and a new swap replaces it. Both item names are real links: hover for the tooltip, shift-click to put one in chat. Unlock it to drag it (a sample with two of your equipped items shows until your first swap); the position is saved, and it locks again at login or /reload. The Options window has a checkbox for the toast and one to unlock it.
 - `/gm emote on|off|<pct>|test`: the upgrade emote, on by default. When you loot an item (or take one from the mailbox, like an auction house buy), or equip one for the first time, that beats what you wear in that slot by at least 1% (the number the tooltip shows for your profile; change the 1% with `/gm emote <pct>`, there is no box for it in Settings), GearMeter sends a public emote nearby players see, e.g. *just looted [Item] — GearMeter says it's a +3.2% upgrade!* The game only lets an addon emote on your own input, so it is sent with your next key press or click in the world (keys still work as usual); if you don't press anything within 60 seconds it is dropped. At most one every 10 minutes, never in combat, never for an item that isn't an upgrade. `/gm emote test` sends one right away with an item you're wearing and a sample +4.2%, even when the emote is off. The Settings tab has an "Emote upgrades" checkbox.
 - `/gm mana auto|low|med|high`: how much mana matters to you
 - `/gm combat`: the Measurements tab in chat
@@ -88,7 +88,28 @@ Checked against the wowsims-based stat weights (Pre-BiS, defense cap, 5/15/31) a
 - Arms and Fury have no profile yet.
 
 ## Fire Mage
-Chosen automatically with most points in Fire. Checked against MythicSim (16/32/3) and SixtySim at level 60. Per 1 spell damage: 1% hit about 14.7 (cap 17% vs raid bosses, Precision counted), 1% crit about 10.6 (a Fire crit plus Ignite is about 2.1 hits), 1% haste about 8, Intellect 0.38, Fire damage 0.92, spell piercing 2.1. Arcane and Frost have no profile yet.
+Chosen automatically with most points in Fire. Checked against MythicSim (16/32/3) and SixtySim at level 60. Per 1 spell damage: 1% hit about 14.7 (cap 17% vs raid bosses, Precision counted), 1% crit about 10.6 (a Fire crit plus Ignite is about 2.1 hits), 1% haste about 8, Intellect 0.38, Fire damage 0.92, spell piercing 2.1. With more points in Arcane than in Fire, the Arcane profile is used instead.
+
+## Arcane Mage
+Chosen automatically with most points in Arcane (the usual 32/16/3 Arcane-Fire build lands here). Checked against SixtySim (33/15/3, 32/16/3) and MythicSim (32/16/3) at level 60 against a raid boss. Per 1 spell damage: 1% hit about 15.4 (cap 17%, Precision counted), 1% haste about 12.3 at `/gm mana low`, 1% crit about 10.3 (Arcane Mind makes an Arcane crit 200%), Intellect about 0.9 (Arcane Blast turns 12% of it into spell damage a stack), Arcane damage 0.88 (Pyroblast and Fireball are the rest), spell piercing 2.6.
+
+- With no measurements the weights are for a raid boss at 60 (2.5 min fights, Arcane Blast stacks kept up) and for one mob your level below 60 (25 sec fights, 20 sec between them, a few stacks). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight instead; a dungeon pull counts Arcane Explosion and Flamestrike on trash.
+- Intellect, Spirit and mp5 are priced over how long one mana bar lasts in those fights. Once the Combat tab has 5 minutes of yours, your own fight length, downtime, spell mix and Arcane Blast uptime take over.
+- Intellect is worth less away from raids: fewer Arcane Blast stacks are up.
+
+## Frost Mage
+Chosen automatically with most points in Frost. Checked against SixtySim (17/0/34) and MythicSim (14/5/32) at level 60 against a raid boss. Per 1 spell damage: 1% hit about 16 (cap 17%, Precision counted; a miss also loses its Winter's Chill stack and proc chances), 1% haste about 11.7 at `/gm mana low`, 1% crit about 8.9 (Ice Shards makes a Frost crit 200%), Frost damage 0.86 (Arcane Missiles from Missile Barrage are the rest), spell piercing 2.3.
+
+- With no measurements the weights are for a raid boss at 60 (2.5 min fights) and for one mob your level below 60 (25 sec fights, 20 sec between them). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight instead.
+- Intellect, Spirit and mp5 are priced over how long one mana bar lasts in those fights, not a fixed 3 minutes. Once the Combat tab has 5 minutes of yours, your own fight length, downtime and spell mix take over.
+- At 60, hit only matters against raid bosses: Precision alone covers dungeon and same-level mobs.
+
+## Demonology Warlock
+Chosen automatically with most points in Demonology. The demon is priced as part of your damage: it uses your spell hit and crit and 10% of your spell power, so hit and crit count for both of you. Checked against MythicSim (2/31/18 Shadow), Wowhead and ConquestCapped at level 60 against a raid boss. Per 1 spell damage, Shadow variant (Succubus out): 1% crit about 10.2, 1% hit about 8.5 (cap 17%, Suppression counted), 1% haste about 6.2 at `/gm mana low`, Shadow damage 0.78, Fire 0.20. Fire variant (Imp out): 1% hit about 9.8, crit about 7.5, Fire damage 0.73.
+
+- The variant comes from the demon you have out, else from your talents (Improved Shadow Bolt / Improved Sayaad vs Improved Imp / Aftermath).
+- With no measurements the weights are for a raid boss at 60 and for one mob your level below 60 (your demon tanks, you DoT and Drain Life; the demon is about 40% of your damage at 30). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight instead.
+- Life Tap is your mana: Spirit adds to every tap, and solo the health you tap is a second bar, so Stamina is worth more than Spirit while leveling.
 
 ## Checked against sims
 Every damage profile's level 60 weights are compared with MythicSim's published stat weights (the Talents tab lists the numbers per spec). What that changed in 0.12:
@@ -96,6 +117,7 @@ Every damage profile's level 60 weights are compared with MythicSim's published 
 - Crit is valued with the crit you already have; spell hit by your real chance to land a spell.
 - Enhancement counts its spell damage (20-35% of the total), so spell damage and Intellect are worth more and the % shown on items is of all your damage.
 - Affliction: hit and haste worth less. Destruction: Shadow Bolt build by default, Fire build with Incinerate. Feral and Combat: hit, expertise and haste re-tuned.
+- Feral: Cat Form swings with your weapon's DPS, but Rip, Rake and Ferocious Bite don't use it, so 1 weapon DPS counts as 9.2 Attack Power (MythicSim), not 14. Weapons score lower for cats and the Character tab's weapon slice is smaller.
 - Sims assume short raid fights where mana hardly matters; `/gm mana low` matches them.
 
 ## Healing (shaman)

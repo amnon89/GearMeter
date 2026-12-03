@@ -2,11 +2,14 @@
 -- where they unticked "Record combat measurements" has calOn=false saved; recording must
 -- still happen, the Settings checkbox must be gone, and /gm log off must not stop it.
 GearMeterDB = { calOn = false }
+UpgradeScoutDB = { bags = false }  -- leftover pre-0.29 table: InitDB must neither read nor clear it
 local H = dofile("./harness.lua")
 local UI = H.uiMock()
 local A = __EC_ALL()
 local function ok(c, msg) if not c then error("run81 FAIL: " .. msg, 0) end end
 ok(GearMeterDB.calOn == nil, "a saved calOn=false survived load: " .. tostring(GearMeterDB.calOn))
+ok(type(UpgradeScoutDB) == "table" and UpgradeScoutDB.bags == false, "InitDB touched UpgradeScoutDB")
+ok(GearMeterDB.bags == true, "InitDB adopted UpgradeScoutDB settings")
 
 -- Settings (Overview tab): no "Record combat measurements" checkbox
 UI.slash("")

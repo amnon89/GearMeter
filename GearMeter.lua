@@ -39,13 +39,7 @@ do -- scoped: only InitDB reads these (main chunk's 200-local cap, see CLAUDE.md
   }
 
   function InitDB()
-    -- Rename migration (0.29): the addon was UpgradeScout. The client only loads a
-    -- SavedVariables file named after the addon folder (SavedVariables/GearMeter.lua),
-    -- and only the globals the .toc lists, so deploy copies the old UpgradeScout.lua
-    -- there and the .toc lists UpgradeScoutDB as a second entry so that copy's
-    -- table is read. Adopt it once; clearing it keeps it out of the next save.
-    if GearMeterDB == nil and type(UpgradeScoutDB) == "table" then GearMeterDB = UpgradeScoutDB end
-    UpgradeScoutDB = nil
+    -- Only GearMeterDB is saved (.toc). Pre-0.29 data from the old addon name is not migrated.
     GearMeterDB = GearMeterDB or {}
     for k, v in pairs(DEFAULTS) do
       if GearMeterDB[k] == nil then
@@ -1173,8 +1167,14 @@ PROFILES.feral = {
   defaultCaps = MeleeCaps,
   other = function() return 0.22, "Bleeds and ability base damage" end,
   agiCrit = 20, agiAP = 1, intCrit = 60,
+  -- #179: the paw keeps the weapon's DPS (MythicSim engine forms.rs), but only white swings
+  -- and Shred/Claw use it; Rip, Rake and Ferocious Bite don't. MythicSim Feral EP: weapon
+  -- damage 3.31 / Attack Power 0.36 = 9.2 AP per weapon DPS.
+  wdpsAP = 9.2,
+  wdpsWhy = "your paws swing with your weapon's DPS; Rip, Rake and Ferocious Bite don't use it (1 DPS = 9.2 AP)",
   weights = function(c, manaW)
-    local D, p = meleeBase(c, c.wdps)
+    local wAP = PROFILES.feral.wdpsAP
+    local D, p = meleeBase(c, c.wdps * wAP / 14)
     -- about 22% of a cat's damage (bleeds, ability base damage) doesn't grow with Attack Power
     D = D / 0.78; p = D / 100
     local ni, hotw = c.t("Natural Instinct"), c.t("Heart of the Wild")
@@ -1184,7 +1184,7 @@ PROFILES.feral = {
       str = 2 * (1 + 0.04 * hotw), ap = 1,
       agi = 1 + critPct / 20 + 2 * ARMOR_W,
       int = 15 * manaW * 0.3, spi = 0.02, mp5 = manaW * 8,
-      sta = 0.15, wdps = 14,
+      sta = 0.15, wdps = wAP,
       critp = critPct, critr = critPct / ratingPer(14, c.level),
       hitp = hitPct, hitr = hitPct / ratingPer(10, c.level),
       expp = hitPct * 0.97, expr = hitPct * 0.97 / ratingPer(10, c.level),
@@ -1248,6 +1248,300 @@ PROFILES.destruction = {
   talentHit = function(c) return c.t("Suppression") end,
 }
 
+-- Demonology Warlock. Spell bases and coefficients: Forever client rows (MythicSim engine data,
+-- 1.60.1); demon scaling: MythicSim pets.rs (10% of your spell power as the demon's spell power,
+-- 17% as its attack power, your full spell hit and crit, 8/17 of your spell hit as melee hit).
+-- Checked against MythicSim (a667dce84, 2/31/18 Shadow), Wowhead (Zephan) and ConquestCapped (Kir).
+-- Derivation and sources: docs/profile-drafts/demonology.md. Tables and helpers hang off the profile.
+PROFILES.demonology = {
+  name = "Demonology", class = "WARLOCK", tree = 2, unit = "spell power",
+  weapons = "caster", icon = "Spell_Shadow_Metamorphosis",
+  spSchool = 6, intCrit = 60.6,   -- school 6 = Shadow for GetSpellBonusDamage
+  -- The hit cap is the miss chance of the encounter the weights are for (as for Frost).
+  defaultCaps = function(level)
+    local prof = PROFILES.demonology
+    return { hit = prof.miss(level, prof.ctxFor(level, CalHook.For("demonology"))), exp = 0 }
+  end,
+  -- The demon's damage grows with your spell power, hit and crit, so this profile prices it itself
+  -- (and blends in the measured demon share through the spell mix). Weights() leaves D
+  -- alone for it (its WARLOCK demon division skips petInD profiles).
+  petInD = true,
+  -- What each kind of encounter looks like until the Combat tab has measured your own:
+  --   T, G, gapW  fight length, time out of combat before the next one, share of G spent refilling
+  --   miss        your spell miss chance before hit      mmiss  your demon's melee miss chance
+  --   aoe         Hellfire / Rain of Fire share           brand  share of Demonic Brand kept up
+  --   petUp       share of the fight your demon is out and attacking
+  --   ext         mana per sec from outside you (potions, runes, Judgement of Wisdom, regen)
+  --   hpTap       share of your health bar each fight spends on Life Tap and gets back in downtime
+  -- raid:    level 63 boss, 2.5 min, raid buffs; healers refill the health you tap.  (sims: 2 min)
+  -- dungeon: level 61-62 pull, 40 s; packs get Hellfire; no brand on fast trash.        (guess)
+  -- solo:    one mob your level, 30 s, 20 s between; your demon tanks; Drain Life fills from 30.
+  enc = {
+    raid    = { T = 150, G = 0,  gapW = 0,   miss = 17, mmiss = 8, aoe = 0,    brand = 1,   petUp = 1,   ext = 50, hpTap = 0 },
+    dungeon = { T = 40,  G = 15, gapW = 0.5, miss = 6,  mmiss = 6, aoe = 0.25, brand = 0.5, petUp = 0.9, ext = 20, hpTap = 0.15 },
+    solo    = { T = 30,  G = 20, gapW = 1,   miss = 4,  mmiss = 5, aoe = 0,    brand = 1,   petUp = 1,   ext = 0,  hpTap = 0.3, drain = true },
+  },
+  -- the Combat tab's source labels -> parts; anything else (wand, your own white hits, trinkets,
+  -- the Imp's Fire Shield) is "other": doesn't scale. The demon's are labeled "Pet melee" and
+  -- "Pet <spell>"; Demonic Brand is listed both ways, as the game may credit it to you or the demon.
+  -- Other warlock trees' spells count as the closest part (they scale with spell power too).
+  spells = {
+    ["Shadow Bolt"] = "sb", ["Death Coil"] = "sb", ["Shadowburn"] = "sb", ["Haunt"] = "sb",
+    ["Searing Pain"] = "sear", ["Incinerate"] = "sear", ["Conflagrate"] = "sear", ["Immolate"] = "imm",
+    ["Soul Fire"] = "sf", ["Corruption"] = "corr", ["Siphon Life"] = "corr", ["Unstable Affliction"] = "corr",
+    ["Bane of Agony"] = "bane", ["Bane of Doom"] = "bane", ["Curse of Agony"] = "bane", ["Curse of Doom"] = "bane",
+    ["Drain Life"] = "dl", ["Drain Soul"] = "dl", ["Hellfire"] = "hf", ["Hellfire Effect"] = "hf", ["Rain of Fire"] = "hf",
+    ["Seed of Corruption"] = "hf",
+    ["Pet melee"] = "pm", ["Pet Torment"] = "pm", ["Pet Shadow Bite"] = "pm", ["Pet Firebolt"] = "pf",
+    ["Pet Lash of Pain"] = "pl", ["Pet Demonic Brand"] = "brand", ["Demonic Brand"] = "brand",
+  },
+  -- Each part's base damage over its coefficient (spell-power units) at level 60. Client rows:
+  -- Shadow Bolt 268 / 0.857, Searing Pain 114 / 0.429, Immolate 158 / 0.20 + 55 / 0.13 a tick,
+  -- Soul Fire 439 / 1.0, Corruption 73 / 0.20, Bane of Doom 1742 / 4.0, Bane of Agony 46 / 0.133,
+  -- Drain Life 51 / 0.10. Demons, in YOUR spell power: Succubus swing (113 + 258 AP / 7) over
+  -- 0.17 x 2/14; Lash of Pain 50 / (0.429 x 0.10); Firebolt 45.2 / (0.571 x 0.10); Demonic Brand
+  -- 66.5 / 0.078. Lash and Firebolt add 10 x level x Demonic Knowledge/3 (the demon's own bonus).
+  B = { sb = 313, sear = 266, immD = 790, immT = 423, sf = 439, corr = 365, doom = 436, agony = 346,
+    dl = 510, hf = 2000, pm = 6171, pl = 1166, pf = 792, brand = 853 },
+  REF = { sb = 313, sear = 266, immD = 790, immT = 423, sf = 439, corr = 365, bane = 436, dl = 510,
+    hf = 2000, pm = 6171, pl = 1766, pf = 1392, brand = 853 },
+  -- Damage split on a raid boss at 60, 600 spell power, full talents, 2 min (a timeline built from
+  -- the client rows, checked against MythicSim's 2/31/18 Shadow fight log). Demon parts in PET.
+  SHADOW = { sb = 0.33, bane = 0.14, corr = 0.13, immD = 0.033, immT = 0.073, sear = 0.077 },
+  FIRE   = { sear = 0.315, immD = 0.061, immT = 0.097, sf = 0.132, corr = 0.096, bane = 0.102 },
+  PET    = { pm = 0.089, pl = 0.017, pf = 0.112, brandM = 0.109, brandI = 0.085 },
+
+  -- The demon that is out, if the game will say (nil otherwise: dismissed, dead, or no API).
+  demon = function()
+    if not (UnitExists and UnitCreatureFamily) then return nil end
+    local ok, ex = pcall(UnitExists, "pet")
+    if not ok or (issecretvalue and issecretvalue(ex)) or not ex then return nil end
+    local ok2, f = pcall(UnitCreatureFamily, "pet")
+    if not ok2 or (issecretvalue and issecretvalue(f)) or type(f) ~= "string" then return nil end
+    if f == "Sayaad" or f == "Incubus" then f = "Succubus" end
+    if f == "Succubus" or f == "Imp" or f == "Voidwalker" or f == "Felhunter" then return f end
+    return nil
+  end,
+
+  -- Which encounter: the gear context you score for with /gm contexts on, else raid at 60 and
+  -- solo below it (with the split off every fight is filed as "solo", so cal.ctx says nothing).
+  ctxFor = function(level, cal)
+    return (cal and DB.contexts and cal.ctx) or (((level or 0) >= 60) and "raid" or "solo")
+  end,
+  miss = function(level, ctx)
+    if (level or 0) < 60 and ctx == "raid" then return 6 end   -- a low-level "raid" is dungeon mobs
+    return (PROFILES.demonology.enc[ctx] or PROFILES.demonology.enc.solo).miss
+  end,
+  encounter = function(c)
+    local prof, cal = PROFILES.demonology, c.cal
+    local ctx = prof.ctxFor(c.level, cal)
+    local d = prof.enc[ctx] or prof.enc.solo
+    local e = { ctx = ctx }
+    for k, v in pairs(d) do e[k] = v end
+    if cal and (cal.fightLen or 0) > 0 then e.T = Mix(d.T, math.max(8, math.min(600, cal.fightLen)), cal.b or 0) end
+    if cal and cal.gap then e.G = Mix(d.G, math.max(0, math.min(180, cal.gap)), cal.b or 0) end
+    e.miss = prof.miss(c.level, ctx)
+    if (c.level or 0) < 60 and ctx == "raid" then e.mmiss = 6 end
+    return e
+  end,
+
+  -- Returns the damage shares (demon included), D (+1 spell power = +1/D of ALL your damage, demon
+  -- included), the Shadow and Fire parts of what spell power adds, the variant, the demon and the
+  -- demon's modeled share (before the measured mix: the Math tab shows it against the measured one).
+  parts = function(c, e)
+    local prof = PROFILES.demonology
+    local t, L, sp = c.t, c.level, math.max(c.sp or 0, 0)
+    local cal = c.cal
+    -- Variant: Fire = Imp out, Succubus sacrificed; Shadow = Succubus out, Imp sacrificed.
+    local live = prof.demon()
+    local lean = t("Improved Shadow Bolt") + t("Improved Sayaad") - t("Improved Imp") - t("Aftermath")
+    local fire
+    if live == "Imp" and t("Demonic Pact") > 0 then fire = true
+    elseif live == "Succubus" then fire = false
+    else fire = lean < 0 end
+    if cal and cal.schools and (cal.b or 0) >= 0.5 and (cal.schools.Fire or 0) > (cal.schools.Shadow or 0) + 0.2 then fire = true end
+    local demon = live or (fire and "Imp") or (L >= 20 and "Succubus") or (L >= 10 and "Voidwalker") or "Imp"
+
+    local lv = math.max(L, 8) / 60
+    local fo, fp = math.max(lv ^ 1.6, 0.03), lv ^ 1.2     -- own spell ranks / demon creature scaling
+    local dk = t("Demonic Knowledge") / 3
+    local B = prof.B
+    local base = { sb = B.sb * fo, sear = B.sear * fo, immD = B.immD * fo, immT = B.immT * fo, sf = B.sf * fo,
+      corr = B.corr * fo, bane = ((e.T >= 60 and L >= 60) and B.doom or B.agony) * fo, dl = B.dl * fo,
+      hf = B.hf * fo, pm = B.pm * fp, pl = B.pl * fp + 10 * L * dk, pf = B.pf * fp + 10 * L * dk,
+      brand = B.brand * lv }
+
+    -- the reference split, reshaped by the talents you actually have
+    local a = { sb = 0, sear = 0, immD = 0, immT = 0, sf = 0, corr = 0, bane = 0, dl = 0, hf = 0,
+      pm = 0, pl = 0, pf = 0, brand = 0, other = 0 }
+    for k, x in pairs(fire and prof.FIRE or prof.SHADOW) do a[k] = x end
+    local dsOn = t("Demonic Sacrifice") > 0 and t("Demonic Pact") > 0
+    local msch = (1 + 0.02 * t("Master Demonologist")) / 1.1 * (dsOn and 1 or 1 / 1.15)
+    local afp = ({ 0, 3, 7, 10 })[math.min(3, math.floor(t("Agonizing Flames"))) + 1] or 0
+    local afd = (1 + afp / 100) / 1.1
+    if fire then
+      a.sear = a.sear * msch * afd
+      a.immD = a.immD * msch * afd * (1 + 0.1 * t("Aftermath")) / 1.5
+      a.immT = a.immT * msch * afd
+      a.sf = a.sf * msch * afd * math.min(1, t("Decimation") / 2) * (L >= 48 and 1 or 0)
+    else
+      local isb = (1 + 0.01 * t("Improved Shadow Bolt")) / 1.05      -- 4% a rank, ~25% uptime
+      a.sb, a.corr, a.bane = a.sb * msch * afd * isb, a.corr * msch * isb, a.bane * msch * isb
+      a.sear = a.sear * afd * (t("Demonic Brand") > 0 and 1 or 0.25)
+      a.immD = a.immD * afd * (1 + 0.1 * t("Aftermath"))
+      a.immT = a.immT * afd
+    end
+    if L < 18 then a.sear = 0 end
+    local P = prof.PET
+    local up = (1 + 0.02 * t("Unholy Power")) / 1.1 * e.petUp
+    local br = t("Demonic Brand") / 3 * e.brand
+    if demon == "Imp" then
+      a.pf = P.pf * (1 + 0.1 * t("Improved Imp")) / 1.3 * up
+      a.brand = P.brandI * br * up
+    elseif demon == "Succubus" then
+      a.pm = P.pm * up
+      a.pl = (L >= 20 and P.pl or 0) * (1 + 0.1 * t("Improved Sayaad")) / 1.3 * up
+      a.brand = P.brandM * br * up
+    else                                                -- Voidwalker or Felhunter: melee only
+      a.pm = P.pm * ((demon == "Felhunter") and 0.74 or 0.34) * up
+      a.brand = P.brandM * br * up
+    end
+    -- the same split at your level and spell power: damage ~ (base + spell power)
+    for k, b in pairs(base) do a[k] = a[k] * (b + sp) / (prof.REF[k] + 600) end
+    -- solo: your demon tanks, you DoT and fill with the wand (below 30) or Drain Life (from 30)
+    if e.drain then
+      local fk = fire and "sear" or "sb"
+      local f = a[fk]
+      if L >= 30 then a.dl, a[fk] = 0.6 * f, 0.4 * f else a.other, a[fk] = 0.5 * f, 0.5 * f end
+    end
+    if e.aoe > 0 and L >= 30 then
+      local own = a.sb + a.sear + a.immD + a.immT + a.sf + a.corr + a.bane + a.dl
+      a.hf = e.aoe / (1 - e.aoe) * own * (fire and 1 or 0.8)
+    end
+    local tot = 0
+    for _, v in pairs(a) do tot = tot + v end
+    tot = math.max(tot, 1e-6)
+    local s = {}
+    for k, v in pairs(a) do s[k] = v / tot end
+    local petModel = s.pm + s.pl + s.pf + s.brand      -- the demon's share before any measured mix
+
+    -- your own mix, demon included, once the Combat tab has seen enough of it
+    if cal and cal.srcShare then
+      local meas, seen = { sb = 0, sear = 0, imm = 0, sf = 0, corr = 0, bane = 0, dl = 0, hf = 0,
+        pm = 0, pl = 0, pf = 0, brand = 0, other = 0 }, 0
+      for name, v in pairs(cal.srcShare) do
+        if type(v) == "number" then
+          local k = prof.spells[name] or "other"
+          meas[k] = meas[k] + v
+          seen = seen + v
+        end
+      end
+      if seen > 0.5 then
+        local split = (s.immD + s.immT > 0) and s.immD / (s.immD + s.immT) or 0.3
+        meas.immD, meas.immT, meas.imm = meas.imm * split, meas.imm * (1 - split), nil
+        for k, v in pairs(meas) do s[k] = Mix(s[k] or 0, v / seen, cal.b or 0) end
+      end
+    end
+
+    local inv, sh, fi = 0, 0, 0
+    for k, b in pairs(base) do
+      local x = (s[k] or 0) / (b + sp)
+      inv = inv + x
+      if k == "sb" or k == "corr" or k == "bane" or k == "dl" or (k == "brand" and demon ~= "Imp") then sh = sh + x
+      elseif k == "sear" or k == "immD" or k == "immT" or k == "sf" or k == "hf" or k == "brand" then fi = fi + x end
+    end
+    inv = math.max(inv, 1e-6)
+    return s, 1 / inv, sh / inv, fi / inv, fire, demon, petModel
+  end,
+
+  weights = function(c, manaW)
+    local prof = PROFILES.demonology
+    local t, L = c.t, c.level
+    local e = prof.encounter(c)
+    local s, D, shF, fiF, fire, demon, petModel = prof.parts(c, e)
+    local p = D / 100
+    local other = s.other or 0
+    local hn = c.hitNow or 0
+
+    -- Crit. Ruin: Shadow Bolt, Searing Pain, Immolate and Soul Fire crit for 200% at 5/5. DoT ticks
+    -- crit for 150% (Pandemic raises it). Your demon crits with your spell crit: its spells and
+    -- Demonic Brand for 150%, its swings for 200% (plus ~4% crit of its own). Agonizing Flames adds
+    -- 10% crit to Searing Pain, Malevolence 1% a rank to Shadow spells. Shadow variant: each Shadow
+    -- Bolt crit puts up Improved Shadow Bolt (+4% a rank to your Shadow damage for 12 s), so crit
+    -- also raises its uptime.
+    local cr, mal = c.crit or 0, t("Malevolence")
+    local afc = ({ 0, 3, 7, 10 })[math.min(3, math.floor(t("Agonizing Flames"))) + 1] or 0
+    local bR, bD = 0.5 * (1 + t("Ruin") / 5), 0.5 * (1 + t("Pandemic") / 3)
+    local function cm(b, x) return (cr + x < 100) and CritMul(b, cr + x) or 0 end
+    local m = math.max(0, e.miss - hn) / 100
+    local critFrac = s.sb * cm(bR, mal) + s.sear * cm(bR, afc) + (s.immD + s.immT + s.sf + s.hf) * cm(bR, 0)
+      + (s.corr + s.bane + s.dl) * cm(bD, mal) + (s.pl + s.brand) * cm(0.5, 0) + s.pf * cm(0.5, 4.4) + s.pm * cm(1, 4)
+    local I = t("Improved Shadow Bolt")
+    if I > 0 and s.sb > 0 then
+      local k = math.min(6, math.max(0.5, 2.4 * s.sb / 0.33))     -- Shadow Bolts per 12 s
+      local pc = math.min(0.99, (cr + mal) / 100 * (1 - m))
+      local U = 1 - (1 - pc) ^ k
+      local dU = k * (1 - pc) ^ (k - 1) * 0.01 * (1 - m)
+      local so = s.sb + s.corr + s.bane + s.dl
+      critFrac = critFrac + 100 * 0.04 * I * so * dU / (1 + 0.04 * I * U * so)
+    end
+    local critPct = p * critFrac
+
+    -- Hit, against this encounter's miss chance. Your demon uses your spell hit for its spells and
+    -- 8/17 of it as melee hit; Demonic Brand fires on the demon's hits that land. A missed DoT is
+    -- recast and costs about a cast (0.45 of its damage, as for Affliction). Past the miss chance
+    -- your own spells gain nothing, but the demon's swings still do until its melee cap.
+    local hitPct = 0
+    local own = s.sb + s.sear + s.immD + s.sf + s.hf + s.dl + 0.45 * (s.corr + s.bane + s.immT)
+      + s.pl + s.pf + (demon == "Imp" and s.brand or 0)
+    if hn < e.miss then hitPct = p * own / (1 - (e.miss - hn) / 100) end
+    local mm = e.mmiss - 8 / 17 * hn
+    if mm > 0 then
+      hitPct = hitPct + p * (s.pm + (demon ~= "Imp" and s.brand or 0)) * (8 / 17) / (1 - mm / 100 - 0.065)
+    end
+
+    -- Mana over one bar's horizon. Warlock mana comes from Life Tap (420 + Spirit a tap at 60):
+    -- Spirit adds to every tap (and, with Demonic Energies, to the Imp's), mp5 runs the horizon,
+    -- Intellect is 15 mana per bar. Solo, the health you tap is your second bar: Stamina refills it.
+    local pool = 30 * L + 1.2 * L * L
+    if UnitPowerMax then
+      local ok, v = pcall(UnitPowerMax, "player", 0)
+      if ok and not (issecretvalue and issecretvalue(v)) and type(v) == "number" and v > 0 then pool = v end
+    end
+    if c.gearDelta and c.gearDelta.int then pool = math.max(100, pool + 15 * c.gearDelta.int) end
+    local rate = 2.3 * L                                -- mana per sec while casting (145 in MythicSim's log)
+    local n = e.gapW > 0 and math.max(1, math.min(8, 2 * pool / (rate * e.T))) or 1
+    local H = n * (e.T + e.gapW * e.G)
+    local ilt = t("Improved Life Tap")
+    local perTap = ((L >= 56 and 420 or math.max(20, 7.5 * L)) + 100) * (1 + 0.1 * ilt)
+    local taps = math.max(0, (rate - e.ext) * n * e.T - pool) / perTap
+    local spiLT = 1 + ((demon == "Imp") and t("Demonic Energies") / 2 or 0)
+    local demb = 1 + 0.03 * t("Demonic Embrace")
+    -- haste: 1% more casts of your filler (DoT ticks, channels and the demon don't speed up),
+    -- and 1% more of the mana a bar's worth of fights costs
+    local filler = (fire and s.sear or s.sb) + s.dl
+    local hf = math.min(1.2, filler / 0.5)
+
+    local w = {
+      sp = 1, sp_Shadow = shF, sp_Fire = fiF,
+      int = 15 * manaW * (1 + 0.05 * t("Fel Vitality")) + critPct / ratingPer(60.6, L),
+      spi = manaW * (taps * (1 + 0.1 * ilt) * spiLT + 0.125 * n * e.gapW * e.G) + 0.02,
+      mp5 = manaW * H / 5,
+      sta = 0.2 * demb + manaW * 10 * demb * e.hpTap * n,
+      critp = critPct, critr = critPct / ratingPer(14, L),
+      hitp = hitPct, hitr = hitPct / ratingPer(10, L),
+      haster = math.max(0.3 * p * hf, p * hf - manaW * 0.01 * rate * n * e.T) / ratingPer(10, L),
+      pierce = p * 0.185 * (1 - other - s.pm - s.pl - s.pf - s.brand), armor = ARMOR_W * 0.5,   -- your demon doesn't pierce
+      wanddps = L < 60 and 0.6 or 0.2,
+      str = 0, agi = 0, ap = 0, wdps = 0, expp = 0, expr = 0,
+    }
+    -- third value: display/tests (Weights() reads x.pet for the demon note; x.model is absent here)
+    return w, D, { enc = e.ctx, T = e.T, G = e.G, bars = n, horizon = H, taps = taps, shares = s,
+      variant = fire and "fire" or "shadow", demon = demon, pet = petModel, petUsed = s.pm + s.pl + s.pf + s.brand }
+  end,
+  talentHit = function(c) return c.t("Suppression") end,   -- 1% a rank
+}
+
 -- Fire Mage. Checked against MythicSim (16/32/3) and SixtySim's Fire weights.
 PROFILES.fire = {
   name = "Fire Mage", class = "MAGE", tree = 2, unit = "spell power",
@@ -1278,6 +1572,443 @@ PROFILES.fire = {
     }, D
   end,
   talentHit = function(c) return 2 * c.t("Precision") end,
+}
+
+-- Frost Mage. Checked against SixtySim (WoWSims Forever engine 5a8f45e, 17/0/34, 26 Nov 2026),
+-- MythicSim (engine a667dce84, 14/5/32, 24-26 Nov 2026) and wowsims/forever's own test weights.
+-- Derivation and sources: docs/profile-drafts/frost.md. Its tables and helpers hang off the
+-- profile itself (no new top-level local).
+PROFILES.frost = {
+  name = "Frost Mage", class = "MAGE", tree = 3, unit = "spell power",
+  weapons = "caster", icon = "Spell_Frost_FrostBolt02",
+  spSchool = 5, intCrit = 59.5,   -- school 5 = Frost for GetSpellBonusDamage
+  -- The hit cap is the miss chance of the encounter the weights are for, so item hit past it
+  -- scores 0 there too (a dungeon pull at 60 is 6%, not a raid boss's 17%).
+  defaultCaps = function(level)
+    local prof = PROFILES.frost
+    return { hit = prof.miss(level, prof.ctxFor(level, CalHook.For("frost"))), exp = 0 }
+  end,
+  -- What each kind of encounter looks like until the Combat tab has measured your own:
+  --   T      fight length, sec            G     time out of combat before the next fight, sec
+  --   gapW   how much of G goes to getting back mana you will need (0 = every fight starts full)
+  --   miss   your spell miss chance before hit
+  --   frozen share of Frostbolts that land on a target held by Frost Nova (Frostbite adds to it)
+  --   lance  Ice Lance share added by those freezes      aoe   Blizzard share (packs)
+  -- raid:    one level 63 boss, 2.5 min (the sims run 1-3 min), raid buffs, can't be frozen: Shatter
+  --          only through Fingers of Frost charges. You start the fight full; Evocation is in play.
+  -- dungeon: a 5-man pull of level 61-62 mobs, 40 sec, some trash freezable, Blizzard on packs.
+  -- solo:    one mob of your level, 25 sec, then 20 sec of walking or drinking; freezable.
+  enc = {
+    raid    = { T = 150, G = 0,  gapW = 0,   miss = 17, frozen = 0,    lance = 0,    aoe = 0 },
+    dungeon = { T = 40,  G = 15, gapW = 0.5, miss = 6,  frozen = 0.05, lance = 0.03, aoe = 0.15 },
+    solo    = { T = 25,  G = 20, gapW = 1,   miss = 4,  frozen = 0.10, lance = 0.06, aoe = 0 },
+  },
+  -- the game meter's spell names -> the parts below; anything else (wand, Holy Smite off-hand,
+  -- trinket procs) is "other": damage that does not grow with spell power. Fireball and
+  -- Frostfire Bolt (leveling, hybrids) scale like Frostbolt but count as Fire.
+  spells = {
+    ["Frostbolt"] = "fb", ["Cone of Cold"] = "cc", ["Ice Lance"] = "il", ["Arcane Missiles"] = "am",
+    ["Blizzard"] = "bz", ["Arcane Explosion"] = "ae", ["Fire Blast"] = "fx", ["Scorch"] = "fx",
+    ["Fireball"] = "fi", ["Frostfire Bolt"] = "fi",
+  },
+
+  -- Which encounter the weights are for: the gear context you score for when solo, dungeon and
+  -- raid are kept apart (/gm contexts on), else raid at 60 and solo below it (the same split the
+  -- hit-cap defaults make). With the split off every fight is filed under "solo", so cal.ctx
+  -- says nothing about the encounter then. Measured fight length and downtime are blended in by
+  -- how much data there is (cal.b) either way.
+  ctxFor = function(level, cal)
+    return (cal and DB.contexts and cal.ctx) or (((level or 0) >= 60) and "raid" or "solo")
+  end,
+  miss = function(level, ctx)
+    if (level or 0) < 60 and ctx == "raid" then return 6 end   -- a low-level "raid" is dungeon mobs
+    return (PROFILES.frost.enc[ctx] or PROFILES.frost.enc.solo).miss
+  end,
+  encounter = function(c)
+    local prof, cal = PROFILES.frost, c.cal
+    local ctx = prof.ctxFor(c.level, cal)
+    local d = prof.enc[ctx] or prof.enc.solo
+    local e = { ctx = ctx }
+    for k, v in pairs(d) do e[k] = v end
+    if cal and (cal.fightLen or 0) > 0 then e.T = Mix(d.T, math.max(8, math.min(600, cal.fightLen)), cal.b or 0) end
+    if cal and cal.gap then e.G = Mix(d.G, math.max(0, math.min(180, cal.gap)), cal.b or 0) end
+    e.miss = prof.miss(c.level, ctx)
+    return e
+  end,
+
+  -- Your damage, split by spell. Each spell's own base is its base damage / its spell-power
+  -- coefficient (Forever client data via wowsims/forever): Frostbolt 475 / 0.814 at 60; Cone of
+  -- Cold 343 / (0.129 + 0.07 per Winter's Chill stack); Ice Lance 148 / 0.143; Arcane Missiles
+  -- 175 / 0.286 per missile; Blizzard 1168 / 0.336. Lower ranks scale with Frostbolt's.
+  -- Returns the shares, D (damage in spell-power units: +1 spell power = +1/D of your damage)
+  -- and the Arcane and Fire parts of what spell power adds.
+  parts = function(c, e)
+    local prof = PROFILES.frost
+    local L, sp = c.level, math.max(c.sp or 0, 0)
+    local fb = math.max(0.162 * L * L, 5.5 * L)    -- Frostbolt's base / coefficient by rank (fit, 8 to 60)
+    local sc = fb / 583
+    local wc, fof = c.t("Winter's Chill"), c.t("Fingers of Frost")
+    -- Cone of Cold goes out at 5 Winter's Chill stacks: a short fight wastes the last ones.
+    -- SixtySim's 20% share is for a 1 min fight (24 casts, factor 0.79).
+    local casts = e.T / 2.5
+    local fcc = math.min(1.25, math.max(0, (casts - 5) / casts) / 0.79)
+    local s = {
+      cc = 0.20 * wc / 5 * fcc,
+      il = c.t("Ice Lance") > 0 and (0.03 + 0.025 * fof + e.lance) or 0,
+      am = 0.135 * c.t("Missile Barrage") / 2,
+      bz = L >= 20 and e.aoe * (0.5 + 0.5 * c.t("Improved Blizzard") / 3) or 0,
+      ae = 0, fx = 0, fi = 0, other = 0,
+    }
+    s.fb = 1 - s.cc - s.il - s.am - s.bz
+    -- your own spell mix, once the Combat tab has seen enough of it (AoE grinding lands here)
+    local cal = c.cal
+    if cal and cal.srcShare then
+      local meas, seen = { fb = 0, cc = 0, il = 0, am = 0, bz = 0, ae = 0, fx = 0, fi = 0, other = 0 }, 0
+      for name, v in pairs(cal.srcShare) do
+        if type(v) == "number" then
+          local k = prof.spells[name] or "other"
+          meas[k] = meas[k] + v
+          seen = seen + v
+        end
+      end
+      if seen > 0.5 then
+        for k, v in pairs(meas) do s[k] = Mix(s[k] or 0, v / seen, cal.b or 0) end
+      end
+    end
+    local base = { fb = fb, cc = 343 * sc / (0.129 + 0.07 * wc), il = 1038 * sc, am = 612 * sc,
+      bz = 3476 * sc, ae = 1750 * sc, fx = 1040 * sc, fi = fb }
+    local inv, arc, fire = 0, 0, 0
+    for k, b in pairs(base) do
+      local x = (s[k] or 0) / (b + sp)
+      inv = inv + x
+      if k == "am" or k == "ae" then arc = arc + x elseif k == "fx" or k == "fi" then fire = fire + x end
+    end
+    inv = math.max(inv, 1e-6)
+    return s, 1 / inv, arc / inv, fire / inv
+  end,
+
+  weights = function(c, manaW)
+    local prof = PROFILES.frost
+    local L = c.level
+    local e = prof.encounter(c)
+    local s, D, arc, fire = prof.parts(c, e)
+    local p = D / 100
+    local other = s.other or 0
+
+    -- Crit. Ice Shards: a Frost crit hits for 200% at 5/5 (Arcane Missiles stay at 150% unless
+    -- Arcane Mind). Fingers of Frost charges count the target as Frozen, so Shatter's +50% crit
+    -- reaches some casts even on a boss: SixtySim's 17/0/34 log shows Frostbolt +11, Cone of
+    -- Cold +9.4, Ice Lance +50, Arcane Missiles +15 points of crit over the sheet. Solo, Frost
+    -- Nova and Frostbite freezes add to it. More crit already means each extra 1% adds less
+    -- (CritMul), and a spell past 100% gains nothing.
+    local sh = c.t("Shatter") / 3
+    local fofU = c.t("Fingers of Frost") > 0 and math.min(3, Uptime(c, "Fingers of Frost", 0.15) / 0.15) or 0
+    local fz = e.frozen * (1 + 0.4 * c.t("Frostbite"))
+    local bF = 0.5 * (1 + 0.2 * c.t("Ice Shards"))
+    local bA = 0.5 * (1 + 0.2 * c.t("Arcane Mind"))
+    local cr = c.crit or 0
+    local function cm(b, x) return (cr + x < 100) and CritMul(b, cr + x) or 0 end
+    local critPct = p * (s.fb * cm(bF, sh * (11 * fofU + 50 * fz)) + s.cc * cm(bF, 9.4 * sh * fofU)
+      + s.il * cm(bF, 50 * sh + 2 * c.t("Incineration"))
+      + s.am * cm(bA, 15 * sh * fofU + 2 * c.t("Arcane Impact"))
+      + s.bz * cm(bF, 0) + s.ae * cm(bA, 2 * c.t("Arcane Impact")) + s.fx * cm(0.5, 2 * c.t("Incineration"))
+      + s.fi * cm(0.5, 0))
+      + manaW * 10 * c.t("Master of Elements") * (1 - arc)      -- Fire/Frost crits refund mana (Fire tree)
+
+    -- Hit, against this encounter's own miss chance (17% raid boss, 6% dungeon, 4% your level).
+    -- A Frostbolt that misses also adds no Winter's Chill stack, grants no Fingers of Frost and no
+    -- Missile Barrage: the procs' net gain over the Frostbolt time they replace comes with it
+    -- (Cone of Cold 66%, Ice Lance 53%, Arcane Missiles 30% of their damage). Past the miss
+    -- chance hit is worth nothing.
+    local hn = c.hitNow or 0
+    local hitPct = 0
+    if hn < e.miss then
+      hitPct = p / (1 - (e.miss - hn) / 100) * (1 - other) * (1 + 0.66 * s.cc + 0.53 * s.il + 0.30 * s.am)
+    end
+
+    -- Mana, priced over how long one mana bar lasts in this encounter instead of a fixed 3 min.
+    -- Raid: one fight of T seconds, started full. Solo/dungeon: n fights per bar (bar / what a
+    -- fight costs), each followed by gapW x G seconds of downtime that refills it. Intellect is
+    -- 15 mana per bar (Evocation refills the bar once per 8 min, half counted for Intellect, half
+    -- for Spirit). mp5 runs the whole horizon; Spirit runs out of combat and, with Mage Armor
+    -- (50%) and Arcane Meditation (17% a point), while casting.
+    local pool = 30 * L + 1.2 * L * L                -- a mage's bar by level, when the game won't say
+    if UnitPowerMax then
+      local ok, v = pcall(UnitPowerMax, "player", 0)
+      if ok and not (issecretvalue and issecretvalue(v)) and type(v) == "number" and v > 0 then pool = v end
+    end
+    if c.gearDelta and c.gearDelta.int then pool = math.max(100, pool + 15 * c.gearDelta.int) end
+    local rate = 1.8 * L * (1 - 0.05 * c.t("Frost Channeling")) * (1 - 0.02 * c.t("Arcane Concentration"))
+      * (1 + 0.5 * s.bz)                             -- mana per sec while casting (108 at 60, SixtySim)
+    local n = e.gapW > 0 and math.max(1, math.min(8, pool / (rate * e.T))) or 1
+    local H = n * (e.T + e.gapW * e.G)
+    local evo = 0
+    if L >= 20 then
+      evo = (e.gapW > 0) and math.min(1, H / 480) or math.min(1, math.max(0, (e.T - 60) / 120))
+    end
+    local armor = (KnowsSpell("Mage Armor") or L >= 60) and ((e.ctx == "solo") and 0.25 or 0.5) or 0
+    local castRegen = math.min(1, armor + 0.5 * c.t("Arcane Meditation") / 3)
+    local SPI = 0.125                                 -- mana per sec per Spirit (Classic mage rate)
+
+    local w = {
+      sp = 1, sp_Frost = 1 - arc - fire, sp_Arcane = arc, sp_Fire = fire,
+      int = (1 + 0.02 * c.t("Arcane Mind")) * (15 * manaW * (1 + 0.5 * evo) + critPct / ratingPer(59.5, L)),
+      spi = manaW * (SPI * n * (castRegen * e.T + e.gapW * e.G) + 8 * evo) + 0.02,
+      mp5 = manaW * H / 5, sta = 0.1,
+      critp = critPct, critr = critPct / ratingPer(14, L),
+      hitp = hitPct, hitr = hitPct / ratingPer(10, L),
+      -- haste: 1% more casts is 1% more damage, and 1% more of the mana a bar's worth of fights costs
+      haster = math.max(0.3 * p, p * (1 - other) - manaW * 0.01 * rate * n * e.T) / ratingPer(10, L),
+      pierce = p * 0.185 * (1 - other), armor = ARMOR_W * 0.5,
+      wanddps = L < 60 and 0.4 or 0.1,
+      str = 0, agi = 0, ap = 0, wdps = 0, expp = 0, expr = 0,
+    }
+    -- third value: for display/tests only (Weights() only reads x.model, which is absent here)
+    return w, D, { enc = e.ctx, T = e.T, G = e.G, bars = n, horizon = H, shares = s }
+  end,
+  talentHit = function(c) return 2 * c.t("Precision") end,   -- 2/4/6% to every school since Oct 28
+}
+
+-- Arcane Mage. Checked against SixtySim (WoWSims Forever, 33/15/3 and 32/16/3, 26 Nov 2026) and
+-- MythicSim (engine a667dce84, 32/16/3, 24-27 Nov 2026). Derivation: docs/profile-drafts/arcane.md.
+-- Its tables and helpers hang off the profile itself (no new top-level local).
+PROFILES.arcane = {
+  name = "Arcane Mage", class = "MAGE", tree = 1, unit = "spell power",
+  weapons = "caster", icon = "Spell_Holy_MagicalSentry",
+  spSchool = 7, intCrit = 59.5,   -- school 7 = Arcane for GetSpellBonusDamage
+  -- The hit cap is the miss chance of the encounter the weights are for (as in PROFILES.frost).
+  defaultCaps = function(level)
+    local prof = PROFILES.arcane
+    return { hit = prof.miss(level, prof.ctxFor(level, CalHook.For("arcane"))), exp = 0 }
+  end,
+  -- What each kind of encounter looks like until the Combat tab has measured your own:
+  --   T      fight length, sec            G     time out of combat before the next fight, sec
+  --   gapW   how much of G goes to getting back mana you will need (0 = every fight starts full)
+  --   miss   your spell miss chance before hit
+  --   abUp   share of the fight the Arcane Blast buff is up   stk  its stacks while it is up
+  --   aoe    Arcane Explosion share      fs  Flamestrike share     opener  Frostbolt share (slow)
+  --   pyro   how often you open with a Pyroblast cast before the pull (1 = every fight)
+  -- raid:    one level 63 boss, 2.5 min, four stacks kept up (SixtySim: buff up 91% of the fight)
+  -- dungeon: 5-man pulls of level 61-62 mobs, 40 sec; trash is Arcane Explosion and Flamestrike
+  -- party:   a group outdoors, 20 sec fights, some Arcane Explosion (no context records it yet)
+  -- solo:    one mob of your level, 25 sec, then 20 sec of walking or drinking; 1-3 Arcane Blasts
+  --          and let the stacks drop (Icy Veins leveling), Frostbolt to slow
+  -- Values are guesses except raid abUp (SixtySim log) and the miss chances. See arcane.md, sec. 4.
+  enc = {
+    raid    = { T = 150, G = 0,  gapW = 0,   miss = 17, abUp = 0.91, stk = 3.4, aoe = 0,    fs = 0,    opener = 0,    pyro = 1 },
+    dungeon = { T = 40,  G = 15, gapW = 0.5, miss = 6,  abUp = 0.5,  stk = 3.0, aoe = 0.40, fs = 0.10, opener = 0,    pyro = 0.3 },
+    party   = { T = 20,  G = 10, gapW = 0.5, miss = 4,  abUp = 0.6,  stk = 2.5, aoe = 0.20, fs = 0,    opener = 0.04, pyro = 0 },
+    solo    = { T = 25,  G = 20, gapW = 1,   miss = 4,  abUp = 0.7,  stk = 2.2, aoe = 0,    fs = 0,    opener = 0.08, pyro = 0 },
+  },
+  -- the game meter's spell names -> the parts below; anything else (wand, Holy Smite off-hand,
+  -- trinket procs, Frost Nova) is "other": damage that does not grow with spell power
+  spells = {
+    ["Arcane Blast"] = "ab", ["Arcane Missiles"] = "am", ["Arcane Wrath"] = "aw", ["Arcane Explosion"] = "ae",
+    ["Pyroblast"] = "py", ["Fire Blast"] = "fx", ["Scorch"] = "fx", ["Fireball"] = "fbl", ["Ignite"] = "ig",
+    ["Flamestrike"] = "fs", ["Frostbolt"] = "fr", ["Blizzard"] = "bz", ["Cone of Cold"] = "cc",
+  },
+
+  -- Which encounter the weights are for: the gear context you score for when solo, dungeon and
+  -- raid are kept apart (/gm contexts on), else raid at 60 and solo below it. With the split off
+  -- every fight is filed under "solo", so cal.ctx says nothing about the encounter then. The
+  -- party row takes effect once a party context records fights. Measured fight length and
+  -- downtime are blended in by how much data there is (cal.b) either way.
+  ctxFor = function(level, cal)
+    return (cal and DB.contexts and cal.ctx) or (((level or 0) >= 60) and "raid" or "solo")
+  end,
+  miss = function(level, ctx)
+    if (level or 0) < 60 and ctx == "raid" then return 6 end   -- a low-level "raid" is dungeon mobs
+    return (PROFILES.arcane.enc[ctx] or PROFILES.arcane.enc.solo).miss
+  end,
+  encounter = function(c)
+    local prof, cal = PROFILES.arcane, c.cal
+    local ctx = prof.ctxFor(c.level, cal)
+    local d = prof.enc[ctx] or prof.enc.solo
+    local e = { ctx = ctx }
+    for k, v in pairs(d) do e[k] = v end
+    if cal and (cal.fightLen or 0) > 0 then e.T = Mix(d.T, math.max(8, math.min(600, cal.fightLen)), cal.b or 0) end
+    if cal and cal.gap then e.G = Mix(d.G, math.max(0, math.min(180, cal.gap)), cal.b or 0) end
+    e.miss = prof.miss(c.level, ctx)
+    return e
+  end,
+
+  -- Your mana bar and your Intellect as the character sheet shows them (Arcane Mind included),
+  -- secret-safe, with a by-level guess when the game won't say. A set comparison moves both by
+  -- the set's Intellect (x Arcane Mind; 15 mana a point).
+  stats = function(c)
+    local L = c.level
+    local pool, int = 30 * L + 1.2 * L * L, 1.6 * L + 0.075 * L * L
+    if UnitPowerMax then
+      local ok, v = pcall(UnitPowerMax, "player", 0)
+      if ok and not (issecretvalue and issecretvalue(v)) and type(v) == "number" and v > 0 then pool = v end
+    end
+    if UnitStat then
+      local ok, _, v = pcall(UnitStat, "player", 4)
+      if ok and not (issecretvalue and issecretvalue(v)) and type(v) == "number" and v > 0 then int = v end
+    end
+    local d = c.gearDelta and c.gearDelta.int
+    if d then
+      local gi = d * (1 + 0.02 * c.t("Arcane Mind"))
+      int = math.max(0, int + gi)
+      pool = math.max(100, pool + 15 * gi)
+    end
+    return pool, int
+  end,
+
+  -- Your damage, split by spell. Each spell's own base is its base damage / its spell-power
+  -- coefficient (Forever client data via wowsims/forever and wowfdb): Arcane Blast 236 / 0.429,
+  -- Arcane Missiles 175 / 0.286 a missile, Arcane Wrath (451 + 5% of your mana) / 1.0, Pyroblast
+  -- 795 / 1.15, Fire Blast 453 / 0.429, Arcane Explosion 248.5 / 0.143. Lower ranks follow the
+  -- Frost draft's Frostbolt fit; Arcane Wrath has its own rank table.
+  -- abI is the spell damage one point of sheet Intellect gives through Arcane Blast's stacks.
+  -- Returns the shares, D (damage in spell-power units: +1 spell power = +1/D of your damage)
+  -- and the Arcane, Fire, Frost and Arcane Wrath parts of what spell power adds.
+  parts = function(c, e, pool, int, abI)
+    local prof = PROFILES.arcane
+    local L = c.level
+    local sc = math.max(0.162 * L * L, 5.5 * L) / 583
+    local mb = c.t("Missile Barrage")
+    local abT = c.t("Arcane Blast") > 0 and L >= 20
+    local awT = c.t("Arcane Wrath") > 0 and L >= 25
+    local pyT = c.t("Pyroblast") > 0 and L >= 20
+    local s = { am = 0, ab = 0, aw = 0, ae = 0, py = 0, fx = 0, fbl = 0, ig = 0, fs = 0, fr = 0, bz = 0, cc = 0, other = 0 }
+    local aoe = (L >= 14) and e.aoe or 0
+    local fs = (L >= 16) and e.fs or 0
+    -- Single target (SixtySim 1 min, Holy Smite taken out): Arcane Missiles on Missile Barrage
+    -- 35.7%, Arcane Wrath 26.3%, the pre-pull Pyroblast 4.4% (one cast, so less in longer fights),
+    -- Arcane Blast the rest. Past 1 min mana runs short and Fireball fills at four stacks (SixtySim
+    -- Arcane share 0.94 -> 0.85). Heating Up (Icy Veins' build) adds Fire Blast on cooldown and a
+    -- Pyroblast every third stack. Without Arcane Blast, Missile Barrage procs only from
+    -- Fireball/Frostbolt/Wrath (13.5%, as for Frost) and Frostbolt is the filler.
+    s.am = (L >= 8) and (0.05 + (abT and 0.307 or 0.085) * mb / 2) or 0
+    s.aw = awT and 0.263 or 0
+    local pre = pyT and 0.044 * e.pyro * math.min(1, 60 / e.T) or 0
+    s.py = pre
+    s.fbl = abT and 0.10 * math.max(0, math.min(1, (e.T - 60) / 60)) or 0
+    s.fx = 0.005
+    if pyT and c.t("Heating Up") > 0 then s.fx = s.fx + 0.06; s.py = s.py + 0.10 end
+    s.fr = e.opener
+    local rest = math.max(0, 1 - s.am - s.aw - s.py - s.fbl - s.fx - s.fr)
+    if abT then s.ab = rest else s.fr = s.fr + rest end
+    local st = 1 - aoe - fs                         -- packs: Arcane Explosion and Flamestrike first
+    for key, v in pairs(s) do s[key] = v * st end
+    s.ae, s.fs = aoe, fs
+    pre = pre * st
+    -- your own spell mix, once the Combat tab has seen enough of it (AoE grinding lands here)
+    local cal = c.cal
+    if cal and cal.srcShare then
+      local meas, seen = { am = 0, ab = 0, aw = 0, ae = 0, py = 0, fx = 0, fbl = 0, ig = 0, fs = 0, fr = 0, bz = 0, cc = 0, other = 0 }, 0
+      for name, v in pairs(cal.srcShare) do
+        if type(v) == "number" then
+          local key = prof.spells[name] or "other"
+          meas[key] = meas[key] + v
+          seen = seen + v
+        end
+      end
+      if seen > 0.5 then
+        for key, v in pairs(meas) do s[key] = Mix(s[key] or 0, v / seen, cal.b or 0) end
+        pre = math.min(pre, s.py)
+      end
+    end
+    local wb = (L >= 60 and 451) or (L >= 48 and 300 + 2.4 * (L - 48)) or (L >= 36 and 187 + 2.3 * (L - 36))
+      or (120 + 1.4 * math.max(0, L - 25))           -- Arcane Wrath ranks 1-4 (25/36/48/60), + per level
+    local base = { ab = 550 * sc, am = 612 * sc, aw = wb + 0.05 * pool, ae = 1738 * sc, py = 691 * sc,
+      fx = 1056 * sc, fbl = 620 * sc, ig = 620 * sc, fs = 2000 * sc, fr = 583 * sc, bz = 3476 * sc, cc = 2659 * sc }
+    -- spell damage while you fight: the sheet, plus what the Arcane Blast stacks give
+    local sp = math.max(c.sp or 0, 0) + abI * int
+    local inv, arc, fire, frost, aw = 0, 0, 0, 0, 0
+    for key, b in pairs(base) do
+      local x = (s[key] or 0) / (b + sp)
+      inv = inv + x
+      if key == "ab" or key == "am" or key == "aw" or key == "ae" then arc = arc + x
+      elseif key == "py" or key == "fx" or key == "fbl" or key == "ig" or key == "fs" then fire = fire + x
+      else frost = frost + x end
+      if key == "aw" then aw = x end
+    end
+    inv = math.max(inv, 1e-6)
+    s.pre = pre                                      -- the pre-pull Pyroblast: haste doesn't add it
+    return s, 1 / inv, arc / inv, fire / inv, frost / inv, aw / inv
+  end,
+
+  weights = function(c, manaW)
+    local prof = PROFILES.arcane
+    local L = c.level
+    local e = prof.encounter(c)
+    local pool, int = prof.stats(c)
+    -- Arcane Blast: each stack is 12% of your Intellect as spell damage for every spell, 18 sec
+    -- from the first stack. Average stacks = stacks while up x measured uptime (Combat tab).
+    local abR = (L >= 20) and c.t("Arcane Blast") or 0   -- 1 with the talent; rescaled if the 12% changes
+    local stacks = (abR > 0) and e.stk * Uptime(c, "Arcane Blast", e.abUp) or 0
+    local abI = 0.12 * abR * stacks
+    local s, D, arc, fire, frost, awF = prof.parts(c, e, pool, int, abI)
+    local p = D / 100
+    local other = s.other or 0
+
+    -- Crit. Arcane Mind: an Arcane crit hits for 200% at 5/5. Fire crits hit for 150% and Ignite
+    -- adds 40% of that (as in PROFILES.fire). Incineration adds 2% a point to Arcane Blast and Fire
+    -- Blast. The sheet's Arcane crit holds Arcane Impact, which Fire spells don't get (Critical Mass
+    -- instead). Pyroblast's DoT and Flamestrike's burn don't crit. With Heating Up a Fire Blast
+    -- crit is a second stack, worth half a crit more. More crit already means each 1% adds less.
+    local cr = c.crit or 0
+    local bA = 0.5 * (1 + 0.2 * c.t("Arcane Mind"))
+    local bF = 0.5 + 1.5 * 0.08 * c.t("Ignite")
+    local inc = 2 * c.t("Incineration")
+    local crF = cr - 2 * c.t("Arcane Impact") + 2 * c.t("Critical Mass")
+    local hu = (c.t("Heating Up") > 0 and c.t("Pyroblast") > 0) and 0.5 or 0
+    local function cm(b, x) return (x < 100) and CritMul(b, math.max(x, 0)) or 0 end
+    local critPct = p * (s.ab * cm(bA, cr + inc) + s.am * cm(bA, cr) + s.aw * cm(bA, cr) + s.ae * cm(bA, cr)
+      + s.py * 0.73 * cm(bF, crF) + s.fx * cm(bF + hu, crF + inc) + s.fbl * cm(bF, crF) + s.fs * 0.5 * cm(bF, crF)
+      + (s.fr + s.bz + s.cc) * cm(0.5, cr))
+      + manaW * 10 * c.t("Master of Elements") * fire          -- Fire crits refund mana (3-target build)
+
+    -- Hit, against this encounter's own miss chance (17% raid boss, 6% dungeon, 4% your level).
+    -- A missed Arcane Blast still adds its stack and rolls Missile Barrage (SixtySim), so only the
+    -- procs from spells that must land are lost with the miss: Wrath/Fireball's share (1/8 of the
+    -- procs with Arcane Blast, all of them without), at the 76% net gain of a free Missiles channel.
+    local hn = c.hitNow or 0
+    local hitPct = 0
+    if hn < e.miss then
+      local landed = (abR > 0) and 0.125 or 1
+      hitPct = p / (1 - (e.miss - hn) / 100) * (1 - other) * (1 + 0.76 * s.am * landed)
+    end
+
+    -- Mana, priced over how long one mana bar lasts in this encounter (as in PROFILES.frost).
+    -- Arcane burns more per second than Frost: each Arcane Blast stack adds the base cost again,
+    -- and Arcane Explosion is cast every global cooldown. Mage Armor (50%, from 34) and Arcane
+    -- Meditation (17% a point) keep up to all of your Spirit regen running while you cast.
+    local rate = L * (1.8 + 0.5 * stacks) * (1 - 0.02 * c.t("Arcane Concentration")) * (1 + s.ae + 0.5 * s.fs)
+    local n = e.gapW > 0 and math.max(1, math.min(8, pool / (rate * e.T))) or 1
+    local H = n * (e.T + e.gapW * e.G)
+    local evo = 0
+    if L >= 20 then
+      evo = (e.gapW > 0) and math.min(1, H / 480) or math.min(1, math.max(0, (e.T - 60) / 120))
+    end
+    local armor = (KnowsSpell("Mage Armor") or L >= 60) and 0.5 or 0
+    local castRegen = math.min(1, armor + 0.5 * c.t("Arcane Meditation") / 3)
+    local SPI = 0.125                                 -- mana per sec per Spirit (6.25 + Spirit/8)
+    local intMul = 1 + 0.02 * c.t("Arcane Mind")
+
+    local w = {
+      sp = 1, sp_Arcane = arc, sp_Fire = fire, sp_Frost = frost,
+      -- Intellect: mana (15 a point, Evocation half counted), crit (59.5 a 1%), Arcane Blast's
+      -- stacks (abI spell damage a point) and Arcane Wrath (5% of the 15 mana = 0.75 spell damage
+      -- on Wrath only), all x Arcane Mind's +10% Intellect
+      int = intMul * (15 * manaW * (1 + 0.5 * evo) + critPct / ratingPer(59.5, L) + abI + 0.75 * awF),
+      spi = manaW * (SPI * n * (castRegen * e.T + e.gapW * e.G) + 8 * evo) + 0.02,
+      mp5 = manaW * H / 5, sta = 0.1,
+      critp = critPct, critr = critPct / ratingPer(14, L),
+      hitp = hitPct, hitr = hitPct / ratingPer(10, L),
+      -- haste: 1% more casts (not the pre-pull Pyroblast), and 1% more of the mana they cost
+      haster = math.max(0.3 * p, p * (1 - other) * (1 - (s.pre or 0)) - manaW * 0.01 * rate * n * e.T) / ratingPer(10, L),
+      pierce = p * 0.185 * (1 - other), armor = ARMOR_W * 0.5,
+      wanddps = L < 60 and 0.4 or 0.1,
+      str = 0, agi = 0, ap = 0, wdps = 0, expp = 0, expr = 0,
+    }
+    -- third value: for display/tests only (Weights() only reads x.model, which is absent here)
+    return w, D, { enc = e.ctx, T = e.T, G = e.G, bars = n, horizon = H, shares = s,
+      stacks = stacks, abInt = abI, int = int, pool = pool }
+  end,
+  talentHit = function(c) return 2 * c.t("Precision") end,   -- 2/4/6% to every school since Oct 28
 }
 
 PROFILES.combat = {
@@ -1360,7 +2091,7 @@ PROFILES.beastmastery = {
 }
 
 for k, p in pairs(PROFILES) do p.key = k end
-local ORDER = { "enhancement", "enhtank", "healing", "protection", "elemental", "feral", "affliction", "destruction", "combat", "beastmastery", "fire" }
+local ORDER = { "enhancement", "enhtank", "healing", "protection", "elemental", "feral", "affliction", "demonology", "destruction", "combat", "beastmastery", "arcane", "fire", "frost" }
 
 local function CharKey()
   return (UnitName("player") or "?") .. "-" .. (GetRealmName and GetRealmName() or "?")
@@ -1381,11 +2112,11 @@ do -- scoped: only ActiveProfile reads these (main chunk's 200-local cap, see CL
   local AUTO = {
     SHAMAN  = { "elemental", "enhancement", "healing" },
     DRUID   = { "feral", "feral", "feral" },
-    WARLOCK = { "affliction", "affliction", "destruction" },
+    WARLOCK = { "affliction", "demonology", "destruction" },
     ROGUE   = { "combat", "combat", "combat" },
     HUNTER  = { "beastmastery", "beastmastery", "beastmastery" },
     WARRIOR = { false, false, "protection" },   -- Arms and Fury have no profile yet
-    MAGE    = { false, "fire", false },         -- Arcane and Frost have no profile yet
+    MAGE    = { "arcane", "fire", "frost" },
   }
 
   -- Equipped gear leans healer: healing + Intellect + mp5 outweigh AP + Strength +
@@ -1759,7 +2490,7 @@ do -- scoped: only Weights reads these (main chunk's 200-local cap, see CLAUDE.m
       if manaAuto then
         notes[#notes + 1] = { "How much mana limits you", DB.manaCare / 0.03, cal.care / 0.03, manaW / 0.03 }
       end
-      for _, b in ipairs({ { "Shield Block", 0.7 }, { "Flurry", 0.6 }, { "Heating Up", 0.5 }, { "Lightning Shield", 0.5 } }) do
+      for _, b in ipairs({ { "Shield Block", 0.7 }, { "Flurry", 0.6 }, { "Heating Up", 0.5 }, { "Fingers of Frost", 0.15 }, { "Lightning Shield", 0.5 } }) do
         local u = cal.buffs and cal.buffs[b[1]]
         if u and math.abs(u - b[2]) >= 0.05 then
           notes[#notes + 1] = { b[1] .. " up", b[2], u, Mix(b[2], u, cal.b or 0) }
@@ -1781,10 +2512,12 @@ do -- scoped: only Weights reads these (main chunk's 200-local cap, see CLAUDE.m
         end
       end
       -- a warlock's demon: its damage doesn't grow with your gear, so every item is a smaller % of the total
+      -- (a profile that prices its demon itself, petInD, blends the measured share into its own mix)
       if prof.class == "WARLOCK" and cal.pet and cal.pet > 0.005 then
-        local used = Mix(0, cal.pet, cal.b)
-        D = D / (1 - math.min(used, 0.8))
-        notes[#notes + 1] = { "Demon's share of your damage", 0, cal.pet, used }
+        local model = (prof.petInD and x and x.pet) or 0
+        local used = Mix(model, cal.pet, cal.b)
+        if not prof.petInD then D = D / (1 - math.min(used, 0.8)) end
+        notes[#notes + 1] = { "Demon's share of your damage", model, cal.pet, used }
       end
       if x and x.model and cal.spell then notes[#notes + 1] = { "Spells' share of your damage", x.model, cal.spell, x.spell } end
       if prof.petShare and cal.pet then
@@ -2809,7 +3542,7 @@ local INFO = {
       { "Improved Scorch", 3, "Fire Vulnerability; multiplies everything" },
     },
     notes = {
-      "Chosen automatically with most points in Fire (or /gm profile fire). Arcane and Frost have no profile yet.",
+      "Chosen automatically with most points in Fire (or /gm profile fire). With more points in Arcane than in Fire, the Arcane profile is used instead.",
       "Damage base = spell power + 7 x level (an estimate of your spells' base damage, in spell power).",
       "Crit: a Fire crit hits for 150% and Ignite adds 40% of that, so a crit is about 2.1 normal hits.",
       "Hit: a miss also loses its Ignite and its Heating Up stack, so 1% hit is worth about 20% more than 1% of your damage.",
@@ -2818,6 +3551,62 @@ local INFO = {
       "Checked against MythicSim (16/32/3) and SixtySim at 60: per 1 spell damage, 1% hit 12.8-15.3, 1% crit 10.6-11.7, Intellect 0.29-0.47, Fire damage 0.88-0.96, spell piercing 2.2-3.9. Sims assume short raid fights; /gm mana low matches that.",
       "Hit cap: 4% while leveling (mobs your level). At level 60 it is 17% for raid bosses (level 63). Each 1% hit is worth 1 / your chance to land a spell, so it is worth more the further you are from the cap.",
       "Not modeled: Combustion, Frostfire Bolt hybrids, AoE (Flamestrike) fights.",
+    },
+  },
+  arcane = {
+    talents = {
+      { "Arcane Blast", 1, "each cast gives 12% of your Intellect as spell damage for every spell, up to 4 stacks for 18 sec: Intellect is worth almost a point of spell damage" },
+      { "Arcane Mind", 5, "+10% Intellect, and Arcane crits hit for 200% instead of 150%: crit and Intellect are worth much more" },
+      { "Arcane Wrath", 1, "hits as if 5% of your mana were extra spell damage: Intellect is worth more" },
+      { "Missile Barrage", 2, "Arcane Blast (and half as often Wrath and Fireball) makes your next Arcane Missiles free and twice as fast: about a third of your damage" },
+      { "Arcane Impact", 3, "+2% crit per rank on Arcane spells; flat, but the crit you have lowers the value of more" },
+      { "Arcane Instability", 3, "+1% damage and crit per rank; multiplies, so it barely changes what stats are worth" },
+      { "Arcane Power", 1, "+30% damage and mana cost for 15 sec; multiplies everything" },
+      { "Presence of Mind", 1, "one instant cast every 3 min; doesn't change what stats are worth" },
+      { "Arcane Meditation", 3, "with Mage Armor all your Spirit regen keeps running while you cast: Spirit is worth more" },
+      { "Arcane Concentration", 5, "free casts: haste costs a bit less mana" },
+      { "Precision", 3, "+2% hit per rank for all spells, counted toward your hit cap" },
+      { "Incineration", 5, "+2% crit per rank on Arcane Blast and Fire Blast" },
+      { "Heating Up", 1, "Fire Blast and Pyroblast join the rotation: more of your damage is Fire" },
+      { "Ignite", 5, "Fire crits burn for 40% more: crit worth more on your Fire spells" },
+    },
+    notes = {
+      "Chosen automatically with most points in Arcane (or /gm profile arcane). With more points in Fire, the Fire profile is used.",
+      "The weights are for one kind of fight: a raid boss at 60 (2.5 min, 17% to hit, four Arcane Blast stacks kept up) or one mob your level below 60 (25 sec fights, 20 sec between them, a few stacks). With /gm contexts on, /gm gear solo, dungeon or raid picks the fight instead (a dungeon pull is Arcane Explosion on trash). Once the Combat tab has 5 minutes of yours, your own fight length, downtime, spell mix and Arcane Blast uptime replace those.",
+      "Damage base = your spells' own base damage over their spell power coefficients, weighted by how much of your damage each one is (Arcane Missiles about 36%, Arcane Wrath 26%, Arcane Blast 26-33%, Fire spells the rest on a raid boss).",
+      "Intellect is close to a point of spell damage: Arcane Blast's stacks turn about 37% of it into spell damage, Arcane Wrath adds 5% of your mana, and it gives mana and crit (all +10% from Arcane Mind).",
+      "Crit: an Arcane crit hits for 200% with Arcane Mind, so 1% crit is about 0.75% damage at 60 (half that before Arcane Mind).",
+      "Hit: a missed Arcane Blast still adds its stack, so 1% hit is about 1.1% damage on a boss. Hit past the target's miss chance is worth 0 (solo at 60, Precision alone caps you).",
+      "Mana: Intellect, Spirit and mana per 5 are priced over how long one mana bar lasts in your fights. Arcane spends mana faster than the other specs, so haste costs more of it. How much mana matters at all is /gm mana (or measured).",
+      "Checked against SixtySim and MythicSim at 60 (raid boss): per 1 spell damage, 1% hit 15.3-18.0, 1% crit 9.4-11.2, 1% haste 6.6-12.3, Intellect 0.93-1.05, Arcane damage 0.56-0.94. Sims assume a short raid fight; /gm mana low is closest to SixtySim's 1-2 min fights.",
+      "Not modeled: Arcane Power and Presence of Mind timing, mana gems and potions, the Revelation enchant, overkill on dying mobs, and the Holy Smite off-hand (measured as 'other' once seen).",
+    },
+  },
+  frost = {
+    talents = {
+      { "Ice Shards", 5, "Frost crits hit for 200% at 5/5 instead of 150%: crit is worth twice as much" },
+      { "Shatter", 3, "+50% crit on Frozen targets; on a boss only through Fingers of Frost charges, so the crit you have lowers what more adds" },
+      { "Fingers of Frost", 2, "chills can treat the target as Frozen for your next 2 spells: Ice Lance and Shatter on bosses" },
+      { "Winter's Chill", 5, "every Frostbolt that lands adds a stack; 5 stacks power up your next Cone of Cold. Hit is worth more: a miss is a lost stack" },
+      { "Improved Cone of Cold", 3, "+35% Cone of Cold; multiplies, so it doesn't change what stats are worth" },
+      { "Ice Barrier", 1, "more Frost damage while it's up; multiplies everything Frost" },
+      { "Precision", 3, "+2% hit per rank for all spells, counted toward your hit cap" },
+      { "Missile Barrage", 2, "Frostbolt makes your next Arcane Missiles free and faster: about 13% of your damage is Arcane" },
+      { "Arcane Meditation", 3, "part of your Spirit regen keeps running while you cast: Spirit is worth more" },
+      { "Frost Channeling", 3, "-5% Frost spell cost per rank: haste costs less mana" },
+      { "Incineration", 5, "+2% crit per rank on Ice Lance and Fire Blast" },
+      { "Frostbite", 3, "chills can freeze (not bosses): more of your casts are Shatter crits while leveling" },
+    },
+    notes = {
+      "Chosen automatically with most points in Frost (or /gm profile frost).",
+      "The weights are for one kind of fight: a raid boss at 60 (2.5 min, can't be frozen, 17% to hit) or one mob your level below 60 (25 sec fights, 20 sec between them, 4% to hit). With /gm contexts on, /gm gear solo, dungeon or raid picks the fight instead. Once the Combat tab has 5 minutes of yours, your own fight length, downtime and spell mix replace those.",
+      "Damage base = your spells' own base damage over their spell power coefficients, weighted by how much of your damage each one is (Frostbolt about 55%, Cone of Cold 20%, Arcane Missiles 13%, Ice Lance 8% on a raid boss).",
+      "Crit: a Frost crit hits for 200% with Ice Shards. Shatter's +50% only reaches casts on a Frozen target (Fingers of Frost charges on a boss, Frost Nova and Frostbite solo), and the crit you already have lowers what more adds.",
+      "Hit: a missed Frostbolt also loses its Winter's Chill stack and its proc chances, so 1% hit is worth about 1.3% damage on a boss. Hit past the target's miss chance is worth 0 (solo at 60, Precision alone caps you).",
+      "Mana: Intellect, Spirit and mana per 5 are priced over how long one mana bar lasts in your fights, not a fixed 3 minutes. How much mana matters at all is /gm mana (or measured).",
+      "Frost damage counts 86% of spell damage with Missile Barrage (Arcane Missiles are the rest), 100% without it.",
+      "Checked against SixtySim and MythicSim at 60 (raid boss): per 1 spell damage, 1% hit 11.4-17.0, 1% haste 10.9-12.5, 1% crit 8.5-9.1, Frost damage 0.85-0.86. Sims assume a short raid fight; /gm mana low matches that.",
+      "Not modeled: overkill on dying mobs, Evocation timing, Cold Snap, trinkets and the Holy Smite off-hand (measured as 'other' once seen), Blizzard's coefficient (an estimate).",
     },
   },
   healing = {
@@ -2900,7 +3689,8 @@ local INFO = {
     },
     notes = {
       "Assumes Cat Form damage, not Bear tanking.",
-      "Damage base = (Attack Power + 14 x weapon DPS) / 0.78: about 22% of a cat's damage (bleeds, ability base damage) doesn't grow with Attack Power. Forever adds weapon DPS to form damage.",
+      "Damage base = (Attack Power + 9.2 x weapon DPS) / 0.78: about 22% of a cat's damage (bleeds, ability base damage) doesn't grow with Attack Power.",
+      "Weapon DPS: Cat Form swings with your weapon's DPS (one swing a second), so the weapon isn't just a stat stick. Only white swings and Shred/Claw use it; Rip, Rake and Ferocious Bite grow with Attack Power alone, so 1 weapon DPS = 9.2 Attack Power (MythicSim: weapon damage 3.31 per Agility), not the 14 other melee get.",
       "Checked against MythicSim's Feral weights at 60 (9/32/10): per 1 Agility, Strength 0.89, 1% crit 10.9, 1% hit 6.9, 1% expertise 6.7, 1% haste 5.5, Attack Power 0.36. Hit and expertise are worth less than for other melee because most of a missed ability's energy comes back.",
       "Caps: while leveling 5% hit and 5% expertise (mobs your level). At level 60 they are for raid bosses: 8% hit, 6.5% expertise from behind. Past the cap they score 0.",
       "Crit is valued with the crit you already have: the more crit, the less each extra 1% adds in %.",
@@ -2924,6 +3714,34 @@ local INFO = {
       "Crit is valued with the crit you already have: the more crit, the less each extra 1% adds in %.",
       "Intellect = 15 mana + spell crit (60.6 Intellect per 1%).",
       "Wand DPS counts while leveling (0.6 per DPS, 0.2 at 60), since the wand is your filler.",
+    },
+  },
+  demonology = {
+    talents = {
+      { "Demonic Pact", 1, "keeps your Demonic Sacrifice bonus with a different demon out: you get +15% to one school AND your demon's damage" },
+      { "Demonic Sacrifice", 1, "Imp sacrificed: +15% Shadow; Succubus sacrificed: +15% Fire. Multiplies, so it shapes which school damage is worth more" },
+      { "Master Demonologist", 5, "+10% to the school of the demon you keep out (Succubus Shadow, Imp Fire), for you and the demon" },
+      { "Demonic Knowledge", 3, "spell power equal to your level for you and your demon (already in your character sheet)" },
+      { "Demonic Brand", 3, "Searing Pain brands the target: your demon's next hits add 65-68 + 7.8% of your spell power. Hit counts for more: the brand fires on the demon's hits that land" },
+      { "Ruin", 5, "Shadow Bolt, Searing Pain, Immolate and Soul Fire crit for 200%: crit is worth more" },
+      { "Improved Shadow Bolt", 5, "Shadow variant: each Shadow Bolt crit gives +20% Shadow damage for 12 s, so crit is worth more again" },
+      { "Decimation", 2, "below 35%: Fire variant casts fast, free Soul Fire; Shadow variant's Shadow Bolts hit harder" },
+      { "Unholy Power", 5, "+10% demon damage" },
+      { "Soul Link", 1, "+3% damage for you and the demon; it takes 30% of the damage you take" },
+      { "Fel Vitality", 3, "+15% mana for you and the demon: Intellect's mana is worth more" },
+      { "Demonic Energies", 2, "your Life Taps fill the demon's mana too: with the Imp out, Spirit is worth more" },
+      { "Malevolence", 5, "+1% crit a rank on Shadow spells (leveling builds)" },
+      { "Suppression", 5, "+1% hit a rank, counted toward your hit cap" },
+    },
+    notes = {
+      "Chosen automatically with most points in Demonology (or /gm profile demonology).",
+      "Two variants: Shadow (Succubus out, Imp sacrificed, Shadow Bolt filler) and Fire (Imp out, Succubus sacrificed, Searing Pain filler, Soul Fire in the execute). Picked from the demon that is out, else from your talents (Improved Shadow Bolt / Improved Sayaad vs Improved Imp / Aftermath).",
+      "Your demon is about a fifth of your damage on a raid boss and about two fifths while leveling. It uses your spell hit and crit, and 10% of your spell power (17% as attack power), so hit and crit count for both of you while spell power mostly counts for you.",
+      "The weights are for one kind of fight: a raid boss at 60 (2.5 min, 17% to hit) or one mob your level below 60 (your demon tanks, you DoT and Drain Life). With /gm contexts on, /gm gear solo, dungeon or raid picks the fight instead. Once the Combat tab has 5 minutes of yours, your fight length, downtime and spell mix (demon included) replace those.",
+      "Shadow damage counts about 78% of spell damage in the Shadow variant and Fire about 73% in the Fire variant; the other school about a fifth.",
+      "Mana: Life Tap is your mana. Spirit adds to every tap, Intellect is 15 mana a bar, mana per 5 runs the whole horizon. Solo, the health you tap is a second bar, so Stamina is worth more.",
+      "Checked at 60 against MythicSim (1% hit 13, crit 10.8, haste 8.7, Shadow 0.79, Fire 0.18 per spell damage, Shadow build) and Wowhead / ConquestCapped (hit about 10; crit about 10 Shadow, 7 Fire; haste 7 Shadow, 6 Fire).",
+      "Not modeled: Doom/Agony timing, cooldown stacking, the demon dying, Soul Fire travel time, trinkets, and your demon's melee hit past your spell hit cap.",
     },
   },
   destruction = {
@@ -3279,7 +4097,10 @@ local function H(t) return "\n" .. GOLD .. t .. "|r\n" end
 
 local function Why(k, prof, c, hitCap, expCap)
   local L = c.level
-  if k == "wdps" then return "damage added to every weapon swing (14 AP = 1 DPS)" end
+  if k == "wdps" then
+    if prof.wdpsWhy then return prof.wdpsWhy end
+    return "damage added to every weapon swing (14 AP = 1 DPS)"
+  end
   if k == "ohdps" then return "off-hand weapon damage, reduced by the off-hand penalty" end
   if k == "wanddps" then return "wand damage while leveling" end
   if k == "rangeddps" then return "Auto Shot and shot damage (14 ranged AP = 1 DPS)" end
@@ -3450,7 +4271,9 @@ do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLA
       if prof.other then oShare, oLabel = prof.other(c) end
       local wpart = math.max(D * (1 - oShare) - c.ap, 0)
       t[#t + 1] = H("Your damage base: " .. math.floor(D + 0.5) .. " score")
-      t[#t + 1] = string.format("@@stack~Attack Power:%.3f:%s;Weapon DPS x14:%.3f:%s", c.ap / D, COL.gold, wpart / D, COL.orange)
+      local wAP = prof.wdpsAP or 14
+      t[#t + 1] = string.format("@@stack~Attack Power:%.3f:%s;Weapon DPS x%s:%.3f:%s", c.ap / D, COL.gold,
+        wAP == math.floor(wAP) and string.format("%d", wAP) or string.format("%.1f", wAP), wpart / D, COL.orange)
         .. (oLabel and string.format(";%s:%.3f:%s", oLabel, oShare, COL.purple) or "")
       t[#t + 1] = GRAY .. "Crit, hit and haste are valued as a % of this base.|r"
     end
@@ -3760,7 +4583,10 @@ do
     enhtank = { { "player", "Flurry" }, { "player", "Lightning Shield" } },
     protection = { { "player", "Shield Block" }, { "player", "Enrage" } },
     fire = { { "player", "Heating Up" }, { "player", "Combustion" }, { "player", "Clearcasting" } },
+    frost = { { "player", "Fingers of Frost" }, { "player", "Missile Barrage" }, { "player", "Clearcasting" } },
+    arcane = { { "player", "Arcane Blast" }, { "player", "Missile Barrage" }, { "player", "Clearcasting" }, { "player", "Arcane Power" } },
     affliction = { { "player", "Shadow Trance" } },
+    demonology = { { "player", "Decimation" }, { "pet", "Demonic Brand" } },
     beastmastery = { { "pet", "Frenzy" }, { "pet", "Bestial Wrath" }, { "player", "Rapid Fire" } },
   }
   local function secret(v) return issecretvalue ~= nil and issecretvalue(v) == true end
@@ -5433,6 +6259,12 @@ end
 
 -- Shift-click the minimap button: pick which profile scores your gear
 local profMenu
+-- WoW Forever has no global MouseIsOver (#174): ask the frame itself, fall back to the global
+function Doll.IsOver(f)
+  if type(f.IsMouseOver) == "function" then return f:IsMouseOver() and true or false end
+  if type(MouseIsOver) == "function" then return MouseIsOver(f) and true or false end
+  return false
+end
 local function SetProfile(k)
   DB.profiles[CharKey()] = k      -- nil means auto
   InvalidateUpgrades()
@@ -5461,7 +6293,7 @@ local function BuildProfileMenu()
     self.t = (self.t or 0) + el
     if self.t < 0.25 then return end
     self.t = 0
-    if MouseIsOver(self) or (minimapBtn and MouseIsOver(minimapBtn)) then self.away = 0
+    if Doll.IsOver(self) or (minimapBtn and Doll.IsOver(minimapBtn)) then self.away = 0
     else
       self.away = (self.away or 0) + 1
       if self.away >= 6 then self:Hide() end
@@ -6035,14 +6867,16 @@ do
     local w = UIParent.GetWidth and UIParent:GetWidth() or 1920
     local h = UIParent.GetHeight and UIParent:GetHeight() or 1080
     x = math.max(-w / 2, math.min(w / 2, tonumber(x) or 0))
-    y = math.max(-h, math.min(0, tonumber(y) or -120))
+    y = math.max(-h, math.min(0, tonumber(y) or Equip.DEFY))
     return x, y
   end
+  Equip.DEFY = -200   -- default distance below the top edge (#207: clear of the screen top)
+  Equip.ANIM = 0.5    -- fade-in and count-up seconds (#210)
   function Equip.Place()
     local f = Equip.frame
     if not f then return end
     local p = DB and DB.equipDiffPos or {}
-    local x, y = Equip.ClampPos(p.x or 0, p.y or -120)
+    local x, y = Equip.ClampPos(p.x or 0, p.y or Equip.DEFY)
     f:ClearAllPoints()
     f:SetPoint("TOP", UIParent, "TOP", x, y)
   end
@@ -6054,20 +6888,32 @@ do
     f:SetClampedToScreen(true)
     f:SetMovable(true)
     f:RegisterForDrag("LeftButton")
-    if f.SetBackdrop then
-      f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
-      f:SetBackdropColor(0.05, 0.05, 0.08, 0.85)
-      f:SetBackdropBorderColor(0.3, 0.3, 0.35, 1)
+    -- no border, no icon (#208, #211): a horizontal black gradient, clear at the edges, 50% in the middle
+    f.bgL = f:CreateTexture(nil, "BACKGROUND")
+    f.bgR = f:CreateTexture(nil, "BACKGROUND")
+    if type(f.bgL) == "table" and f.bgL.SetPoint then
+      for _, t in ipairs({ f.bgL, f.bgR }) do t:SetTexture("Interface\\Buttons\\WHITE8X8") end
+      f.bgL:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0); f.bgL:SetPoint("BOTTOMRIGHT", f, "BOTTOM", 0, 0)
+      f.bgR:SetPoint("TOPLEFT", f, "TOP", 0, 0); f.bgR:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+      if f.bgL.SetGradientAlpha then
+        f.bgL:SetGradientAlpha("HORIZONTAL", 0, 0, 0, 0, 0, 0, 0, 0.5)
+        f.bgR:SetGradientAlpha("HORIZONTAL", 0, 0, 0, 0.5, 0, 0, 0, 0)
+      elseif f.bgL.SetGradient and CreateColor then
+        f.bgL:SetGradient("HORIZONTAL", CreateColor(0, 0, 0, 0), CreateColor(0, 0, 0, 0.5))
+        f.bgR:SetGradient("HORIZONTAL", CreateColor(0, 0, 0, 0.5), CreateColor(0, 0, 0, 0))
+      else -- no gradient API: a flat translucent black, never the opaque white WHITE8X8 default
+        for _, t in ipairs({ f.bgL, f.bgR }) do if t.SetVertexColor then t:SetVertexColor(0, 0, 0, 0.3) end end
+      end
     end
-    f.icon = f:CreateTexture(nil, "ARTWORK")
-    if type(f.icon) == "table" then
-      f.icon:SetTexture(MINIMAP_ICON)
-      f.icon:SetSize(24, 24)
-      f.icon:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -6)
-    end
+    -- three lines (#209): new item, "replaces", old item
     f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    f.title:SetPoint("TOP", f, "TOP", 0, -8)
-    f.title:SetWidth(260)
+    f.title:SetPoint("TOP", f, "TOP", 0, -10)
+    f.title:SetWidth(300)
+    f.repl = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.repl:SetPoint("TOP", f.title, "BOTTOM", 0, -2)
+    f.old = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.old:SetPoint("TOP", f.repl, "BOTTOM", 0, -2)
+    f.old:SetWidth(300)
     if f.SetHyperlinksEnabled then f:SetHyperlinksEnabled(true) end
     f:SetScript("OnHyperlinkEnter", function(self, link)
       if GameTooltip then GameTooltip:SetOwner(self, "ANCHOR_BOTTOM"); GameTooltip:SetHyperlink(link); GameTooltip:Show() end
@@ -6077,11 +6923,12 @@ do
       if SetItemRef then SetItemRef(link, text, button) end
     end)
     f.delta = f:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
-    f.delta:SetPoint("TOP", f.title, "BOTTOM", 0, -4)
+    f.delta:SetPoint("TOP", f.old, "BOTTOM", 0, -6)
     f.stats = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     f.stats:SetPoint("TOP", f.delta, "BOTTOM", 0, -4)
     f.alt = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     f.alt:SetPoint("TOP", f.stats, "BOTTOM", 0, -4)
+    f:SetScript("OnUpdate", function(self, dt) Equip.Anim(self, dt) end)
     f:SetScript("OnDragStart", function(self)
       if DB and DB.equipDiffLock == false then self:StartMoving() end
     end)
@@ -6102,9 +6949,21 @@ do
     local f = Equip.frame
     if f then f:EnableMouse(true) end -- links need the mouse; dragging is gated on the lock
   end
+  -- fade in and count the percent up from 0 over Equip.ANIM seconds (#210); a sample toast has no percent
+  function Equip.DeltaText(f, p)
+    f.delta:SetText("|c" .. pctColor(f.pct) .. pctText(p) .. (f.pct >= 0.1 and " upgrade" or "") .. "|r")
+  end
+  function Equip.Anim(f, dt)
+    if not f.animT then return end
+    f.animT = f.animT + (dt or 0)
+    local k = math.min(1, f.animT / Equip.ANIM)
+    if f.animFade then f:SetAlpha(k) end
+    if f.pct then Equip.DeltaText(f, f.pct * k) end
+    if k >= 1 then f.animT = nil end
+  end
   function Equip.HideToast()
     Equip.toastGen = (Equip.toastGen or 0) + 1
-    if Equip.frame then Equip.frame:Hide() end
+    if Equip.frame then Equip.frame.animT = nil; Equip.frame:Hide() end
   end
   local function nameOf(link)
     return link or "(empty)"
@@ -6114,24 +6973,26 @@ do
     local got = {}
     for _, l in pairs(Equip.Read()) do if l then got[#got + 1] = l end end
     table.sort(got)
-    if #got >= 2 then return { sample = true, title = got[1] .. " replaces " .. got[2] } end
+    if #got >= 2 then return { sample = true, newLink = got[1], oldLink = got[2] } end
     return { sample = true }
   end
   function Equip.ShowToast(rec)
     if not DB or DB.equipDiff == false or not rec then return end
     if not rec.sample and not (rec.entries and rec.entries[1]) then return end
     local f = Equip.Frame()
+    f.pct = nil
     if rec.sample then
-      f.title:SetText(rec.title or "")
+      f.title:SetText(rec.newLink or ""); f.repl:SetText(rec.newLink and "replaces" or ""); f.old:SetText(rec.oldLink or "")
       f.delta:SetText("|cff9d9d9dDrag to move|r")
       f.stats:SetText(""); f.alt:SetText("")
-      f:SetHeight(rec.title and 60 or 40)
+      f:SetHeight(rec.newLink and 90 or 50)
     else
     local e = rec.entries[1]
-    local title = nameOf(e.newLink) .. " replaces " .. nameOf(e.oldLink)
-    if #rec.entries > 1 then title = title .. string.format(" (+%d more)", #rec.entries - 1) end
-    f.title:SetText(title)
-    f.delta:SetText("|c" .. pctColor(rec.pct) .. pctText(rec.pct) .. (rec.pct >= 0.1 and " upgrade" or "") .. "|r")
+    f.title:SetText(nameOf(e.newLink))
+    f.repl:SetText("replaces")
+    f.old:SetText(nameOf(e.oldLink) .. (#rec.entries > 1 and string.format(" (+%d more)", #rec.entries - 1) or ""))
+    f.pct = rec.pct
+    Equip.DeltaText(f, rec.pct)
     local sl = {}
     for _, l in ipairs(Equip.StatLines(e, 5)) do sl[#sl + 1] = l end
     f.stats:SetText(table.concat(sl, "\n"))
@@ -6141,18 +7002,21 @@ do
       al[#al + 1] = ((pr and pr.name) or a.profKey) .. ": |c" .. pctColor(a.pct) .. pctText(a.pct) .. "|r"
     end
     f.alt:SetText(table.concat(al, "\n"))
-    f:SetHeight(60 + 14 * #sl + 14 * #al)
+    f:SetHeight(92 + 14 * #sl + 14 * #al)
     end
     Equip.ApplyLock()
     Equip.Place()
     if UIFrameFadeRemoveFrame then pcall(UIFrameFadeRemoveFrame, f) end -- cancel a running fade-out
-    f:SetAlpha(1)
+    f.animT, f.animFade = 0, true
+    f:SetAlpha(0)
+    if f.pct then Equip.DeltaText(f, 0) end
     f:Show()
     -- a new toast replaces the old one: bump the generation so the old timer is a no-op
     Equip.toastGen = (Equip.toastGen or 0) + 1
     local gen = Equip.toastGen
     local function done()
       if gen ~= Equip.toastGen or DB.equipDiffLock == false then return end
+      f.animT = nil -- a short duration must not leave the fade-in fighting the fade-out
       if UIFrameFadeOut then
         UIFrameFadeOut(f, 0.5, 1, 0)
         if C_Timer and C_Timer.After then C_Timer.After(0.5, function() if gen == Equip.toastGen then f:Hide() end end) else f:Hide() end
