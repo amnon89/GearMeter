@@ -65,6 +65,12 @@ before = UI.text()
 GearMeterDB.bags = not GearMeterDB.bags
 A.LiveSoon()
 ok(UI.text() ~= before, "Character tab did not refresh on LiveSoon (buffs / measurements)")
+-- stats settle after the event; a later stat event must show the new number, not a 10 s old read (CharFor cache)
+H.set("SHAMAN", "Dwarf", 40, 900, 100)
+A.LiveSoon()
+ok(UI.text():find("900", 1, true), "Character tab kept a stale Attack Power after a stat change")
+H.set("SHAMAN", "Dwarf", 40, 300, 100)
+A.LiveSoon()
 -- closed window or another tab: nothing redrawn
 A.SetTab(1); A.RefreshWindow()
 before = UI.text()
