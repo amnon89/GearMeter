@@ -15,8 +15,8 @@ instead of starting new ones.
 | 6 | retribution | Retribution Paladin (+ Shockadin branch) | landed (#229) | ses_de5bd49b0ffeqxO8XX7ki7G2Mg |
 | 7 | balance | Balance Druid | running | ses_de45dfcfeffeEqCFzuGIcNa4Kh |
 | 8 | bear | Feral Bear tank | running | ses_de45cd4daffertn7joG1VwWfw0 |
-| 9 | restodruid | Restoration Druid | queued | new |
-| 10 | arms | Arms Warrior | queued | new |
+| 9 | restodruid | Restoration Druid | landed (#232) | new |
+| 10 | arms | Arms Warrior | landed (#233) | new |
 | 11 | assassination | Assassination Rogue | landed (#234) | new |
 | 12 | subtlety | Subtlety Rogue | queued | new |
 
@@ -117,6 +117,19 @@ Other fixes found by later drafts:
   uncovered. `AUTO.PALADIN[2] = "protpaladin"`; any paladin with a shield and Righteous Fury up is tanking
   (`CalHook.HasBuff`; a hidden buff keeps the last pick). WATCH Holy Shield and Redoubt, SET_HINT tank. Not done:
   TALENT_CHECKS rows (live tooltips first), Holy Shield's spell damage share and Consecration's base (guesses).
+- restodruid: landed on main (#232, `tests/run232-restodruid.lua`). No draft existed; built from research in
+  `restodruid.md` (ForeverDB spell ranks and talents, SixtySim's 11/0/40 benchmark). Holypriest's shares-and-bases D,
+  plus Bloom (heals for your Spirit when a Rejuvenation or Regrowth runs out: grows D, adds a direct Spirit value),
+  HoT ticks crit, Healing Touch rank 10 in a raid (SixtySim). Mana over one bar (raid 180 s, dungeon 3 x 40 s, solo
+  25 s), Reflection 50% at 3/3, one Innervate per raid bar. Per-encounter spell mix (raid sourced, dungeon and solo
+  guess). `AUTO.DRUID[3] = "restodruid"`, `WATCH` (Innervate, Clearcasting), `SET_HINT`. Not done: TALENT_CHECKS rows
+  (live tooltips first), Regrowth's HoT share (Classic 0.1 a tick, unverified), Wild Growth's base past rank 1.
+- arms: landed on main (#233, `tests/run233-arms.lua`). No draft existed; built from research in `arms.md`. Fury's
+  hit tables, `ctxFor`, Heroic Strike and Execute ranks; its own `enc` (raid 180 s with Windfury Totem, dungeon 40 s
+  two targets, solo 25 s). Rage pays Rend > Overpower > Slam > Mortal Strike > Spearing Strike > Whirlwind (packs)
+  in order, spare to Heroic Strike, all to Execute below 20%. Within 20% of MythicSim on crit, haste, Agility and AP
+  (after Kings); expertise 35% low (each dodge offers an Overpower). Not done: Forever's Mortal Strike cost and the
+  Slam/Overpower/Rend ranks (Classic's used), mace Weaponmaster armor ignore, TALENT_CHECKS rows.
 - assassination: landed (#234, `tests/run234-assassination.lua`). No draft existed; built from research in
   `assassination.md`. Fury's `hitTable` and `ctxFor` rule (raid at 60, solo below; `cal.ctx` only with
   `/gm contexts on`), measured fight length blended with `Mix`. Energy model: Mutilate (dagger main hand; else
