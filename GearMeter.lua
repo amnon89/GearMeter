@@ -33,6 +33,9 @@ do -- scoped: only InitDB reads these (main chunk's 200-local cap, see CLAUDE.md
     equipDiffDur = 8,     -- seconds the toast stays up
     equipDiffLock = true, -- false: the toast can be dragged (/gm toast unlock)
     equipDiffPos = {},    -- { x, y } offset of the toast's top-centre from the screen's top-centre
+    upgradeEmote = true,  -- public /e when you loot or first equip an upgrade (/gm emote on|off)
+    upgradeEmoteMin = 1,  -- minimum % gain for that emote
+    emoteSeen = {},       -- item IDs already equipped once (no second "equips" emote)
   }
 
   function InitDB()
@@ -4974,6 +4977,7 @@ local function BuildWindow()
     Check("GearMeterOptMinimap", "Minimap button", function() return DB.minimap ~= false end, function(v) f.Run("minimap " .. OnOff(v)) end),
     Check("GearMeterOptScale", "Ratings worth more below 60", function() return DB.scale end, function(v) f.Run("scale " .. OnOff(v)) end),
     Check("GearMeterOptCalApply", "Adjust weights to measurements", function() return DB.calApply ~= false end, function(v) f.Run("log apply " .. OnOff(v)) end),
+    Check("GearMeterOptEmote", "Emote upgrades (public /e)", function() return DB.upgradeEmote ~= false end, function(v) f.Run("emote " .. OnOff(v)) end),
     -- the solo/dungeon/raid split (DB.contexts, default off) is hidden on purpose: no box here,
     -- not in /gm help or the README. /gm contexts on brings it back.
   }
@@ -4986,6 +4990,8 @@ local function BuildWindow()
   local rows = {
     Row("Mark bag upgrades of at least (% damage)", "GearMeterOptThreshold", 70, false,
       function() return Fmt(DB.bagThreshold or 1) end, NumCommit("threshold")),
+    Row("Emote upgrades of at least (% damage)", "GearMeterOptEmoteMin", 70, false,
+      function() return Fmt(DB.upgradeEmoteMin or 1) end, NumCommit("emote")),
     Row("Tank score: % survival (rest is threat)", "GearMeterOptTank", 70, true,
       function() local _, p = ActiveProfile(); return p and Fmt(DB.tankSurvival or p.mix or 50) or "" end, NumCommit("tank")),
   }
@@ -5497,6 +5503,8 @@ local function HandleSlash(msg)
 /gm threshold <pct>  minimum % gain to mark an item
 /gm tank <0-100>  tank profile: % survival vs threat (default 50; Protection Warrior 45)
 /gm doll on||off||reset  character pane numbers, reset the panel position
+/gm toast on||off||lock||unlock||reset  the gear-swap toast
+/gm emote on||off||<pct>||test  public /e when you loot or first equip an upgrade (default +1%, one per 10 min)
 /gm minimap on||off  show or hide the minimap button
 /gm log reset||resetall  combat measurements (Measurements tab)
 /gm talents  re-read the talent data
@@ -5654,6 +5662,14 @@ local function HandleSlash(msg)
       Equip.toastGen = (Equip.toastGen or 0) + 1
     end
     Print(string.format("equip toast: %s, %s", DB.equipDiff and "on" or "off", DB.equipDiffLock == false and "unlocked" or "locked"))
+  elseif cmd == "emote" then
+    if a == "on" or a == "off" then DB.upgradeEmote = (a == "on")
+    elseif tonumber(a) then DB.upgradeEmoteMin = math.max(0, tonumber(a))
+    elseif a == "test" then
+      if not Equip.EmoteTest() then Print("emote test: nothing equipped to show") end
+    else Print("/gm emote on||off||<pct>||test  public /e when you loot or first equip an upgrade") end
+    Print(string.format("upgrade emote: %s, at least +%s%%, at most one per 10 minutes",
+      DB.upgradeEmote == false and "off" or "on", tostring(DB.upgradeEmoteMin or 1)))
   elseif cmd == "tank" and tonumber(a) then
     DB.tankSurvival = math.max(0, math.min(100, tonumber(a))); InvalidateUpgrades()
     Print(string.format("tank score: %d%% survival, %d%% threat", DB.tankSurvival, 100 - DB.tankSurvival))
@@ -5871,6 +5887,7 @@ do
     table.insert(Equip.history, rec)
     if #Equip.history > Equip.keep then table.remove(Equip.history, 1) end
     if Equip.onDiff then SafeCall("equip diff", Equip.onDiff, rec) end
+    if Equip.EmoteEquip then SafeCall("emote", Equip.EmoteEquip, rec) end
     return rec
   end
 
@@ -5991,6 +6008,156 @@ do
 end
 
 ------------------------------------------------------------------------
+-- Upgrade emote (#135): a public /e when you loot, or equip for the first time, an item
+-- that beats the equipped one by at least DB.upgradeEmoteMin %. The pct is the tooltip's
+-- (CompareItem for loot, the equip diff's entry for an equip, both on the active profile).
+-- SendChatMessage "EMOTE" is not hardware-protected (only SAY/YELL/CHANNEL are, outdoors),
+-- so an event can send it; it is still skipped in combat, where instance chat restrictions
+-- can apply. At most one per Equip.emoteEvery seconds (wall clock, so /reload can't reset
+-- it). Held on Equip: no new top-level local.
+------------------------------------------------------------------------
+do
+  Equip.emoteEvery = 600
+  -- only: "loot" or "equip" restricts a template to that trigger
+  Equip.EMOTES = {
+    { only = "loot",  text = "just looted {item} \226\128\148 GearMeter says it's a {pct} upgrade!" },
+    { only = "equip", text = "equips {item}: a {pct} upgrade for {spec}, per GearMeter." },
+    { text = "found a {pct} upgrade, scored by GearMeter." },
+    { text = "does a little dance: {item} is a {pct} upgrade (GearMeter)." },
+    { text = "upgrades again! {item}, a {pct} upgrade by GearMeter's math." },
+    { text = "checks the numbers: {item} is a {pct} upgrade. Thanks, GearMeter." },
+  }
+
+  -- "+2.3%" under 10, "+12%" from 10 up
+  function Equip.EmotePct(p)
+    if p < 9.95 then return string.format("+%.1f%%", p) end
+    return string.format("+%d%%", math.floor(p + 0.5))
+  end
+
+  -- pick: a template index (tests); nil picks at random among those that fit `kind`.
+  -- Returns nil when `pick` doesn't fit `kind`.
+  function Equip.EmoteText(kind, link, pct, spec, pick)
+    local fit = {}
+    for i, t in ipairs(Equip.EMOTES) do
+      if not t.only or t.only == kind then fit[#fit + 1] = i end
+    end
+    local i = pick
+    if i then
+      local t = Equip.EMOTES[i]
+      if not t or (t.only and t.only ~= kind) then return nil end
+    else
+      i = fit[math.random(#fit)]
+    end
+    local v = { item = link or "", pct = Equip.EmotePct(pct), spec = spec or "my spec" }
+    return (Equip.EMOTES[i].text:gsub("{(%a+)}", function(k) return v[k] end))
+  end
+
+  local function clock() return (time and time()) or (GetTime and GetTime()) or 0 end
+
+  -- force (/gm emote test): ignores the off switch, threshold, throttle and combat
+  function Equip.Emote(kind, link, pct, force)
+    if not DB or not link or type(pct) ~= "number" then return end
+    if not force then
+      if DB.enabled == false or DB.upgradeEmote == false then return end
+      if pct < (tonumber(DB.upgradeEmoteMin) or 1) then return end
+      if InCombatLockdown and InCombatLockdown() then return end
+      local last = tonumber(DB.upgradeEmoteLast)
+      local now = clock()
+      if last and now >= last and now - last < Equip.emoteEvery then return end
+    end
+    local _, prof = ActiveProfile()
+    local text = Equip.EmoteText(kind, link, pct, prof and prof.name)
+    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+    if not send then return end
+    local ok = pcall(send, text, "EMOTE")
+    if not ok then return end
+    DB.upgradeEmoteLast = clock()
+    return text
+  end
+
+  -- Lua patterns for your own loot line, from the client's localized format strings
+  -- ("You receive loot: %s." / "...: %sx%d."); the multiple form is tried first
+  function Equip.LootPats()
+    if Equip.lootPats then return Equip.lootPats end
+    local pats = {}
+    for _, g in ipairs({ LOOT_ITEM_SELF_MULTIPLE, LOOT_ITEM_SELF }) do
+      if type(g) == "string" and g ~= "" then
+        local p = g:gsub("%%%d?%$?s", "\001"):gsub("%%%d?%$?d", "\002")
+        p = p:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")
+        p = p:gsub("\001", "(.+)"):gsub("\002", "%%d+")
+        pats[#pats + 1] = "^" .. p .. "$"
+      end
+    end
+    Equip.lootPats = pats
+    return pats
+  end
+
+  function Equip.LootLink(msg)
+    if type(msg) ~= "string" then return nil end
+    for _, p in ipairs(Equip.LootPats()) do
+      local s = msg:match(p)
+      if s then return s:match("|c%x+|H[i]tem:.-|h|r") or (s:find("item:", 1, true) and s) or nil end
+    end
+  end
+
+  -- retried: an item the client hasn't loaded yet gets one second try
+  function Equip.EmoteLoot(msg, retried)
+    if not DB or DB.upgradeEmote == false then return end
+    local link = Equip.LootLink(msg)
+    if not link then return end
+    local r, why = CompareItem(link)
+    if not r then
+      if why == "notloaded" and not retried and C_Timer and C_Timer.After then
+        C_Timer.After(1, function() SafeCall("emote", Equip.EmoteLoot, msg, true) end)
+      end
+      return
+    end
+    if r.tooLow or r.wearNote or not r.pct then return end
+    return Equip.Emote("loot", link, r.pct)
+  end
+
+  local function idOf(link) return link and tonumber(link:match("item:(%d+)")) end
+
+  -- every piece in an equip diff gets marked seen; the best not-seen-before upgrade emotes
+  function Equip.EmoteEquip(rec)
+    if not DB or not rec or not rec.entries then return end
+    DB.emoteSeen = DB.emoteSeen or {}
+    local best
+    for _, e in ipairs(rec.entries) do
+      for _, l in ipairs({ e.newLink or false, e.newLink2 or false }) do
+        local id = l and idOf(l)
+        if id then
+          if not DB.emoteSeen[id] and l == e.newLink and not e.enchantOnly and (not best or e.pct > best.pct) then best = e end
+          DB.emoteSeen[id] = true
+        end
+      end
+    end
+    if best then return Equip.Emote("equip", best.newLink, best.pct) end
+  end
+
+  -- gear worn at login is not a first equip
+  function Equip.SeedSeen()
+    if not DB then return end
+    DB.emoteSeen = DB.emoteSeen or {}
+    for _, s in ipairs(SLOT_IDS) do
+      local id = idOf(GetInventoryItemLink("player", s))
+      if id then DB.emoteSeen[id] = true end
+    end
+  end
+
+  -- /gm emote test: a real equipped item, a sample number
+  function Equip.EmoteTest()
+    local links = {}
+    for _, s in ipairs(SLOT_IDS) do
+      local l = GetInventoryItemLink("player", s)
+      if l then links[#links + 1] = l end
+    end
+    if #links == 0 then return nil end
+    return Equip.Emote("equip", links[math.random(#links)], 4.2, true)
+  end
+end
+
+------------------------------------------------------------------------
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("ADDON_LOADED")
 for _, e in ipairs({ "TRAIT_CONFIG_UPDATED", "PLAYER_TALENT_UPDATE", "CHARACTER_POINTS_CHANGED", "PLAYER_LEVEL_UP", "PLAYER_ENTERING_WORLD" }) do
@@ -6004,6 +6171,7 @@ pcall(ev.RegisterEvent, ev, "BANKFRAME_OPENED")
 pcall(ev.RegisterEvent, ev, "PLAYERBANKSLOTS_CHANGED")
 pcall(ev.RegisterEvent, ev, "EQUIPMENT_SETS_CHANGED")
 pcall(ev.RegisterEvent, ev, "PLAYER_LOGIN")
+pcall(ev.RegisterEvent, ev, "CHAT_MSG_LOOT")
 ev:SetScript("OnEvent", function(self, event, name)
   if event == "PLAYER_LOGIN" then
     if not HookBaganator() then SafeCall("bags", HookDefaultBags) end
@@ -6051,7 +6219,10 @@ ev:SetScript("OnEvent", function(self, event, name)
     if Sets.Awaited(name) then InvalidateUpgrades() end
     return
   end
-  if event == "PLAYER_ENTERING_WORLD" then SafeCall("equip diff", Equip.Snapshot, true)
+  if event == "CHAT_MSG_LOOT" then SafeCall("emote", Equip.EmoteLoot, name); return end
+  if event == "PLAYER_ENTERING_WORLD" then
+    SafeCall("equip diff", Equip.Snapshot, true)
+    SafeCall("emote", Equip.SeedSeen)
   elseif event == "PLAYER_EQUIPMENT_CHANGED" then SafeCall("equip diff", Equip.Changed, name) end
   if event ~= "ADDON_LOADED" then talentCache = nil; InvalidateUpgrades(); return end
   if name == ADDON then
