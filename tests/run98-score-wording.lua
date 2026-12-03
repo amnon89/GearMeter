@@ -74,7 +74,7 @@ print("run98 score wording OK")
 local f = assert(io.open("../GearMeter.lua")); local src = f:read("*a"); f:close()
 for line in src:gmatch("[^\n]+") do
   local code = line:gsub("^%s*%-%-.*", "")
-  for str in code:gmatch('"([^"]*)"') do
+  for _, str in ipairs({ code }) do -- the whole line, so escaped quotes can't hide a phrase
     local l = str:lower()
     assert(not l:find("damage base") and not l:find("1%% more healing") and not l:find("1%% overall") and not l:find("%% dmg"),
       "score described as damage/healing: " .. str)
