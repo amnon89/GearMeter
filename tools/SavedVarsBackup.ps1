@@ -1,5 +1,5 @@
-# SavedVarsBackup.ps1 - dot-sourced helper. Backs up GearMeter's SavedVariables (and the
-# pre-0.29 UpgradeScout ones) from the WoW WTF folder before a deploy, and migrates them.
+# SavedVarsBackup.ps1 - dot-sourced helper. Backs up GearMeter's SavedVariables from the
+# WoW WTF folder before a deploy.
 # Self-contained: does not use anything from DeployHistory.ps1 or deploy.ps1.
 # Windows PowerShell 5.1.
 
@@ -61,7 +61,7 @@ function Get-WtfDir([string]$Destination) {
 }
 
 # Sorted full paths of the addon's SavedVariables files. Read-only.
-function Get-SavedVarsFiles([string]$WtfDir, [string[]]$AddonName = @('GearMeter', 'UpgradeScout')) {
+function Get-SavedVarsFiles([string]$WtfDir, [string[]]$AddonName = @('GearMeter')) {
     if ([string]::IsNullOrWhiteSpace($WtfDir)) { return @() }
     $acctRoot = Join-Path $WtfDir 'Account'
     if (-not (Test-Path -LiteralPath $acctRoot -PathType Container)) { return @() }
@@ -101,7 +101,7 @@ function Get-SavedVarsBackups([string]$BackupRoot) {
     return @($sorted | ForEach-Object { [pscustomobject]@{ Name = $_.Name; Path = $_.Path; Manifest = $_.Manifest } })
 }
 
-function Backup-SavedVars([string]$WtfDir, [string]$BackupRoot, [string]$Reason = 'deploy', [string[]]$AddonName = @('GearMeter', 'UpgradeScout')) {
+function Backup-SavedVars([string]$WtfDir, [string]$BackupRoot, [string]$Reason = 'deploy', [string[]]$AddonName = @('GearMeter')) {
     if ([string]::IsNullOrWhiteSpace($BackupRoot)) { throw 'Backup-SavedVars: BackupRoot is empty.' }
     if (-not [string]::IsNullOrWhiteSpace($WtfDir) -and (SVBak-IsInside $BackupRoot $WtfDir)) {
         throw "Backup-SavedVars: BackupRoot '$BackupRoot' is inside the WTF folder '$WtfDir'."
@@ -167,45 +167,4 @@ function Backup-SavedVars([string]$WtfDir, [string]$BackupRoot, [string]$Reason 
     }
 
     return [pscustomobject]@{ Path = $dest; Files = $rels; WtfDir = $WtfDir; Message = "Backed up $($rels.Count) file(s) to $dest" }
-}
-
-# Rename migration (0.29, UpgradeScout -> GearMeter). The client only loads
-# SavedVariables\<addon folder>.lua, so each UpgradeScout.lua / .lua.bak (account
-# and per-character) is copied next to itself as GearMeter.lua / .lua.bak, ONLY
-# when that GearMeter file does not exist. An existing GearMeter file is never
-# touched, and the UpgradeScout original stays as a backup. GearMeter.toc lists
-# UpgradeScoutDB, so the copied table is read and adopted on first load.
-# Idempotent: a second run (or one after a WTF sync that already brought the
-# GearMeter files) copies nothing. Returns one object per legacy file:
-# { From; To; Action = 'copied' | 'would copy' | 'exists' }. Throws on a copy
-# whose hash does not match its source (the bad copy is removed first).
-function Invoke-SavedVarsMigration([string]$WtfDir, [switch]$DryRun) {
-    $out = @()
-    foreach ($src in @(Get-SavedVarsFiles $WtfDir @('UpgradeScout'))) {
-        $leaf = Split-Path -Leaf $src
-        $to = Join-Path (Split-Path -Parent $src) ('GearMeter' + $leaf.Substring('UpgradeScout'.Length))
-        if (Test-Path -LiteralPath $to) {
-            # Kept as is, but a much smaller GearMeter file than the old one usually means
-            # the new addon wrote fresh defaults before the old data was copied over.
-            $warn = $null
-            $sLen = (Get-Item -LiteralPath $src).Length
-            $tLen = (Get-Item -LiteralPath $to).Length
-            if ($tLen * 2 -lt $sLen) {
-                $warn = "$to ($tLen bytes) is much smaller than $src ($sLen bytes); if your settings did not carry over, close the game and copy the UpgradeScout file over it."
-            }
-            $out += [pscustomobject]@{ From = $src; To = $to; Action = 'exists'; Warning = $warn }
-            continue
-        }
-        if ($DryRun) {
-            $out += [pscustomobject]@{ From = $src; To = $to; Action = 'would copy' }
-            continue
-        }
-        Copy-Item -LiteralPath $src -Destination $to
-        if ((SVBak-Sha256 $src) -ne (SVBak-Sha256 $to)) {
-            Remove-Item -LiteralPath $to -Force
-            throw "Invoke-SavedVarsMigration: copy of '$src' does not match its source (sha256 mismatch)."
-        }
-        $out += [pscustomobject]@{ From = $src; To = $to; Action = 'copied' }
-    }
-    $out
 }
