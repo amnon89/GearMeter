@@ -5784,13 +5784,16 @@ do
     return t
   end
 
+  -- after login/reload the client loads item links late: a slot that goes empty -> link inside
+  -- this window is the gear finishing loading, not a swap (#159)
+  Equip.graceSecs = 30
   -- quiet: login/zoning. The client re-fires equipment events while the world loads;
   -- everything up to the next flush only refreshes the snapshot.
   function Equip.Snapshot(quiet)
     Equip.snap = Equip.Read()
     Equip.snapProf = (ActiveProfile())   -- the profile the pre-swap tooltip used
     Equip.retried = nil
-    if quiet then Equip.quiet = true; Equip.Schedule() end
+    if quiet then Equip.quiet = true; Equip.grace = (GetTime and GetTime() or 0) + Equip.graceSecs; Equip.Schedule() end
   end
 
   function Equip.Schedule(delay)
@@ -5941,6 +5944,9 @@ do
   function Equip.Flush()
     local cur = Equip.Read()
     if not Equip.snap or Equip.quiet then Equip.quiet = nil; Equip.Snapshot(); return end
+    if Equip.grace and (GetTime and GetTime() or 0) < Equip.grace then
+      for _, s in ipairs(SLOT_IDS) do if Equip.snap[s] == false and cur[s] then Equip.snap[s] = cur[s] end end
+    end
     local rec, waiting = Equip.Diff(Equip.snap, cur, Equip.snapProf)
     -- an item the client has not loaded yet: wait once for it, then let the change go
     if waiting and not Equip.retried then Equip.retried = true; Equip.Schedule(Equip.retryDelay); return end
