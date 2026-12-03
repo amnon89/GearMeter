@@ -27,7 +27,6 @@ fixed 3-minute window, so each needs a revision pass before it lands:
 
 - survival
 - fury
-- shadow
 
 Other fixes found by later drafts:
 
@@ -40,8 +39,8 @@ Other fixes found by later drafts:
   and solo below it. Pick one rule.
 - **Party row.** discipline and arcane add a `party` encounter row. It only takes effect once
   the party context exists (phase 2 of the context-weights plan).
-- **Priest with no talents (levels 1-9):** decided: Shadow (tree 3). Until #224 lands it falls back to
-  holypriest; Discipline maps to holypriest until #223, Shadow to no profile.
+- **Priest with no talents (levels 1-9):** decided: Shadow (tree 3), live since #224. Discipline maps to
+  holypriest until #223.
 
 ## Landed
 
@@ -74,3 +73,11 @@ Other fixes found by later drafts:
   until #223, Shadow -> none until #224), the 0-talent Shadow slot (holypriest fallback until #224),
   `SCHOOLS.Holy`, `prof.healNote` in TabCharacter. Not done: the draft's `TALENT_CHECKS.PRIEST` rows
   (needs the live tooltips read first, as arcane).
+- shadow: landed on main (#224, `tests/run101-shadow.lua`). Revised from the draft: mana priced over one
+  bar per encounter (frost's `enc`/`ctxFor`/`miss`; raid 180 s, dungeon 40 s, solo 25 s), the run-dry
+  check made per fight (raid gives the draft's M1/M3 numbers unchanged), hit against the encounter's miss
+  chance with `defaultCaps` following it, `finish`/`tap`/`bow` moved into the `enc` rows. `AUTO.PRIEST`
+  tree 3 -> shadow, and the 0-talent fallback is Shadow (the holypriest stand-in removed). SCHOOLS gains
+  the priest Shadow spells and Starshards; WATCH Spirit Tap and Dark Inspiration; SET_HINT `shadow`/`dps`.
+  ForeverDB cross-check in the test: hit rating 1.41 vs 1.39, Intellect 2.36 vs 3.85, haste 0.16 vs 0.43.
+  Not done: TALENT_CHECKS rows (needs live tooltips, as arcane) and the optional GetChar sheet fields.

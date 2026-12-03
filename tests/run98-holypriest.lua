@@ -1,7 +1,7 @@
 -- run98: Holy Priest profile (#222) and the PRIEST groundwork (TREES, class tables, auto-pick).
 -- Reference character and tolerances: docs/profile-drafts/holypriest.md §7 and §13.
---   1 automatic pick (Holy and Discipline -> holypriest until #223; Shadow -> none until #224;
---     0 talents -> the Shadow slot, holypriest until #224)
+--   1 automatic pick (Holy and Discipline -> holypriest until #223; Shadow -> shadow (#224);
+--     0 talents -> shadow)
 --   2 manual pick and the list of choices
 --   3 reference level 60 raid character: the published stat order, within the draft's tolerances
 --   4 Forever's low-rank rule: Heal rank 4 keeps 55% of its share at 60 (raises D)
@@ -86,11 +86,11 @@ section("1 (automatic profile)", function()
   setTalents(DISC); auto()
   ok(A.ActiveProfile() == "holypriest", "Discipline points (no disc profile yet): expected 'holypriest', got " .. tostring((A.ActiveProfile())))
   setTalents(SHADOW); auto()
-  ok(A.ActiveProfile() == nil, "Shadow points (no shadow profile yet): expected no profile, got " .. tostring((A.ActiveProfile())))
+  ok(A.ActiveProfile() == "shadow", "Shadow points: expected 'shadow', got " .. tostring((A.ActiveProfile())))
   local p3 = A.TreePoints("PRIEST")
   ok(p3[3] == 17, "Shadow talents should count in tree 3, got " .. tostring(p3[3]))
   setTalents({}); auto()
-  ok(A.ActiveProfile() == "holypriest", "no talent points: expected 'holypriest' (the Shadow slot until #224), got " .. tostring((A.ActiveProfile())))
+  ok(A.ActiveProfile() == "shadow", "no talent points: expected 'shadow', got " .. tostring((A.ActiveProfile())))
 end)
 
 -- 2: manual choice and the list of choices
@@ -104,9 +104,9 @@ section("2 (manual choice)", function()
   ok(UI.chatText():find("Holy Priest", 1, true), "the reply should say 'Holy Priest', got: " .. UI.chatText())
   local listed, others = false, 0
   for _, k in ipairs(A.ClassProfiles()) do
-    if k == "holypriest" then listed = true else others = others + 1 end
+    if k == "holypriest" then listed = true elseif k ~= "shadow" then others = others + 1 end
   end
-  ok(listed and others == 0, "a priest's selectable profiles should be exactly holypriest")
+  ok(listed and others == 0, "a priest's selectable profiles should be holypriest and shadow")
   A.HandleSlash("profile auto")
 end)
 
