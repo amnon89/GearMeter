@@ -24,7 +24,7 @@ do -- scoped: only InitDB reads these (main chunk's 200-local cap, see CLAUDE.md
     sets      = {},     -- character -> profile -> equipment set name
     bank      = {},     -- character -> weapon links seen the last time the bank was open
     bags      = true,   -- mark upgrades in bags
-    bagThreshold = 1,   -- minimum % damage gain to mark an item in bags
+    bagThreshold = 1,   -- minimum % score gain to mark an item in bags
     doll = true,        -- numbers, colours and glow on the character pane
     minimap = true,     -- minimap button
     contexts = false,   -- keep solo, dungeon and raid measurements apart (off: one pool, kept in "solo")
@@ -3412,7 +3412,7 @@ local function BuildBreakdown()
         if r and r.best then
           bd:AddDoubleLine(IconOf(pr) .. " " .. pr.name
             .. (r.set and (" |cff999999vs " .. r.set.name .. "|r") or ""),
-            string.format("%s%+.1f%% %s|r", color(r.best), r.pct, pr.pctLabel or "dmg"), .9, .9, .9)
+            string.format("%s%+.1f%%|r", color(r.best), r.pct), .9, .9, .9)
         else
           bd:AddDoubleLine(IconOf(pr) .. " " .. pr.name, "|cff999999not usable here|r", .9, .9, .9)
         end
@@ -3728,8 +3728,7 @@ local function AddCompare(tt, link)
     local ok, info, d = pcall(DollSlotInfo, link)
     if ok and info then
       Header(tt, rprof)
-      local label = rprof.pctLabel or "damage"
-      tt:AddLine(string.format("  Worth %+.1f%% %s (%.1f score)%s", info.pct, label, info.score, info.weapon and " vs. fighting unarmed" or ""), 1, 1, 1)
+      tt:AddLine(string.format("  Worth %.1f%% of your score (%.1f)%s", info.pct, info.score, info.weapon and " vs. fighting unarmed" or ""), 1, 1, 1)
       local up = d.ups[info.slot]
       -- verdict badge (replaces the old panel legend), placed directly above the
       -- "bag item beats it" line so the verdict and its reason read together.
@@ -3761,7 +3760,7 @@ local function AddCompare(tt, link)
   local pct = r.pct
   Header(tt, prof)
   local label = (best > 0.05 and "Upgrade") or (best < -0.05 and "Downgrade") or "Sidegrade"
-  tt:AddLine(string.format("  %s%s: %+.1f score (%+.1f%% %s)|r", color(best), label, best, pct, prof.pctLabel or "dmg"))
+  tt:AddLine(string.format("  %s%s: %+.1f%% of your score (%+.1f)|r", color(best), label, pct, best))
   -- say WHERE the baseline came from. Without this the line reads "vs [Headbasher]"
   -- while you are visibly holding a staff, which looks like the addon comparing the
   -- wrong item rather than comparing against the set this profile is judged on.
@@ -4055,7 +4054,7 @@ local INFO = {
     },
     notes = {
       "Chosen automatically with most points in Protection, or any time a warrior has a shield equipped (or /gm profile protection). Two-handers and off-hand weapons are skipped. Arms and Fury have no profile yet.",
-      "Score = threat part + survival part. Default 45% survival / 55% threat, which is where the wowsims-based stat weights sit; /gm tank <survival %> changes it (more survival for progression, less when you outgear the content). 10 score = 1% overall.",
+      "Score = threat part + survival part. Default 45% survival / 55% threat, which is where the wowsims-based stat weights sit; /gm tank <survival %> changes it (more survival for progression, less when you outgear the content). 10 points = 1% of your score.",
       "Threat: white hits + Revenge (22.5% of Attack Power) + Shield Slam (2x block value every 6 sec) + Sunder Armor / Heroic Strike (scale with Attack Power in Forever) + flat ability threat that gear doesn't change. Checked against MythicSim's threat weights for 0/20/31: per point, expertise > Strength > crit > haste > block value > Agility > Attack Power.",
       "Hit is worth 1.24% threat per 1% up to the cap, expertise 2.48% per 1% (it removes a dodge and a parry). Caps at 60 vs bosses: 8% hit, 6.5% expertise. While leveling: 5% and 5%. Past the cap they score 0.",
       "Defense: at level 60, each point below 440 is worth 15 Stamina (the wowsims weight), because below it bosses can crit you. Past 440 it only counts as avoidance (0.04% dodge, parry, miss, block per point). Below level 60 there is no cap to chase.",
@@ -4077,7 +4076,7 @@ local INFO = {
     },
     notes = {
       "Chosen automatically with most points in Fire (or /gm profile fire). With more points in Arcane than in Fire, the Arcane profile is used instead.",
-      "Damage base = spell power + 7 x level (an estimate of your spells' base damage, in spell power).",
+      "Your score = spell power + 7 x level (an estimate of your spells' base damage, in spell power).",
       "Crit: a Fire crit hits for 150% and Ignite adds 40% of that, so a crit is about 2.1 normal hits.",
       "Hit: a miss also loses its Ignite and its Heating Up stack, so 1% hit is worth about 20% more than 1% of your damage.",
       "Haste counts 0.7% damage per 1%: faster casts, but your mana runs out sooner. The two sims disagree here (SixtySim 8-10 spell damage per 1%, MythicSim about 0).",
@@ -4107,7 +4106,7 @@ local INFO = {
     notes = {
       "Chosen automatically with most points in Arcane (or /gm profile arcane). With more points in Fire, the Fire profile is used.",
       "The weights are for one kind of fight: a raid boss at 60 (2.5 min, 17% to hit, four Arcane Blast stacks kept up) or one mob your level below 60 (25 sec fights, 20 sec between them, a few stacks). With /gm contexts on, /gm gear solo, dungeon or raid picks the fight instead (a dungeon pull is Arcane Explosion on trash). Once the Combat tab has 5 minutes of yours, your own fight length, downtime, spell mix and Arcane Blast uptime replace those.",
-      "Damage base = your spells' own base damage over their spell power coefficients, weighted by how much of your damage each one is (Arcane Missiles about 36%, Arcane Wrath 26%, Arcane Blast 26-33%, Fire spells the rest on a raid boss).",
+      "Your score = your spells' own base damage over their spell power coefficients, weighted by how much of your damage each one is (Arcane Missiles about 36%, Arcane Wrath 26%, Arcane Blast 26-33%, Fire spells the rest on a raid boss).",
       "Intellect is close to a point of spell damage: Arcane Blast's stacks turn about 37% of it into spell damage, Arcane Wrath adds 5% of your mana, and it gives mana and crit (all +10% from Arcane Mind).",
       "Crit: an Arcane crit hits for 200% with Arcane Mind, so 1% crit is about 0.75% damage at 60 (half that before Arcane Mind).",
       "Hit: a missed Arcane Blast still adds its stack, so 1% hit is about 1.1% damage on a boss. Hit past the target's miss chance is worth 0 (solo at 60, Precision alone caps you).",
@@ -4134,7 +4133,7 @@ local INFO = {
     notes = {
       "Chosen automatically with most points in Frost (or /gm profile frost).",
       "The weights are for one kind of fight: a raid boss at 60 (2.5 min, can't be frozen, 17% to hit) or one mob your level below 60 (25 sec fights, 20 sec between them, 4% to hit). With /gm contexts on, /gm gear solo, dungeon or raid picks the fight instead. Once the Combat tab has 5 minutes of yours, your own fight length, downtime and spell mix replace those.",
-      "Damage base = your spells' own base damage over their spell power coefficients, weighted by how much of your damage each one is (Frostbolt about 55%, Cone of Cold 20%, Arcane Missiles 13%, Ice Lance 8% on a raid boss).",
+      "Your score = your spells' own base damage over their spell power coefficients, weighted by how much of your damage each one is (Frostbolt about 55%, Cone of Cold 20%, Arcane Missiles 13%, Ice Lance 8% on a raid boss).",
       "Crit: a Frost crit hits for 200% with Ice Shards. Shatter's +50% only reaches casts on a Frozen target (Fingers of Frost charges on a boss, Frost Nova and Frostbite solo), and the crit you already have lowers what more adds.",
       "Hit: a missed Frostbolt also loses its Winter's Chill stack and its proc chances, so 1% hit is worth about 1.3% damage on a boss. Hit past the target's miss chance is worth 0 (solo at 60, Precision alone caps you).",
       "Mana: Intellect, Spirit and mana per 5 are priced over how long one mana bar lasts in your fights, not a fixed 3 minutes. How much mana matters at all is /gm mana (or measured).",
@@ -4160,7 +4159,7 @@ local INFO = {
     },
     notes = {
       "Chosen automatically with most points in Holy (or /gm profile holypaladin).",
-      "Score = healing. 10 score = 1% more healing. Heals can't miss: hit scores 0.",
+      "Score = healing. 10 points = 1% of your score. Heals can't miss: hit scores 0.",
       "Your heals: Holy Light (71% of healing power), Flash of Light and Holy Shock (43%), Light's Vigil (14% on each of five). The mix is 45/38/7/10 on a raid boss and 38/37/8/17 in a dungeon until the game's meter has measured yours.",
       "Crit: with Holy Power a crit heals for 225%, Illumination refunds half its base cost and Infusion of Light speeds up your next Holy Light. Part of a crit's extra is overhealing, counted at 45-70% by spell.",
       "Mana: Intellect, Spirit and mana per 5 are priced over how long one mana bar lasts in your fights (a 3 min boss, or about three dungeon pulls), not a fixed 3 minutes. How much mana matters at all is /gm mana (or measured).",
@@ -4186,7 +4185,7 @@ local INFO = {
     },
     notes = {
       "Chosen automatically with most points in Holy or Discipline (Discipline has no profile of its own yet), and on a priest with no talents yet; or /gm profile holypriest. Shadow priests get no automatic profile until the Shadow profile lands.",
-      "Score = healing. 10 score = 1% more healing. Heals never miss, so hit and expertise score 0.",
+      "Score = healing. 10 points = 1% of your score. Heals never miss, so hit and expertise score 0.",
       "Healing base = your heals' own base over their share of healing power, weighted by how much of your healing each is (from 40: Greater Heal 30%, Renew 20%, Heal, Flash Heal 15% each, Prayer of Mending 12%, Prayer of Healing 8%; the highest rank your level allows). Once the Combat tab has seen your heals, your own mix replaces those.",
       "Forever cuts a low rank's share of healing power 5% a level once you are 12 levels past it, so Heal rank 4 keeps about half its share at 60.",
       "Mana: Intellect, Spirit and mana per 5 are priced over how long one mana bar lasts: a raid boss at 60 (3 min), one mob at a time below 60 (25 sec fights, 25 sec between them), or with /gm contexts on a dungeon (three 40 sec pulls per bar). Your measured fight length and downtime replace those. How much mana matters at all is /gm mana (or measured).",
@@ -4210,7 +4209,7 @@ local INFO = {
     },
     notes = {
       "Pick it by hand with /gm profile healing; it is chosen automatically only with most points in Restoration. Your damage talents stay where they are, so this is the profile for healing on a damage build.",
-      "Score = healing. 10 score = 1% more healing. Heals never miss, so hit and expertise score 0 and the hit cap is ignored.",
+      "Score = healing. 10 points = 1% of your score. Heals never miss, so hit and expertise score 0 and the hit cap is ignored.",
       "One cast heals for the spell's own base plus your healing power times the spell's share of it. Healing Wave's share is about 86% (3 second cast / 3.5, Forever keeps the Classic formula), and the addon uses the highest rank your level allows.",
       "+healing and +spell power both count. An item that reads 'healing by up to 48 and damage by up to 16' scores the 48; an item with spell damage only scores nothing here.",
       "Intellect is worth more than it looks: mana, spell crit, and with Mental Quickness 2/2 another 30% of it straight into healing power.",
@@ -4234,7 +4233,7 @@ local INFO = {
     },
     notes = {
       "Chosen automatically when you're Enhancement with a shield equipped (or /gm profile enhtank). Two-handers and off-hand items other than shields are skipped.",
-      "Score = threat part + survival part. Default 50/50; /gm tank <survival %> changes it (e.g. /gm tank 70 for harder dungeons). 10 score = 1% overall.",
+      "Score = threat part + survival part. Default 50/50; /gm tank <survival %> changes it (e.g. /gm tank 70 for harder dungeons). 10 points = 1% of your score.",
       "Threat (all of it x1.3 from Spirit Weapons with Rockbiter, which doesn't change what stats are worth): melee with Rockbiter Weapon (no Windfury) + Earth Shock (2x threat, 38.6% of spell power, cast on half its cooldowns) + Fire Nova (14.3% of spell power, 3 targets, half its cooldowns) + Lightning Shield orbs.",
       "Spell power therefore counts for much more than for DPS: your shocks, Fire Nova and Lightning Shield are a big share of your threat. The Character tab shows the split at your level.",
       "Survival = effective health: damage you can take before dying, after armor and avoidance. Uses your live health, armor, dodge, parry and block, against mobs 2 levels above you.",
@@ -4258,7 +4257,7 @@ local INFO = {
       { "Mindfulness", 3, "mana regen while casting, so Spirit is worth more" },
     },
     notes = {
-      "Damage base = spell power + 7 x level (an estimate of your spells' base damage, in spell power).",
+      "Your score = spell power + 7 x level (an estimate of your spells' base damage, in spell power).",
       "School damage: Nature counts 88%, Fire 9%, Frost 3%.",
       "Checked against MythicSim's Elemental weights at 60 (31/11/9): per 1 spell damage, 1% hit 13.2, 1% haste 9.6, 1% crit 9.7, Nature damage 0.88. Sims assume a 2-minute raid fight where mana hardly matters; /gm mana low matches that.",
       "Hit cap: 4% while leveling (mobs your level). At level 60 it is 17% for raid bosses (level 63). Each 1% hit is worth 1 / your chance to land a spell, so it is worth more the further you are from the cap.",
@@ -4276,7 +4275,7 @@ local INFO = {
     },
     notes = {
       "Assumes Cat Form damage, not Bear tanking.",
-      "Damage base = (Attack Power + 9.2 x weapon DPS) / 0.78: about 22% of a cat's damage (bleeds, ability base damage) doesn't grow with Attack Power.",
+      "Your score = (Attack Power + 9.2 x weapon DPS) / 0.78: about 22% of a cat's damage (bleeds, ability base damage) doesn't grow with Attack Power.",
       "Weapon DPS: Cat Form swings with your weapon's DPS (one swing a second), so the weapon isn't just a stat stick. Only white swings and Shred/Claw use it; Rip, Rake and Ferocious Bite grow with Attack Power alone, so 1 weapon DPS = 9.2 Attack Power (MythicSim: weapon damage 3.31 per Agility), not the 14 other melee get.",
       "Checked against MythicSim's Feral weights at 60 (9/32/10): per 1 Agility, Strength 0.89, 1% crit 10.9, 1% hit 6.9, 1% expertise 6.7, 1% haste 5.5, Attack Power 0.36. Hit and expertise are worth less than for other melee because most of a missed ability's energy comes back.",
       "Caps: while leveling 5% hit and 5% expertise (mobs your level). At level 60 they are for raid bosses: 8% hit, 6.5% expertise from behind. Past the cap they score 0.",
@@ -4294,7 +4293,7 @@ local INFO = {
       { "Malevolence", 5, "flat crit; doesn't change what stats are worth" },
     },
     notes = {
-      "Damage base = spell power + 6 x level (an estimate of your spells' base damage, in spell power).",
+      "Your score = spell power + 6 x level (an estimate of your spells' base damage, in spell power).",
       "School damage: Shadow 85%, Fire 15% (Immolate) while leveling; all Shadow at level 60.",
       "Checked against MythicSim's Affliction weights at 60 (35/11/5): per 1 spell damage, 1% crit 9.7, 1% hit 5.2, 1% haste 2.2. Hit counts about half as much as for other casters: a missed DoT is recast and costs one cast, not its whole damage. Haste is low because DoTs don't tick faster.",
       "Hit cap: 4% while leveling (mobs your level). At level 60 it is 17% for raid bosses (level 63). Each 1% hit is worth 1 / your chance to land a spell, so it is worth more the further you are from the cap.",
@@ -4340,7 +4339,7 @@ local INFO = {
       { "Demonic Embrace", 5, "+3% Stamina per rank" },
     },
     notes = {
-      "Damage base = spell power + 7 x level (an estimate of your spells' base damage, in spell power).",
+      "Your score = spell power + 7 x level (an estimate of your spells' base damage, in spell power).",
       "School damage: Shadow Bolt build Shadow 78%, Fire 22%. With the Incinerate talent (Fire build): Fire 65%, Shadow 35%, and haste is worth more.",
       "Checked against MythicSim's Destruction weights at 60 (20/0/31 Shadow Bolt): per 1 spell damage, 1% hit 11.4, 1% crit 11.8, 1% haste 7.9, Shadow damage 0.77, Fire damage 0.21.",
       "Hit cap: 4% while leveling (mobs your level). At level 60 it is 17% for raid bosses (level 63). Each 1% hit is worth 1 / your chance to land a spell, so it is worth more the further you are from the cap.",
@@ -4358,7 +4357,7 @@ local INFO = {
       { "Malice", 5, "flat crit; doesn't change what stats are worth" },
     },
     notes = {
-      "Damage base = Attack Power + 14 x (main-hand DPS + off-hand DPS x off-hand factor).",
+      "Your score = Attack Power + 14 x (main-hand DPS + off-hand DPS x off-hand factor).",
       "Main-hand DPS is worth 16 (abilities use it); off-hand DPS 7 to 10.5 depending on Dual Wield Specialization.",
       "Agility = 1 AP + crit (29 Agility per 1%). Strength = 1 AP.",
       "Hit above the cap still counts at 40% (dual-wield auto attacks miss more), up to +19%.",
@@ -4811,9 +4810,9 @@ do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLA
     end
     if prof.tank then
       chips[#chips + 1] = "Health=" .. (c.hp or 0)
-      chips[#chips + 1] = "score per +1% overall=10"
+      chips[#chips + 1] = "1% of your score=10"
     else
-      chips[#chips + 1] = string.format("score per +1%% %s=%.1f", prof.pctLabel or "damage", D / 100)
+      chips[#chips + 1] = string.format("1%% of your score=%.1f", D / 100)
     end
     t[#t + 1] = "@@chips~" .. table.concat(chips, ";")
 
@@ -4850,14 +4849,14 @@ do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLA
       t[#t + 1] = GRAY .. (prof.healNote or "Healing Wave takes about 86% of your healing power per cast (its 3 second cast / 3.5). The bigger the spell's own base, the less each extra point of healing power adds in %.") .. "|r"
     elseif prof.unit == "spell power" then
       local base = math.max(D - c.sp, 0)
-      t[#t + 1] = H("Your damage base: " .. math.floor(D + 0.5) .. " score")
+      t[#t + 1] = H("Your score: " .. math.floor(D + 0.5))
       t[#t + 1] = string.format("@@stack~Spell power:%.3f:%s;Spells' base damage:%.3f:%s", c.sp / D, COL.purple, base / D, COL.gray)
       t[#t + 1] = GRAY .. "The bigger the base, the less each extra point of spell power adds in %.|r"
     else
       local oShare, oLabel = 0, nil
       if prof.other then oShare, oLabel = prof.other(c) end
       local wpart = math.max(D * (1 - oShare) - c.ap, 0)
-      t[#t + 1] = H("Your damage base: " .. math.floor(D + 0.5) .. " score")
+      t[#t + 1] = H("Your score: " .. math.floor(D + 0.5))
       local wAP = prof.wdpsAP or 14
       t[#t + 1] = string.format("@@stack~Attack Power:%.3f:%s;Weapon DPS x%s:%.3f:%s", c.ap / D, COL.gold,
         wAP == math.floor(wAP) and string.format("%d", wAP) or string.format("%.1f", wAP), wpart / D, COL.orange)
@@ -5008,7 +5007,7 @@ local function TabMath(key, prof)
   t[#t + 1] = H("Shared rules")
   t[#t + 1] = "- Crit: +1% crit = 1% more damage, times your crit damage bonus (talents raise it).\n- Hit: +1% hit = about 1% more damage while under the cap.\n- Ratings: 10 hit, 14 crit, 10 haste, 10 expertise per 1% at level 60" .. (DB.scale and ", fewer below 60 (assumed TBC-style scaling, unverified for Forever)" or "") .. ".\n- Mana stats (Intellect's mana, Spirit, mana per 5) depend on the mana importance setting.\n- Stamina and armor have small survival values; set them to 0 with /gm set sta 0 to judge on damage only."
   t[#t + 1] = H("Estimates (least certain)")
-  t[#t + 1] = "- The damage base, especially for casters (spell power + a per-level base).\n- How much crit, haste and hit are worth relative to the damage base.\n- School shares (for example how much of Affliction's damage is Fire).\nClose calls of a few score can go either way; trust large differences."
+  t[#t + 1] = "- Your total score, especially for casters (spell power + a per-level base).\n- How much crit, haste and hit are worth relative to your total score.\n- School shares (for example how much of Affliction's damage is Fire).\nClose calls of a few score can go either way; trust large differences."
   return table.concat(t, "\n")
 end
 
@@ -5117,9 +5116,9 @@ local function ExplainItem(link)
   t[#t + 1] = H("Result")
   t[#t + 1] = string.format("Total: %s%+.1f score|r", color(total), total)
   if prof.pctLabel then
-    t[#t + 1] = string.format("10 score = 1%%, so %+.1f score = %s%+.1f%% %s|r", total, color(total), total / D * 100, prof.pctLabel)
+    t[#t + 1] = string.format("10 points = 1%% of your score, so %+.1f points = %s%+.1f%% of your score|r", total, color(total), total / D * 100)
   else
-    t[#t + 1] = string.format("Your damage base is %.0f score, so %+.1f / %.0f = %s%+.1f%% damage|r", D, total, D, color(total), total / D * 100)
+    t[#t + 1] = string.format("Your score is %.0f, so %+.1f / %.0f = %s%+.1f%% of your score|r", D, total, D, color(total), total / D * 100)
   end
   if cand._proc or bestWorn._proc then t[#t + 1] = GRAY .. "A chance-on-hit effect on one of the items is not counted.|r" end
   for _, e in ipairs(cand._cond or {}) do
@@ -6532,7 +6531,7 @@ local function BuildWindow()
   end
   local setRow
   local rows = {
-    Row("Mark bag upgrades of at least (% damage)", "GearMeterOptThreshold", 70, false,
+    Row("Mark bag upgrades of at least (% of score)", "GearMeterOptThreshold", 70, false,
       function() return Fmt(DB.bagThreshold or 1) end, NumCommit("threshold")),
     Row("Tank score: % survival (rest is threat)", "GearMeterOptTank", 70, true,
       function() local _, p = ActiveProfile(); return p and Fmt(DB.tankSurvival or p.mix or 50) or "" end, NumCommit("tank")),
@@ -7222,7 +7221,7 @@ local function HandleSlash(msg)
     DB.tankSurvival = math.max(0, math.min(100, tonumber(a))); InvalidateUpgrades()
     Print(string.format("tank score: %d%% survival, %d%% threat", DB.tankSurvival, 100 - DB.tankSurvival))
   elseif cmd == "threshold" and tonumber(a) then
-    DB.bagThreshold = tonumber(a); InvalidateUpgrades(); Print("bags mark upgrades of at least +" .. a .. "% damage")
+    DB.bagThreshold = tonumber(a); InvalidateUpgrades(); Print("bags mark upgrades of at least +" .. a .. "% of your score")
   elseif cmd == "errors" then
     if #errLog == 0 then Print("no errors this session") end
     for _, e in ipairs(errLog) do Print("|cffe3725f" .. e .. "|r") end
