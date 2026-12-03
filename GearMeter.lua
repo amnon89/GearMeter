@@ -3832,7 +3832,7 @@ local function AddCompare(tt, link)
   if DB.debug then
     tt:AddLine("|cff999999parsed:|r", .7, .7, .7)
     for _, k in ipairs(STAT_ORDER) do
-      if cand[k] then tt:AddLine("" .. STAT_NAMES[k] .. ": " .. cand[k], .7, .7, .7) end
+      if cand[k] then tt:AddLine(STAT_NAMES[k] .. ": " .. cand[k], .7, .7, .7) end
     end
   end
   tt:Show()
@@ -4586,6 +4586,9 @@ local function BuildDollPanel()
   local p = CreateFrame("Frame", "GearMeterDollPanel", PaperDollFrame, BackdropTemplateMixin and "BackdropTemplate" or nil)
   p:SetSize(230, 10)  -- height set dynamically in RefreshDollPanel
   local anchor = CharacterFrame or PaperDollFrame
+  -- saved drag offsets from before the panel moved under the window were measured from the
+  -- window's top-right corner; they mean something else now, so drop them once
+  if DB.dollPanelAnchor ~= "below" then DB.dollPanelX, DB.dollPanelY, DB.dollPanelAnchor = nil, nil, "below" end
   local function place()
     p:ClearAllPoints()
     -- default: directly below the character window, left edges aligned, so it reads as
