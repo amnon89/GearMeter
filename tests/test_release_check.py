@@ -48,7 +48,6 @@ ok(rc.log_range(["v0.31.0-beta.1", "v0.30.0", "v0.30.0-beta.1"]) == "v0.30.0..HE
 ok(rc.cf_tag("0.31.0") == "v0.31.0-beta", "unset CF_RELEASE_TYPE did not upload as beta")
 ok(rc.cf_tag("0.31.0", "beta") == "v0.31.0-beta", "CF_RELEASE_TYPE=beta did not upload as beta")
 ok(rc.cf_tag("0.31.0", "Release ") == "v0.31.0", "CF_RELEASE_TYPE=release did not upload as release")
-ok(rc.alpha_tag("v0.31.0-beta.20261203") == "v0.31.0-alpha.20261203", "nightly not uploaded as alpha")
 
 # builds reach the PC through the CurseForge app: no workflow waits on a self-hosted runner
 # (deploy-local.yml queued forever on amnon-pc, which never had one)
@@ -56,6 +55,14 @@ wf = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".github", "
 for name in os.listdir(wf):
     ok("self-hosted" not in open(os.path.join(wf, name), encoding="utf-8").read(),
        f"{name} needs a self-hosted runner")
+
+# nightly = CurseForge alpha: minute-granular alpha tag, upload step, force input, no stale comments
+rel = open(os.path.join(wf, "release.yml"), encoding="utf-8").read()
+ok("-alpha.$(date -u +%Y%m%d%H%M)" in rel, "release tag is not v<ver>-alpha.<YYYYMMDDHHMM>")
+ok("-beta" not in rel, "release.yml still mentions -beta")
+ok("uses: BigWigsMods/packager" in rel and "CF_API_KEY" in rel and "CF_PROJECT_ID" in rel, "CurseForge upload step missing")
+ok("force:" in rel and "type: boolean" in rel and "inputs.force" in rel,
+   "workflow_dispatch force input missing or unused")
 
 if fails:
     print("\n".join(fails))
