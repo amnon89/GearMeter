@@ -59,7 +59,10 @@ local function req(tip, s, what) local i = idx(tip, s); assert(i, what .. ": no 
 -- nothing replaces the two rank lines. After "Worth" comes the badge, then
 -- (only with a bag upgrade) the "a bag item beats it" line, and nothing else.
 local function dumpt(s, t) local o = {}; for i, x in ipairs(t.lines) do o[#o+1] = i..": "..x end; return "slot "..s.." lines:\n"..table.concat(o, "\n") end
+-- #268: a gray explanation of why slot %s don't add up to 100 closes the tooltip; the layout rules below are about the lines before it
+local function core(t) local o = { lines = {} }; for _, l in ipairs(t.lines) do if not l:find("^Item percentages") then o.lines[#o.lines + 1] = l end end; return o end
 local function check(s, t, what)
+  t = core(t)
   for i, l in ipairs(t.lines) do
     local msg = what.." slot "..s.." line "..i.." '"..l.."' mentions ranking\n"..dumpt(s, t)
     assert(not l:find("Rank in your gear", 1, true), msg)
@@ -86,6 +89,9 @@ for s = 1, 19 do
   if r and r.link and not r.empty then
     local t = hov(s)
     check(s, t, "equipped")
+    -- #268: every equipped-item tooltip says why the slot %s don't add up to 100, as its last line
+    assert(t.lines[#t.lines]:find("^Item percentages will not add up to 100"), "slot "..s..": no explanation of the slot % as the last line "..dumpt(s, t))
+    assert(t.lines[#t.lines]:find("base stats", 1, true) and t.lines[#t.lines]:find("talents", 1, true), "slot "..s..": explanation does not name base stats and talents")
     n = n + 1
     if d.ups[s] ~= nil then sawUp = true else sawNoUp = true end
     if idx(t, "Keep") then sawKeep = true end

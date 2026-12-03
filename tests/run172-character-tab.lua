@@ -32,12 +32,10 @@ tab = A.TabCharacter(key, prof, false, c, D, hc, ec, {}, w)
 ok(not tab:find("Adjusted to how you play", 1, true), "adjusted section shows with no notes")
 
 -- #188 collapsed section: closed by default, opens with its toggle
-local function toggle() return UI.buttonWithText("Score per point and edit weights") end
-ok(vis(toggle()), "no score-per-point toggle on the Character tab")
-ok(not txt:find("Sorted from most to least valuable", 1, true), "score-per-point list is not collapsed by default")
+local function toggle() return UI.buttonWithText("Edit stat weights") end
+ok(vis(toggle()), "no weight-editor toggle on the Character tab")
 ok(not vis(GearMeterWeightsEdit), "weight editor visible while collapsed")
 UI.click(toggle())
-ok(UI.text():find("Sorted from most to least valuable", 1, true), "score-per-point list missing once opened")
 ok(vis(GearMeterWeightsEdit), "weight editor missing once opened")
 UI.click(toggle())
 ok(not vis(GearMeterWeightsEdit), "weight editor still visible after collapsing")
@@ -57,14 +55,15 @@ ok(GearMeterCharCalApply:GetChecked() == true, "Character checkbox did not follo
 -- #184 live: gear / measurement changes redraw the open Character tab
 local runs = 0
 local orig = GearMeterFrame.__scripts
-local before = UI.text()
-GearMeterDB.bags = not GearMeterDB.bags -- visible in the Settings block of the tab
+-- (the Settings block left this tab in #268, so watch the adjust-weights checkbox, which a redraw re-reads from DB.calApply)
+local before = GearMeterCharCalApply:GetChecked()
+GearMeterDB.calApply = not before
 H.fire("PLAYER_EQUIPMENT_CHANGED", 16)
-ok(UI.text() ~= before, "Character tab did not refresh on an equipment event")
-before = UI.text()
-GearMeterDB.bags = not GearMeterDB.bags
+ok(GearMeterCharCalApply:GetChecked() ~= before, "Character tab did not refresh on an equipment event")
+before = GearMeterCharCalApply:GetChecked()
+GearMeterDB.calApply = not before
 A.LiveSoon()
-ok(UI.text() ~= before, "Character tab did not refresh on LiveSoon (buffs / measurements)")
+ok(GearMeterCharCalApply:GetChecked() ~= before, "Character tab did not refresh on LiveSoon (buffs / measurements)")
 -- stats settle after the event; a later stat event must show the new number, not a 10 s old read (CharFor cache)
 H.set("SHAMAN", "Dwarf", 40, 900, 100)
 A.LiveSoon()

@@ -7090,6 +7090,8 @@ local function AddCompare(tt, link)
         tt:AddLine("|T" .. "Interface\\RaidFrame\\ReadyCheck-Ready:14:14|t |cff4fbf5fKeep|r")
       end
       if up then tt:AddLine(string.format("|cff7fe08aa bag item beats it: %+.1f%%|r", up.pct)) end
+      -- why the slot percentages on the character pane do not add up to 100 (#268)
+      tt:AddLine("Item percentages will not add up to 100: base stats, level and talents score too, and stats like crit and caps overlap.", 0.6, 0.6, 0.6, true)
       tt:Show()
       return
     end
@@ -8457,28 +8459,10 @@ end
 
 local TabCharacter
 do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLAUDE.md)
-  -- Racial passives that change what a stat is worth (WoW Forever, from game data).
-  -- Flat bonuses (Human +1% crit, Skyborne +2% haste) don't change weights; Dwarf +1% hit
-  -- counts toward the hit cap; Orc Command (+5% pet damage) is in the hunter pet share.
-  local RACIALS = {
-    Human    = "Ruthless +1% crit (flat), The Human Spirit +10% Spirit (Spirit worth 10% more)",
-    Dwarf    = "Artisan's Precision +1% hit (counted toward your hit cap)",
-    NightElf = "Elune's Light +10% crit for 15 sec (cooldown, not counted)",
-    Gnome    = "Expansive Mind +5% max mana (Intellect's mana worth 5% more)",
-    Orc      = "Command +5% pet damage (hunter pet share); Blood Fury cooldown not counted",
-    Scourge  = "no stat-related racials",
-    Tauren   = "Endurance +5% health (no stat effect)",
-    Troll    = "Berserking cooldown (not counted)",
-    Skyborne = "Wind Blessed +2% haste (flat)",
-  }
-
   -- measured: lines from Cal.DamageSplit (Cal is declared below this block, so the caller passes them)
   function TabCharacter(key, prof, manual, c, D, hitCap, expCap, measured, w)
     local _, class = UnitClass("player")
     local pts = TreePoints(class)
-    local mc = c.manaUsed or DB.manaCare
-    local manaName = ((mc <= 0.008 and "low") or (mc <= 0.02 and "medium") or "high")
-      .. (c.manaAuto and " (measured from your play)" or "")
     local t = {}
     if c.level < 10 then
       t[#t + 1] = string.format("%s%s|r %s(%s; talents unlock at level 10)|r", WHITE, prof.name, GRAY, manual and "set manually" or "chosen by class")
@@ -8607,13 +8591,6 @@ do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLA
       if notes then t[#t + 1] = notes end
     end
 
-    -- caps
-    t[#t + 1] = H("Caps")
-    t[#t + 1] = CapBar("Hit", c.hitNow, hitCap)
-    local eb = CapBar("Expertise", c.expNow, expCap)
-    if eb then t[#t + 1] = eb end
-    t[#t + 1] = GRAY .. "Includes gear, talents and racials. Stats past the cap score 0.|r"
-
     -- tank defenses
     if prof.tank then
       local _, d = prof.survival(c)
@@ -8632,12 +8609,6 @@ do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLA
         c.shield and string.format(" (block value %d)", c.blockTotal or c.blockValue or 0) or " (no shield)", d.hp)
     end
 
-    t[#t + 1] = H("Racials")
-    t[#t + 1] = (c.race or "?") .. ": " .. (RACIALS[c.race or ""] or "none that affect stats")
-    t[#t + 1] = H("Settings")
-    t[#t + 1] = string.format("Mana importance: %s\nRatings scale with level: %s\nBag upgrade marks: %s (at least +%s%%)\nCharacter pane numbers: %s (/gm doll)\nWeight overrides for this profile: %d",
-      manaName, DB.scale and "on" or "off", DB.bags and "on" or "off", tostring(DB.bagThreshold or 1),
-      DB.doll and "on" or "off", (function() local n = 0; for _ in pairs(DB.overrides[key] or {}) do n = n + 1 end; return n end)())
     return table.concat(t, "\n")
   end
 end
@@ -8701,22 +8672,6 @@ function Doll.CalNotes(c)
   end
   t[#t + 1] = GRAY .. (c.cal.b < 1 and string.format("Measurements count %d%% so far; fully after 30 minutes of combat. ", Pct(c.cal.b)) or "")
     .. "Crit, hit and haste values stay model-based. /gm log apply off for the model only.|r"
-  return table.concat(t, "\n")
-end
-
--- "Score per point of each stat" (heading included): the Character tab's collapsed section
-function Doll.ScoreList(key, prof, c, w, hitCap, expCap)
-  local t = {}
-  t[#t + 1] = H("Score per point of each stat")
-  t[#t + 1] = GRAY .. "Sorted from most to least valuable. * = your manual override.|r\n"
-  local list = {}
-  for _, k in ipairs(STAT_ORDER) do if w[k] and w[k] > 0 then list[#list + 1] = k end end
-  table.sort(list, function(a, b) return w[a] > w[b] end)
-  local ov = DB.overrides[key] or {}
-  for _, k in ipairs(list) do
-    t[#t + 1] = string.format("%s%-6.2f|r %s%s|r%s  %s- %s|r", GREEN, w[k], WHITE, STAT_NAMES[k], ov[k] and "*" or "", GRAY, Why(k, prof, c, hitCap, expCap))
-  end
-  t[#t + 1] = "\n" .. GRAY .. "Percent stats (Crit %, Hit %) are per 1%. Ratings are per point. Hit and expertise only count up to your cap.|r"
   return table.concat(t, "\n")
 end
 
@@ -9879,7 +9834,10 @@ local function BuildWindow()
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -4, -4)
   end
-  f:SetSize(640, 500)
+  -- tall enough that Settings and Measurements show everything without scrolling (#268); capped to the screen
+  local winH = 680
+  if UIParent and type(UIParent.GetHeight) == "function" then winH = math.min(winH, math.floor((UIParent:GetHeight() or 768) * 0.92)) end
+  f:SetSize(640, winH)
   f:SetPoint("CENTER")
   f:SetFrameStrata("DIALOG")
   f:SetMovable(true); f:EnableMouse(true)
@@ -10398,10 +10356,9 @@ local function BuildWindow()
   local cAdjLbl = Lbl(we, "Adjust weights to measurements", nil, 300)
   cAdjLbl:SetPoint("LEFT", cAdj, "RIGHT", 2, 0)
   f.weightsOpen = false
-  local cToggle = Btn(we, "GearMeterCharWeightsToggle", "Score per point and edit weights", 250, function()
+  local cToggle = Btn(we, "GearMeterCharWeightsToggle", "Edit stat weights", 250, function()
     f.weightsOpen = not f.weightsOpen; SafeCall("window", RefreshWindow)
   end)
-  local cList = Lbl(we, "", nil, WIDTH - 12)
   local wrows = {}
   for _, k in ipairs(STAT_ORDER) do
     local r = { k = k }
@@ -10426,7 +10383,7 @@ local function BuildWindow()
     local un = f.weightsUnlocked
     local y = 0
     local onChar = c ~= nil -- Character tab: collapsible;
-    for _, o in ipairs({ cAdj, cAdjLbl, cToggle, cList }) do o:SetShown(onChar and (o ~= cList or f.weightsOpen)) end
+    for _, o in ipairs({ cAdj, cAdjLbl, cToggle }) do o:SetShown(onChar) end
     if onChar then
       cAdj:SetChecked(DB.calApply ~= false)
       Pos(we, cAdj, 0, y); y = y - 28
@@ -10439,8 +10396,6 @@ local function BuildWindow()
         we:SetHeight(f.weightH)
         return
       end
-      cList:SetText(Doll.ScoreList(key, prof, c, w, hitCap, expCap))
-      Pos(we, cList, 4, y); y = y - cList:GetStringHeight() - 8
     end
     whead:SetShown(true); wwarn:SetShown(true)
     Pos(we, whead, 4, y); y = y - 20

@@ -27,9 +27,9 @@ The profile is picked automatically from your class and the talent tree with the
 **Upgrading from UpgradeScout** (this addon's name before 0.29): delete the old `UpgradeScout` folder from AddOns so the two don't both load. Settings and measurements from before 0.29 are no longer migrated. If you still have `UpgradeScout.lua` in `WTF\Account\<account>\SavedVariables\` (or a character's `SavedVariables` folder), you can delete it by hand. The chat command is now `/gm` (or `/gearmeter`); `/us` and `/scout` are gone.
 
 ## Learn how it works
-Type `/gm` to open the GearMeter window:
+Type `/gm` to open the GearMeter window (tall enough that Settings and Measurements show everything without scrolling; the Character tab may scroll). Hovering an equipped item shows what share of your score it is; those shares do not add up to 100%, because base stats, level and talents score too and stats like crit and caps overlap. The tabs:
 - **Settings**: every option (see below)
-- **Character**: your detected profile, stats, hit and caps, the recommended stat priority right now, how your measurements adjusted the weights, and (for damage profiles) where your damage really comes from. It updates while open. A collapsed "Score per point and edit weights" section holds the per-stat scores and the weight editor, and an "Adjust weights to measurements" box (same as the Settings one) turns measured adjustments on or off
+- **Character**: your detected profile, stats, the recommended stat priority right now, how your measurements adjusted the weights, and (for damage profiles) where your damage really comes from. It updates while open. An "Edit stat weights" button opens the weight editor, and an "Adjust weights to measurements" box (same as the Settings one) turns measured adjustments on or off
 - **Measurements**: what the game's damage meter showed of how you play, and what it changed (see below)
 
 ## Settings
@@ -37,7 +37,7 @@ The **Settings** tab holds every option, so you rarely need chat commands: tick 
 
 The **Danger Zone** checkbox at the bottom (off every time you open the window) reveals the buttons that delete data: clearing combat measurements (this character or all) and clearing manual weights. Each one asks you to confirm first, in plain words, and can't be undone.
 
-The **Character** tab's "Score per point and edit weights" section has an editor for individual stat weights. It starts locked; you confirm once to unlock it (it locks again whenever the window is reopened). Type a number to override a stat, clear the box or press Default to go back to the calculated value, or Clear all to drop every override for the profile.
+The **Character** tab's "Edit stat weights" button opens an editor for individual stat weights. It starts locked; you confirm once to unlock it (it locks again whenever the window is reopened). Type a number to override a stat, clear the box or press Default to go back to the calculated value, or Clear all to drop every override for the profile.
 
 `/gm help` lists every chat command, including the diagnostics (`debug`, `trace`, `probe`, `errors`) that have no button.
 
