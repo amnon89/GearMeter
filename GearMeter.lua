@@ -39,13 +39,7 @@ do -- scoped: only InitDB reads these (main chunk's 200-local cap, see CLAUDE.md
   }
 
   function InitDB()
-    -- Rename migration (0.29): the addon was UpgradeScout. The client only loads a
-    -- SavedVariables file named after the addon folder (SavedVariables/GearMeter.lua),
-    -- and only the globals the .toc lists, so deploy copies the old UpgradeScout.lua
-    -- there and the .toc lists UpgradeScoutDB as a second entry so that copy's
-    -- table is read. Adopt it once; clearing it keeps it out of the next save.
-    if GearMeterDB == nil and type(UpgradeScoutDB) == "table" then GearMeterDB = UpgradeScoutDB end
-    UpgradeScoutDB = nil
+    -- Only GearMeterDB is saved (.toc). Pre-0.29 data from the old addon name is not migrated.
     GearMeterDB = GearMeterDB or {}
     for k, v in pairs(DEFAULTS) do
       if GearMeterDB[k] == nil then
