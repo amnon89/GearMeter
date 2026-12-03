@@ -12,7 +12,7 @@ Gear comparison for **WoW Forever**. Hover any item and GearMeter tells you whet
 **Score** turns every stat into one number so different stats can be added up: 1 score = 1 Attack Power for melee specs, 1 spell power for casters. The % shown is the item's share of your total score. Hold **Shift** while hovering to see what each stat difference is worth.
 
 ## Supported specs
-Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Assassination, Combat and Subtlety Rogue, Beast Mastery and Survival Hunter, Arms, Fury and Protection Warrior, Arcane, Fire and Frost Mage, Discipline, Holy and Shadow Priest, Holy, Protection and Retribution Paladin, Balance and Restoration Druid, Enhancement tank, shaman Healing.
+Enhancement and Elemental Shaman, Feral Druid (cat) and Feral Bear tank, Affliction, Demonology and Destruction Warlock, Assassination, Combat and Subtlety Rogue, Beast Mastery and Survival Hunter, Arms, Fury and Protection Warrior, Arcane, Fire and Frost Mage, Discipline, Holy and Shadow Priest, Holy, Protection and Retribution Paladin, Balance and Restoration Druid, Enhancement tank, shaman Healing.
 Racial passives that change stat values are counted automatically (Dwarf hit, Human Spirit, Gnome mana, Orc pet damage).
 The profile is picked automatically from your class and the talent tree with the most points. Change it with `/gm profile <name>`.
 
@@ -45,7 +45,7 @@ The **Character** tab's "Score per point and edit weights" section has an editor
 - `/gm`: open the window
 - `/gm help`: list all commands
 - `/gm status`: print profile and weights in chat
-- `/gm profile auto|enhancement|enhtank|healing|protection|elemental|feral|affliction|destruction|assassination|combat|subtlety|beastmastery|fire|holypaladin|retribution|protpaladin|balance` (or Shift-click the minimap button)
+- `/gm profile auto|enhancement|enhtank|healing|protection|elemental|feral|bear|affliction|destruction|assassination|combat|subtlety|beastmastery|fire|holypaladin|retribution|protpaladin|balance` (or Shift-click the minimap button)
 - `/gm gearset`: which equipment set each profile is judged against
 - `/gm gearset <profile> <set name>|auto`: bind one by hand, or give it back to name matching
 - `/gm toast on|off|lock|unlock|reset`: the gear-swap toast. After you change a piece of gear, a borderless panel with a soft dark band (clear at the edges, 50% black in the middle), set well down from the top centre of the screen, shows three lines (the new item, "replaces", the old item), the score change in colour ("+2.1% upgrade" in green, a loss in red, grey under 0.1%), the biggest stat changes and one line per other profile. It works in combat, fades in with the percent counting up from 0, fades out after a few seconds, and a new swap replaces it. Both item names are real links: hover for the tooltip, shift-click to put one in chat. Unlock it to drag it (a sample with two of your equipped items shows until your first swap); the position is saved, and it locks again at login or /reload. The Options window has a checkbox for the toast and one to unlock it.
@@ -90,6 +90,17 @@ Chosen automatically with most points in Arms, or with `/gm profile arms`. A shi
 - Weaponmaster with a sword adds extra swings; with an axe its crit is already on your character sheet; a mace's armor ignore isn't modeled.
 - With no measurements the weights are for a raid boss at 60 (3 min, Windfury Totem in the raid) and one mob your level below 60 (25 sec, opened with Charge). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight (a dungeon is level 62 mobs, two in reach for Sweeping Strikes and Whirlwind).
 - A set named "arms" or "dps" is used for this profile before one that only says "warrior".
+
+## Feral Bear tank
+Chosen automatically for a Feral druid in Bear or Dire Bear Form, or `/gm profile bear`. It stays when you leave Bear Form (caster form in town) until you go Cat Form, which picks Feral (cat) again. Score = 45% survival + 55% threat by default (`/gm tank <survival %>`); 10 points = 1% of your score.
+
+Checked against Method's Forever bear EP table (1 Dec 2026). At level 60 on a raid boss, per 1 Stamina: Strength 0.53, Agility 0.50, Attack Power 0.27, weapon DPS 3.7, armor on items 0.14, hit 9.4 per 1% (cap 8%), expertise 18.8 per 1% (cap 6.5%), crit 7.7 per 1%, haste 3.0 per 1%, Defense 15 per point up to 440 and 0.15 after. Threat per Attack Power: Strength 2, weapon DPS 14, 1% hit 35, 1% expertise 71 (Method: 2.2, 14.1, 40, 78).
+
+- Threat is white swings, Maul, Primal Bite, Lacerate and, on dungeon packs, Swipe. Your paws swing every 2.5 sec with your weapon's DPS, so 1 weapon DPS = 14 Attack Power.
+- Armor on items counts x4.6 in Dire Bear Form (x2.8 in Bear Form below 40); Agility's armor doesn't. Heart of the Wild adds 20% Stamina in bear forms. No parry or block.
+- Expertise takes 1% off a boss's dodge and its parry (you face it), so it is worth twice hit.
+- Dodge counts low: a dodged hit gives no Rage. Intellect, Spirit and mp5 score 0.
+- With no measurements the weights are for a raid boss at 60 and one mob your level below 60. With `/gm contexts on`, `/gm gear dungeon` scores for three mobs on you, where Swipe counts.
 
 ## Fury Warrior
 Chosen automatically with most points in Fury, and on a warrior with no talents yet, or with `/gm profile fury`. A shield equipped switches to Protection. Checked against MythicSim's Forever Fury weights (18/31/2) at level 60 against a raid boss. Per 1% vs 1 Strength in pre-raid gear (30% crit, 6.8% hit): crit 18.9, expertise 14.9 (cap 6.5%), hit 13.8 (cap 8%), haste 8.5; Agility 0.96, Attack Power 0.5; main-hand DPS 3.6, off-hand DPS 2.4. MythicSim: expertise 15.3, hit 13.3, haste 8.7.
