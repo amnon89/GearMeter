@@ -12,7 +12,7 @@ Gear comparison for **WoW Forever**. Hover any item and GearMeter tells you whet
 **Score** turns every stat into one number so different stats can be added up: 1 score = 1 Attack Power for melee specs, 1 spell power for casters. The % shown is the item's share of your total score. Hold **Shift** while hovering to see what each stat difference is worth.
 
 ## Supported specs
-Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery and Survival Hunter, Fury and Protection Warrior, Arcane, Fire and Frost Mage, Discipline, Holy and Shadow Priest, Holy and Retribution Paladin, Enhancement tank, shaman Healing.
+Enhancement and Elemental Shaman, Balance and Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery and Survival Hunter, Fury and Protection Warrior, Arcane, Fire and Frost Mage, Discipline, Holy and Shadow Priest, Holy and Retribution Paladin, Enhancement tank, shaman Healing.
 Racial passives that change stat values are counted automatically (Dwarf hit, Human Spirit, Gnome mana, Orc pet damage).
 The profile is picked automatically from your class and the talent tree with the most points. Change it with `/gm profile <name>`.
 
@@ -49,7 +49,7 @@ The **Weights** tab has an editor for individual stat weights. It starts locked;
 - `/gm`: open the window
 - `/gm help`: list all commands
 - `/gm status`: print profile and weights in chat
-- `/gm profile auto|enhancement|enhtank|healing|protection|elemental|feral|affliction|destruction|combat|beastmastery|fire|holypaladin|retribution` (or Shift-click the minimap button)
+- `/gm profile auto|enhancement|enhtank|healing|protection|elemental|feral|affliction|destruction|combat|beastmastery|fire|holypaladin|retribution|balance` (or Shift-click the minimap button)
 - `/gm gearset`: which equipment set each profile is judged against
 - `/gm gearset <profile> <set name>|auto`: bind one by hand, or give it back to name matching
 - `/gm toast on|off|lock|unlock|reset`: the gear-swap toast. After you change a piece of gear, a borderless panel with a soft dark band (clear at the edges, 50% black in the middle), set well down from the top centre of the screen, shows three lines (the new item, "replaces", the old item), the score change in colour ("+2.1% upgrade" in green, a loss in red, grey under 0.1%), the biggest stat changes and one line per other profile. It works in combat, fades in with the percent counting up from 0, fades out after a few seconds, and a new swap replaces it. Both item names are real links: hover for the tooltip, shift-click to put one in chat. Unlock it to drag it (a sample with two of your equipped items shows until your first swap); the position is saved, and it locks again at login or /reload. The Options window has a checkbox for the toast and one to unlock it.
@@ -190,6 +190,15 @@ Chosen automatically with most points in Retribution (12/8/31 and the like) or w
 - Crit: seals, Judgement and swings crit for 200%. Vengeance makes crit worth more while its stacks build: short fights and low crit.
 - Intellect, Spirit and mp5 are priced over how long one mana bar lasts (a 3 minute boss at 60, a few short fights below it).
 - Not modeled: Blessing of Kings (Strength reads 2.2 Attack Power, not 2.4), armor penetration, Seal of the Crusader.
+
+## Balance Druid
+Chosen automatically with most points in Balance (38/0/13, 41/0/10 and the like), on a druid with no talents yet (no Cat Form before 20, you level on Wrath), or `/gm profile balance`. Scores are in spell power; 10 points = 1% of your score.
+- Per spell power at 60 on a raid boss: hit rating about 1.2, haste rating 0.9, crit rating 0.7, Intellect 0.2-0.3. Checked against MythicSim's 38/0/13 sim (hit 1.16, haste 1.00, crit 0.71, Intellect 0.21), within 15%.
+- Spell damage: Starfire and Moonfire are Arcane (about 62-67% of what spell damage adds on a boss), Wrath, Insect Swarm and Hurricane Nature. School-only spell damage counts for its part only; your measured spell mix replaces the split.
+- Hit cap: 16% on a raid boss (a spell lands 99% at most), 5% on dungeon mobs, 3% on your level. Nature's Reach gives 4%. A missed Wrath also loses its Eclipse charges, so hit is worth a little more than one cast.
+- Crit: every spell crits, DoT ticks too; with Vengeance for 200%. Nature's Grace counts the haste a crit buys.
+- Intellect, Spirit and mp5 are priced over how long one mana bar lasts (a 2 minute boss at 60, a few short fights below it). Spirit only counts while casting through Reflection.
+- Not modeled: Dreamstate, Innervate, Moonkin Aura's value to the raid.
 
 ## Picking a profile, and seeing all of them at once
 - **Shift-click the minimap button** for a menu of every profile your class has, plus Auto. The icon's tooltip lists all its clicks.
