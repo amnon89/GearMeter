@@ -4159,7 +4159,7 @@ local INFO = {
     },
     notes = {
       "Chosen automatically with most points in Holy (or /gm profile holypaladin).",
-      "Score = healing. 10 points = 1% of your score. Heals can't miss: hit scores 0.",
+      "Score measures your healing output. 10 points = 1% of your score. Heals can't miss: hit scores 0.",
       "Your heals: Holy Light (71% of healing power), Flash of Light and Holy Shock (43%), Light's Vigil (14% on each of five). The mix is 45/38/7/10 on a raid boss and 38/37/8/17 in a dungeon until the game's meter has measured yours.",
       "Crit: with Holy Power a crit heals for 225%, Illumination refunds half its base cost and Infusion of Light speeds up your next Holy Light. Part of a crit's extra is overhealing, counted at 45-70% by spell.",
       "Mana: Intellect, Spirit and mana per 5 are priced over how long one mana bar lasts in your fights (a 3 min boss, or about three dungeon pulls), not a fixed 3 minutes. How much mana matters at all is /gm mana (or measured).",
@@ -4185,7 +4185,7 @@ local INFO = {
     },
     notes = {
       "Chosen automatically with most points in Holy or Discipline (Discipline has no profile of its own yet), and on a priest with no talents yet; or /gm profile holypriest. Shadow priests get no automatic profile until the Shadow profile lands.",
-      "Score = healing. 10 points = 1% of your score. Heals never miss, so hit and expertise score 0.",
+      "Score measures your healing output. 10 points = 1% of your score. Heals never miss, so hit and expertise score 0.",
       "Healing base = your heals' own base over their share of healing power, weighted by how much of your healing each is (from 40: Greater Heal 30%, Renew 20%, Heal, Flash Heal 15% each, Prayer of Mending 12%, Prayer of Healing 8%; the highest rank your level allows). Once the Combat tab has seen your heals, your own mix replaces those.",
       "Forever cuts a low rank's share of healing power 5% a level once you are 12 levels past it, so Heal rank 4 keeps about half its share at 60.",
       "Mana: Intellect, Spirit and mana per 5 are priced over how long one mana bar lasts: a raid boss at 60 (3 min), one mob at a time below 60 (25 sec fights, 25 sec between them), or with /gm contexts on a dungeon (three 40 sec pulls per bar). Your measured fight length and downtime replace those. How much mana matters at all is /gm mana (or measured).",
@@ -4209,7 +4209,7 @@ local INFO = {
     },
     notes = {
       "Pick it by hand with /gm profile healing; it is chosen automatically only with most points in Restoration. Your damage talents stay where they are, so this is the profile for healing on a damage build.",
-      "Score = healing. 10 points = 1% of your score. Heals never miss, so hit and expertise score 0 and the hit cap is ignored.",
+      "Score measures your healing output. 10 points = 1% of your score. Heals never miss, so hit and expertise score 0 and the hit cap is ignored.",
       "One cast heals for the spell's own base plus your healing power times the spell's share of it. Healing Wave's share is about 86% (3 second cast / 3.5, Forever keeps the Classic formula), and the addon uses the highest rank your level allows.",
       "+healing and +spell power both count. An item that reads 'healing by up to 48 and damage by up to 16' scores the 48; an item with spell damage only scores nothing here.",
       "Intellect is worth more than it looks: mana, spell crit, and with Mental Quickness 2/2 another 30% of it straight into healing power.",
