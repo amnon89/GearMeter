@@ -4435,7 +4435,7 @@ local INFO = {
       "Mana: Intellect, Spirit and mana per 5 are priced over how long one mana bar lasts: a raid boss at 60 (3 min), one mob at a time below 60 (25 sec fights, 25 sec between them), or with /gm contexts on a dungeon (three 40 sec pulls per bar). Your measured fight length and downtime replace those. How much mana matters at all is /gm mana (or measured).",
       "Intellect is above Spirit for Discipline (no Spiritual Guidance); mp5 is the best mana stat per point.",
       "Once the Combat tab has seen your heals, your own spell mix replaces the assumed one. If the game's meter shows no shields, the assumed shield share is kept.",
-      "Not modeled: overhealing per spell (one assumed rate), Power Infusion, Inner Focus, Holy Nova.",
+      "Not modeled: overhealing per spell (one assumed rate), Power Infusion, Inner Focus, Holy Nova, downranked Heal or Lesser Heal past level 40.",
     },
   },
   holypriest = {
