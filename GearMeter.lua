@@ -9630,6 +9630,8 @@ local function Layout(text, y)
         fs:SetText(rest)
         y = y - math.max(fs:GetStringHeight(), m:GetStringHeight()) - 3
       else
+        -- a section heading (H(): a whole line in gold) gets extra room above it
+        if y < -8 and body:find("^|cffe6c36a") and body:find("|r$") then y = y - 10 end
         local fs = NewFS()
         fs:SetPoint("TOPLEFT", indent, y); fs:SetWidth(WIDTH - indent)
         fs:SetText(body)
