@@ -98,7 +98,7 @@
     { "model": "affliction", "class": "WARLOCK", "role": "caster dps", "trees": ["Affliction"], "detect": "most points in Affliction", "status": "exists", "existingKey": "affliction", "confidence": "high",
       "evidence": ["https://www.wowhead.com/forever/guide/classes/warlock/affliction/stat-priority-pve-dps", "https://mythicsim.com/wow-forever/warlock"],
       "notes": "Check against Forever: DoT ticks crit, Pandemic 200% crits (crit ~9-11 SP per 1%); Wrack capstone. Sources disagree on hit vs crit order." },
-    { "model": "demonology", "class": "WARLOCK", "role": "caster dps", "trees": ["Demonology"], "detect": "most points in Demonology (AUTO currently sends it to affliction)", "status": "missing", "confidence": "high",
+    { "model": "demonology", "class": "WARLOCK", "role": "caster dps", "trees": ["Demonology"], "detect": "most points in Demonology", "status": "exists", "confidence": "high",
       "split": "demon uses the warlock's SP, hit and crit, so hit is #1; Shadow vs Fire variant changes which school bonus counts",
       "evidence": ["https://www.wowhead.com/forever/guide/classes/warlock/demonology/overview-pve-dps", "https://conquestcapped.com/guides/wow-forever/wow-forever-demonology-warlock-stat-priority/"],
       "notes": "Highest Warlock spec in MythicSim (#7). Demonic Pact capstone, 0/31/20 with Ruin." },
