@@ -64,6 +64,41 @@ ok("uses: BigWigsMods/packager" in rel and "CF_API_KEY" in rel and "CF_PROJECT_I
 ok("force:" in rel and "type: boolean" in rel and "inputs.force" in rel,
    "workflow_dispatch force input missing or unused")
 
+# #116: a non-PR "#n" in the log (an issue, a "(#7)" in a subject) must not reach `gh pr view`
+LOG = ("Merge pull request #138 from amnon89/issue/117-cf-alpha\n"
+       "Fix tooltip, see #7\n"
+       "Merge branch 'main' of x into y (#9)\n"
+       "Merge pull request #136 from amnon89/issue/87\n")
+ok(rc.pr_numbers(LOG) == ["136", "138"], "pr_numbers took a non-merge #n or wrong order: %r" % rc.pr_numbers(LOG))
+
+import subprocess  # noqa: E402
+def view(n):
+    if n == "7":
+        raise subprocess.CalledProcessError(1, "gh")
+    return {"number": int(n), "title": "t" + n, "body": ""}
+ok([p["number"] for p in rc.fetch_prs(["7", "8"], view)] == [8], "fetch_prs did not skip a number that is not a PR")
+
+# release notes: CurseForge = players only, GitHub = + testing material
+DARK = {"number": 9, "title": "CI tweak", "body": "**What**: none: dark slice\n\n**Check in game**:\n- [ ] nothing\n"}
+NOCHK = {"number": 10, "title": "Fix crash", "body": "**What**: no more crash on login\n\n**Level**: Light\n"}
+cf = rc.cf_notes([FULL, LIGHT, DARK, NOCHK])
+ok("- tooltip panel is narrower" in cf and "- no more crash on login" in cf, "cf notes miss player lines:\n" + cf)
+ok("dark slice" not in cf and "CI tweak" not in cf and "Map tool" not in cf, "cf notes list a no-player-change PR:\n" + cf)
+for bad in ("Check in game", "smoke", "hover a ring", "/reload", "#7", "#10", "http", "[ ]"):
+    ok(bad.lower() not in cf.lower(), f"cf notes contain testing/link text {bad!r}:\n" + cf)
+REFD = {"number": 11, "title": "t", "body": "**What**: toast on gear swap (#56)\n"}
+ok(rc.cf_notes([REFD]) == "- toast on gear swap\n", "cf notes kept an issue/PR ref: %r" % rc.cf_notes([REFD]))
+ok(rc.cf_notes([LIGHT, DARK]).strip() == rc.NEUTRAL, "all-dark batch: not the single neutral line")
+ok(rc.cf_notes([]).strip() == rc.NEUTRAL, "empty batch: not the neutral line")
+
+gh = rc.gh_notes([FULL, LIGHT], "https://x/issues/5")
+ok("- [ ] #7: hover a ring: panel fits" in gh and "smoke" in gh.lower() and "https://x/issues/5" in gh, "gh notes miss testing material:\n" + gh)
+ok("- #7 tooltip panel is narrower" in gh, "gh notes miss the what line")
+
+# workflow wires the player-facing file to CurseForge and keeps testing text out of it
+ok("manual-changelog" in rel and "CF-CHANGELOG.md" in rel, "release.yml does not feed the CF changelog file to the packager")
+ok("git log --first-parent --pretty" not in rel, "release.yml still builds notes from raw git log")
+
 if fails:
     print("\n".join(fails))
     sys.exit(1)
