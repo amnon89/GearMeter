@@ -40,4 +40,10 @@ local OnUpdate = bd.GMTick
 IsShiftKeyDown = function() return true end
 OnUpdate()
 ok(width == 250, "panel did not follow owner resize: " .. tostring(width))
+-- owner drawn at 1.2x scale: the panel (scale 1) must take 1.2x the width
+bd.GetEffectiveScale = function() return 1 end
+owner.GetEffectiveScale = function() return 1.2 end
+ownerW = 250; bd.gmWidth = nil
+bd.GMSync()
+ok(math.abs(width - 300) < 0.01, "scale not carried over: " .. tostring(width))
 print("run88 ok")
