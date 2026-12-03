@@ -40,8 +40,8 @@ Other fixes found by later drafts:
   Pick one rule.
 - **Party row.** discipline and arcane add a `party` encounter row. It only takes effect once
   the party context exists (phase 2 of the context-weights plan).
-- **Priest with no talents (levels 1-9):** decided: Shadow (tree 3). Until #224 lands every PRIEST
-  tree maps to holypriest.
+- **Priest with no talents (levels 1-9):** decided: Shadow (tree 3). Until #224 lands it falls back to
+  holypriest; Discipline maps to holypriest until #223, Shadow to no profile.
 
 ## Landed
 
@@ -64,6 +64,7 @@ Other fixes found by later drafts:
   solo below; `cal.ctx` only with `/gm contexts on`), not the draft's dungeon default and `CalHook.Ctx`;
   measured fight/gap blend with `Mix`. Applies Forever's low-rank rule (SixtySim method page: 5% of the
   coefficient lost per level past the rank's max level + 12): D at the reference is 2110, not 1970.
-  Owns the PRIEST groundwork: `TREES.PRIEST`, WEAPON_OK/ARMOR_OK, `AUTO.PRIEST` (all trees ->
-  holypriest until #223/#224), the 0-talent Shadow slot, `TALENT_CHECKS.PRIEST` (Holy and Disc rows),
-  `SCHOOLS.Holy`, `prof.healNote` in TabCharacter.
+  Owns the PRIEST groundwork: `TREES.PRIEST`, WEAPON_OK/ARMOR_OK, `AUTO.PRIEST` (Disc -> holypriest
+  until #223, Shadow -> none until #224), the 0-talent Shadow slot (holypriest fallback until #224),
+  `SCHOOLS.Holy`, `prof.healNote` in TabCharacter. Not done: the draft's `TALENT_CHECKS.PRIEST` rows
+  (needs the live tooltips read first, as arcane).
