@@ -6336,6 +6336,8 @@ ev:SetScript("OnEvent", function(self, event, name)
     SafeCall("combat meter", Cal.Hook)
     -- the one-spell on-screen readout was removed in 0.27.0; drop what it saved
     DB.track, DB.trackBy, DB.trackLegacy, DB.trackX, DB.trackY = nil, nil, nil, nil, nil
+    -- Unlock is a move-it-now mode: no toast is up after a /reload, so start locked (#163)
+    DB.equipDiffLock = true
     local function check()
       SafeCall("talent check", function()
         talentCache = nil
