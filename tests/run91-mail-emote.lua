@@ -79,6 +79,14 @@ ok(#sent == 0 and #timers == 0, "gold mail emoted or scheduled something")
 bags[7759] = 0; inbox[4] = { big2 }
 clear(); TakeInboxItem(4, 1); runTimers()
 ok(#sent == 0, "emote for a mail item that was not taken")
+runTimers(); runTimers(); runTimers()
+ok(#sent == 0 and #timers == 0, "polling for a never-taken item did not stop")
+
+-- slow server: the item lands after the first look, still one emote
+expire(); clear(); bags[7759] = 0
+TakeInboxItem(4, 1); runTimers(); ok(#sent == 0, "emoted before the item arrived")
+arrive(big2); runTimers()
+ok(#sent == 1, "slow-delivery mail item sent " .. #sent)
 
 -- Open All: AutoLootMailItem reads every attachment; still one emote (throttle) and no double count
 expire(); clear(); inbox[5] = { big, big2 }
