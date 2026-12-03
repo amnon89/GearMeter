@@ -36,7 +36,7 @@ section(function()
   ok(GearMeterOptThreshold, "criterion 1: no threshold box")
   UI.chat = {}
   UI.slash("threshold 4")
-  ok(GearMeterOptThreshold:GetText() == "4", "criterion 1: after '/gm threshold 4' the box shows '" .. tostring(GearMeterOptThreshold:GetText()) .. "'")
+  ok(GearMeterOptThreshold:GetValue() == 4, "criterion 1: after '/gm threshold 4' the slider shows " .. tostring(GearMeterOptThreshold:GetValue()))
   ok(UI.chatText():find("at least +4%", 1, true), "criterion 1: '/gm threshold 4' lost its chat confirmation")
 end)
 

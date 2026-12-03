@@ -1696,6 +1696,247 @@ PROFILES.shadow = {
   end,
 }
 
+-- Discipline Priest (healer). Derivation: docs/profile-drafts/discipline.md (Forever client
+-- 1.60.1.71139 via ForeverDB, 26-27 Nov 2026). Same units as PROFILES.holypriest: healing power,
+-- scaled so 10 score = 1% more healing, shields counted as healing. A big share of Disc healing
+-- is Power Word: Shield, which takes only 10% of healing power on a 928 absorb, so each point of
+-- healing power is worth about 30% less in % than for Holy. Crit is worth more (Divine Aegis,
+-- Renewed Hope, Inspiration) and Spirit less (no Spiritual Guidance). No healer sim publishes
+-- Disc weights, so the split from Holy rests on this talent logic. The heal ranks and Forever's
+-- low-rank rule are PROFILES.holypriest's; only the shield and Penance ranks are Disc's own.
+PROFILES.discipline = {
+  name = "Discipline Priest", class = "PRIEST", tree = 1, unit = "spell power",
+  weapons = "caster", icon = "Spell_Holy_PowerWordShield",
+  pctLabel = "healing", healing = true,
+  defaultCaps = function() return { hit = 0, exp = 0 } end,
+  -- school 2 = Holy: every priest heal is Holy, so the sheet's Holy crit has Holy Specialization
+  spSchool = 2, intCrit = 59.5,
+  healNote = "Your healing takes different shares of your healing power: Greater Heal about 86%, Penance 19% on each of its 3 bolts, Renew 100% over 15 sec, but Power Word: Shield only 10% of it on a 928 absorb. The more of your healing is shields, the less each point of healing power adds in %.",
+
+  -- { level learned, base absorb or heal, share of healing power }. Power Word: Shield 0.1 (US
+  -- forums; not in client data, discipline.md open question 1). Penance per bolt (3 bolts), 0.19
+  -- (wowforeverbuilder / SixtySim). Every other heal: PROFILES.holypriest.RANKS.
+  RANKS = {
+    ["Power Word: Shield"] = { {6,44,0.1}, {12,86,0.1}, {18,154,0.1}, {24,226,0.1}, {30,291,0.1}, {36,368,0.1}, {42,470,0.1}, {48,591,0.1}, {54,749,0.1}, {60,928,0.1} },
+    ["Penance"]            = { {30,133,0.19}, {40,208,0.19}, {50,279,0.19}, {60,425,0.19} },
+  },
+  ranks = function(name)
+    return PROFILES.discipline.RANKS[name] or PROFILES.holypriest.RANKS[name]
+  end,
+
+  -- Assumptions: judgment calls (guess) unless marked sourced. discipline.md section 6 explains each.
+  K = {
+    critEff = 0.6,     -- guess: share of a crit's extra 50% that isn't overheal (as holypriest)
+    daEff = 0.8,       -- guess: share of a Divine Aegis shield used before its 12 sec run out
+    phys = 0.9,        -- guess: share of the tank's damage that armor reduces (Inspiration)
+    tankArmor = 110,   -- guess: tank armor per level (6600 at 60)
+    haste = 0.5,       -- guess: haste as a share of throughput with mana no limit (as holypriest)
+    -- guess: mana per point of effective healing, relative; only weights the cost talents by
+    -- where the mana goes
+    mpe = { ["Power Word: Shield"] = 1.0, ["Penance"] = 0.75, ["Renew"] = 0.7, ["Greater Heal"] = 1.05,
+      ["Heal"] = 0.9, ["Lesser Heal"] = 0.9, ["Flash Heal"] = 1.2, ["Prayer of Healing"] = 1.0 },
+    gapChain = 20,     -- guess: gaps up to this long (sec) are a reset, not a drink
+    gapRest = 60,      -- guess: gaps this long or longer mean you drink after every fight
+    lag = 3,           -- sourced (the five-second rule): seconds of each gap still inside it
+  },
+  -- Encounters (all guess unless marked). fight/gap/pulls/out5: holypriest's mana horizon
+  -- (raid 180 s = mp5 36 x manaW; gap/pulls of raid sourced by definition). Measured fight
+  -- length and gap blend in by cal.b; the rest is never measured.
+  --   pws pen renew main flash poh: share of effective healing per spell for the reference
+  --     31/20/0 build (ForeverDB / ConquestCapped priority lists). "main" is Greater Heal from
+  --     40, else Heal from 16, else Lesser Heal. Talents move them from there.
+  --   tank: share of your healing on the one being hit (Inspiration)   ws: share of direct
+  --     heals on a target with Weakened Soul (Renewed Hope)   n: direct heals on the tank per
+  --     15 sec (Penance bolts count)   mob: attacker levels above you   sta, armorW: Stamina,
+  --     and armor as a share of ARMOR_W   self: you are the one being hit
+  -- party: grouped outdoors; takes effect once a party context records fights.
+  enc = {
+    raid    = { fight = 180, gap = 0,  pulls = 1, out5 = 0.05,
+                pws = 0.20, pen = 0.14, renew = 0.12, main = 0.42, flash = 0.08, poh = 0.04,
+                tank = 0.85, ws = 0.85, n = 7, mob = 3, sta = 0.3, armorW = 0.5 },
+    dungeon = { fight = 40,  gap = 20, pulls = 3, out5 = 0.15,
+                pws = 0.22, pen = 0.16, renew = 0.18, main = 0.30, flash = 0.08, poh = 0.06,
+                tank = 0.65, ws = 0.70, n = 6, mob = 2, sta = 0.3, armorW = 0.5 },
+    party   = { fight = 20,  gap = 10, pulls = 3, out5 = 0.25,
+                pws = 0.30, pen = 0.10, renew = 0.25, main = 0.15, flash = 0.15, poh = 0.05,
+                tank = 0.25, ws = 0.40, n = 3, mob = 1, sta = 0.3, armorW = 0.5 },
+    solo    = { fight = 25,  gap = 25, pulls = 2, out5 = 0.30,
+                pws = 0.45, pen = 0.10, renew = 0.25, main = 0.05, flash = 0.15, poh = 0,
+                tank = 1.0, ws = 0.90, n = 4, mob = 0, sta = 0.5, armorW = 1, self = true },
+  },
+
+  -- The encounter (holypriest's ctxFor: raid at 60, solo below, cal.ctx with /gm contexts on),
+  -- with measured fight length and gap blended in, and the horizon one full bar has to last.
+  encounter = function(c)
+    local P, cal = PROFILES.discipline, c.cal
+    local K = P.K
+    local ctx = PROFILES.holypriest.ctxFor(c.level, cal)
+    if not P.enc[ctx] then ctx = "solo" end
+    local d = P.enc[ctx]
+    local E = { ctx = ctx }
+    for k, v in pairs(d) do E[k] = v end
+    local b = (cal and cal.b) or 0
+    if cal and (cal.fightLen or 0) > 0 then E.fight = Mix(d.fight, math.max(8, math.min(600, cal.fightLen)), b) end
+    if cal and cal.gap then E.gap = Mix(d.gap, math.max(0, math.min(180, cal.gap)), b) end
+    -- long gaps are drinks: the bar starts full every fight, so it only has to last one
+    local chain = math.max(0, math.min(1, (K.gapRest - E.gap) / (K.gapRest - K.gapChain)))
+    E.pulls = 1 + (d.pulls - 1) * chain
+    E.H = E.pulls * E.fight + (E.pulls - 1) * E.gap
+    return E
+  end,
+
+  -- The healing base D, the spells' own part of it, and the shares used.
+  parts = function(c, E)
+    local P = PROFILES.discipline
+    local L, t = c.level or 60, c.t
+    E = E or P.encounter(c)
+    local hp = math.max(c.heal or 0, 0)
+    -- talents scale each share relative to the reference 31/20/0 the encounter rows describe
+    local td = (1 + 0.01 * t("Twin Disciplines")) / 1.05          -- shield, Renew, Penance
+    -- Renewed Hope cuts 1 sec of Weakened Soul per rank per heal on the target: more shields
+    -- (half the openings taken)
+    local function rate(r) return 1 + 0.5 * r * E.n / 15 end
+    local main = (L >= 40 and "Greater Heal") or (L >= 16 and "Heal") or "Lesser Heal"
+    -- Divine Fury: Heal and Greater Heal 0.1 sec faster per rank (3.0 -> 2.5 sec)
+    local slow = (main == "Lesser Heal") and 1 or (3 / (3 - 0.1 * t("Divine Fury"))) / 1.2
+    local raw = {
+      ["Power Word: Shield"] = (L >= 6) and E.pws * (1 + 0.2 * t("Improved Power Word: Shield") / 3) / 1.2 * td
+        * rate(t("Renewed Hope")) / rate(5) * (0.9 + 0.1 * t("Soul Warding")) or 0,
+      ["Penance"] = (L >= 30 and t("Penance") > 0) and E.pen * td or 0,
+      ["Renew"] = (L >= 8) and E.renew * (1 + 0.05 * t("Improved Renew")) / 1.15 * td or 0,
+      ["Flash Heal"] = (L >= 20) and E.flash or 0,
+      ["Prayer of Healing"] = (L >= 30) and E.poh or 0,
+    }
+    raw[main] = E.main * slow
+
+    -- Your own mix (Combat tab, effective healing per spell) once it covers 30% of your
+    -- healing. Divine Aegis is a by-product of crits, not a share. If the meter shows no Power
+    -- Word: Shield it is taken to leave absorbs out (unverified, discipline.md 4.6): the
+    -- model's shield share is kept and only the split of the rest is measured.
+    local cal = c.cal
+    local meas = cal and cal.healShare
+    if meas then
+      local seen, sum = 0, 0
+      for name, v in pairs(raw) do seen = seen + (meas[name] or 0); sum = sum + v end
+      if seen >= 0.3 and sum > 0 then
+        local pws = "Power Word: Shield"
+        local keep = ((meas[pws] or 0) > 0) and 0 or raw[pws] / sum
+        for name, v in pairs(raw) do
+          local m = (name == pws and keep > 0) and keep or (1 - keep) * (meas[name] or 0) / seen
+          raw[name] = Mix(v / sum, m, cal.b or 0)
+        end
+      end
+    end
+
+    -- only spells with a rank at this level count; shares then add up to 1. Heals use
+    -- holypriest's low-rank rule; the shield and Penance always use their top rank.
+    local use, tot = {}, 0
+    for name, v in pairs(raw) do
+      local idx
+      for i, r in ipairs(P.ranks(name)) do if L >= r[1] then idx = i end end
+      if idx and v > 0 then use[name] = { v, idx }; tot = tot + v end
+    end
+    local inv, shares = 0, {}
+    for name, e in pairs(use) do
+      local r = P.ranks(name)[e[2]]
+      local cf = r[3] * (P.RANKS[name] and 1 or PROFILES.holypriest.keep(name, e[2], L))
+      local s = e[1] / tot
+      shares[name] = s
+      inv = inv + s * cf / (r[2] + cf * hp)
+    end
+    local D = (inv > 0) and math.max(1 / inv, 20) or math.max(hp + 100, 20)
+    return D, math.max(D - hp, 0), shares
+  end,
+  healParts = function(c)
+    local D, own = PROFILES.discipline.parts(c)
+    return D, own
+  end,
+
+  weights = function(c, manaW)
+    local P = PROFILES.discipline
+    local K, L, t = P.K, c.level or 60, c.t
+    local E = P.encounter(c)
+    local D, _, sh = P.parts(c, E)
+    local p = D / 100
+    local scales = (c.cal and c.cal.healScales) or 1
+    local function s(n) return sh[n] or 0 end
+
+    -- Crit. A direct heal's crit adds 50% (critEff of it lands) plus a Divine Aegis shield of
+    -- 15% of the crit (1.5 x 15% = 22.5% of the heal at 3/3, daEff of it used). Renew crits
+    -- for +50% only (periodic: no shield, no Inspiration). Shields can't crit. Renewed Hope
+    -- adds 2% crit per rank to Flash, Lesser Heal, Heal, Greater Heal and Penance on a target
+    -- with Weakened Soul, which dilutes what one more 1% adds (CritMul).
+    local crit = math.max(c.crit or 0, 0)
+    local rh = 2 * t("Renewed Hope") * E.ws
+    local bD = 0.5 * K.critEff + 0.075 * t("Divine Aegis") * K.daEff
+    local bR = 0.5 * K.critEff
+    local rhS = s("Greater Heal") + s("Heal") + s("Lesser Heal") + s("Flash Heal") + s("Penance")
+    local direct = rhS + s("Prayer of Healing")
+    local critPct = p * (rhS * CritMul(bD, crit + rh) + s("Prayer of Healing") * CritMul(bD, crit)
+      + s("Renew") * CritMul(bR, crit))
+    -- Inspiration: a non-periodic crit gives the target +25% armor (3/3) for 15 sec; +1% crit
+    -- raises the share of time the tank has it by n(1-q)^(n-1) points. Solo the tank is you.
+    local insp = t("Inspiration")
+    if insp > 0 and E.tank > 0 then
+      local q = math.min(crit + rh, 95) / 100
+      local up = 0.01 * E.n * (1 - q) ^ (E.n - 1)
+      local A = E.self and math.max(c.armor or 0, 25 * L) or K.tankArmor * L
+      local mob = L + E.mob
+      local dr0, dr1 = ArmorDR(A, mob), ArmorDR(A * (1 + 0.25 * insp / 3), mob)
+      critPct = critPct + D * up * (1 - (1 - dr1) / (1 - dr0)) * E.tank * K.phys * direct
+    end
+
+    -- Mana: manaW is healing power per point of mana. Cheaper spells make each point heal more:
+    -- Soul Warding -15% and Mental Agility -10% on the shield, Mental Agility on Renew,
+    -- Improved Healing -15% on Greater Heal, Heal, Lesser Heal and Penance; weighted by where
+    -- the mana goes (K.mpe).
+    local save = {
+      ["Power Word: Shield"] = 1 - (1 - 0.15 * t("Soul Warding")) * (1 - 0.1 * t("Mental Agility") / 3),
+      ["Renew"] = 0.1 * t("Mental Agility") / 3,
+      ["Greater Heal"] = 0.05 * t("Improved Healing"), ["Heal"] = 0.05 * t("Improved Healing"),
+      ["Lesser Heal"] = 0.05 * t("Improved Healing"), ["Penance"] = 0.05 * t("Improved Healing"),
+    }
+    local mt, ms = 0, 0
+    for name, v in pairs(sh) do mt = mt + v * (K.mpe[name] or 1) end
+    for name, v in pairs(sh) do ms = ms + v * (K.mpe[name] or 1) / math.max(mt, 1e-9) * (save[name] or 0) end
+    local cost = 1 - ms
+    local mana = manaW / math.max(cost, 0.5)
+
+    -- Over the horizon H (one full bar): Intellect 15 mana once; mp5 H/5; Spirit 0.125 mana/sec
+    -- a point, in full past the five-second rule and in the gaps, Meditation 17/33/50% of it
+    -- while casting, Spirit Tap (leveling builds) doubling it after kills.
+    local H = E.H
+    local med = 0.5 * math.min(t("Meditation") / 3, 1)
+    local tap = 1 + Uptime(c, "Spirit Tap", 0.3) * t("Spirit Tap") / 5
+    local inCombat = E.pulls * E.fight * (E.out5 + (1 - E.out5) * med) * tap
+    local inGaps = (E.pulls - 1) * math.max(E.gap - K.lag, 0)
+    local spiMana = 0.125 * (inCombat + inGaps)
+    local intMul = 1 + 0.02 * t("Mental Strength")
+    -- haste speeds cast-time heals fully and instants only through the global cooldown
+    local castS = s("Greater Heal") + s("Heal") + s("Lesser Heal") + s("Flash Heal") + s("Prayer of Healing")
+    local hasteEff = K.haste * (castS + 0.3 * (1 - castS)) * (1 - 0.5 * math.min(manaW / 0.03, 1))
+
+    local w = {
+      heal = scales,
+      -- spell damage alone doesn't heal ("+X Spell Power" lines also carry heal, which counts)
+      sp = 0, sp_Holy = 0, sp_Shadow = 0, sp_Fire = 0, sp_Nature = 0, sp_Frost = 0, sp_Arcane = 0,
+      int = intMul * (15 * mana + critPct / ratingPer(CRIT_PER.PRIEST.int, L)),
+      -- Spiritual Guidance only for Holy-deep hybrids (26/25); 0.05 = shorter drinking
+      spi = 0.05 * t("Spiritual Guidance") * scales + spiMana * mana + 0.05,
+      mp5 = mana * H / 5,
+      critp = critPct, critr = critPct / ratingPer(14, L),
+      haster = p * hasteEff / ratingPer(10, L),
+      sta = E.sta, armor = ARMOR_W * E.armorW,
+      str = 0, agi = 0, ap = 0, wdps = 0, wanddps = 0,
+      hitp = 0, hitr = 0, expp = 0, expr = 0, pierce = 0,
+    }
+    for k, v in pairs(w) do w[k] = v / D * 1000 end
+    -- third value: for display/tests only (Weights() only reads x.model, absent here)
+    return w, 1000, { enc = E.ctx, horizon = H, pulls = E.pulls, fight = E.fight, gap = E.gap,
+      shares = sh, D = D, cost = cost, critPct = critPct }
+  end,
+}
+
 PROFILES.feral = {
   name = "Feral (Cat)", class = "DRUID", tree = 2, unit = "Attack Power",
   weapons = "any", icon = "Ability_Racial_BearForm",
@@ -2897,7 +3138,7 @@ PROFILES.holypaladin = {
 }
 
 for k, p in pairs(PROFILES) do p.key = k end
-local ORDER = { "enhancement", "enhtank", "healing", "protection", "elemental", "feral", "affliction", "demonology", "destruction", "combat", "beastmastery", "arcane", "fire", "frost", "holypriest", "shadow", "holypaladin" }
+local ORDER = { "enhancement", "enhtank", "healing", "protection", "elemental", "feral", "affliction", "demonology", "destruction", "combat", "beastmastery", "arcane", "fire", "frost", "discipline", "holypriest", "shadow", "holypaladin" }
 
 local function CharKey()
   return (UnitName("player") or "?") .. "-" .. (GetRealmName and GetRealmName() or "?")
@@ -2924,8 +3165,7 @@ do -- scoped: only ActiveProfile reads these (main chunk's 200-local cap, see CL
     WARRIOR = { false, false, "protection" },   -- Arms and Fury have no profile yet
     MAGE    = { "arcane", "fire", "frost" },
     PALADIN = { "holypaladin", false, false },   -- Protection and Retribution have no profile yet
-    -- Discipline heals, so it is scored as Holy until #223
-    PRIEST  = { "holypriest", "holypriest", "shadow" },
+    PRIEST  = { "discipline", "holypriest", "shadow" },
   }
 
   -- Equipped gear leans healer: healing + Intellect + mp5 outweigh AP + Strength +
@@ -2993,6 +3233,7 @@ do
     healing    = { "heal", "resto", "holy" },
     holypaladin = { "heal", "holy" },
     holypriest = { "heal", "holy" },
+    discipline = { "heal", "disc", "shield" },
     -- before the name's "priest", which would also match a set called "Priest heal"
     shadow     = { "shadow", "dps", "damage", "dmg" },
     enhtank    = { "tank", "prot", "def", "shield" },
@@ -3550,9 +3791,15 @@ do -- scoped: only IconOf reads these (main chunk's 200-local cap, see CLAUDE.md
     return "|T" .. TreeIcon(prof) .. ":16:16:0:0|t"
   end
 end
+-- "GearMeter (<icon> Feral Cat)": one header for the item tooltip and the bag-upgrades
+-- window. With tt it adds a blank line and the header; without, it only returns the text.
 local function Header(tt, prof)
-  tt:AddLine(" ")
-  tt:AddLine(IconOf(prof) .. " |cffe6c36aGearMeter|r |cff999999(" .. prof.name .. ")|r")
+  local text = "|cffe6c36aGearMeter|r |cff999999(" .. IconOf(prof) .. " " .. prof.name .. ")|r"
+  if tt then
+    tt:AddLine(" ")
+    tt:AddLine(text)
+  end
+  return text
 end
 
 -- Every profile this class has, in display order
@@ -4015,20 +4262,20 @@ local function AddCompare(tt, link)
     local ok, info, d = pcall(DollSlotInfo, link)
     if ok and info then
       Header(tt, rprof)
-      tt:AddLine(string.format("  Worth %.1f%% of your score (%.1f)%s", info.pct, info.score, info.weapon and " vs. fighting unarmed" or ""), 1, 1, 1)
+      tt:AddLine(string.format("Worth %.1f%% of your score (%.1f)%s", info.pct, info.score, info.weapon and " vs. fighting unarmed" or ""), 1, 1, 1)
       local up = d.ups[info.slot]
       -- verdict badge (replaces the old panel legend), placed directly above the
       -- "bag item beats it" line so the verdict and its reason read together.
       -- Colours match TIER_COL and the bag-upgrade green in the Doll section,
       -- repeated here because those are declared later in the file than this function.
       if up or info.tier == 1 then
-        tt:AddLine("  |cffc0473a! Upgrade|r")
+        tt:AddLine("|cffc0473a! Upgrade|r")
       elseif info.tier == 2 then
-        tt:AddLine("  |T" .. "Interface\\Buttons\\UI-CheckBox-Check:14:14|t |cffd4a03aKeep|r")
+        tt:AddLine("|T" .. "Interface\\Buttons\\UI-CheckBox-Check:14:14|t |cffd4a03aKeep|r")
       elseif info.tier == 3 then
-        tt:AddLine("  |T" .. "Interface\\RaidFrame\\ReadyCheck-Ready:14:14|t |cff4fbf5fKeep|r")
+        tt:AddLine("|T" .. "Interface\\RaidFrame\\ReadyCheck-Ready:14:14|t |cff4fbf5fKeep|r")
       end
-      if up then tt:AddLine(string.format("  |cff7fe08aa bag item beats it: %+.1f%%|r", up.pct)) end
+      if up then tt:AddLine(string.format("|cff7fe08aa bag item beats it: %+.1f%%|r", up.pct)) end
       tt:Show()
       return
     end
@@ -4036,7 +4283,7 @@ local function AddCompare(tt, link)
   if not r then
     if reason and reason ~= "silent" and reason ~= "notloaded" and reason ~= "equipped" and rprof then
       Header(tt, rprof)
-      tt:AddLine("  |cff999999" .. reason .. "|r")
+      tt:AddLine("|cff999999" .. reason .. "|r")
       tt:Show()
     end
     return
@@ -4047,19 +4294,19 @@ local function AddCompare(tt, link)
   local pct = r.pct
   Header(tt, prof)
   local label = (best > 0.05 and "Upgrade") or (best < -0.05 and "Downgrade") or "Sidegrade"
-  tt:AddLine(string.format("  %s%s: %+.1f%% of your score (%+.1f)|r", color(best), label, pct, best))
+  tt:AddLine(string.format("%s%s: %+.1f%% of your score (%+.1f)|r", color(best), label, pct, best))
   -- say WHERE the baseline came from. Without this the line reads "vs [Headbasher]"
   -- while you are visibly holding a staff, which looks like the addon comparing the
   -- wrong item rather than comparing against the set this profile is judged on.
   if bestWornLink then
-    tt:AddLine("  |cff999999vs " .. bestWornLink
+    tt:AddLine("|cff999999vs " .. bestWornLink
       .. (r.set and ("|cff7a715f  your " .. r.set.name .. " set|r") or "") .. "|r")
     local onYou = GetInventoryItemLink("player", r.slot or 0)
     if r.set and onYou and ItemStringNoEnchant(onYou) ~= ItemStringNoEnchant(bestWornLink) then
-      tt:AddLine("  |cff7a715f   (you have " .. onYou .. "|cff7a715f on right now)|r")
+      tt:AddLine("|cff7a715f   (you have " .. onYou .. "|cff7a715f on right now)|r")
     end
   else
-    tt:AddLine("  |cff999999(empty slot)|r")
+    tt:AddLine("|cff999999(empty slot)|r")
   end
   -- the pairing only shows when it actually beats leaving the other hand empty, and it
   -- names both items, because "+5%" that quietly assumes a second swap is a lie
@@ -4067,23 +4314,23 @@ local function AddCompare(tt, link)
     local where = (r.pair.where == "bank" and "in your bank")
       or (r.pair.where == "bags" and "in your bags") or "already on you"
     if r.pair.wins then
-      tt:AddLine("  |cff7fe08apaired with " .. r.pair.link .. "|cff7fe08a (" .. where .. ")|r")
-      tt:AddLine("  |cff7a715f   both together beat " .. (r.pair.replaces or "your two-hander") .. "|r")
+      tt:AddLine("|cff7fe08apaired with " .. r.pair.link .. "|cff7fe08a (" .. where .. ")|r")
+      tt:AddLine("|cff7a715f   both together beat " .. (r.pair.replaces or "your two-hander") .. "|r")
     else
       -- quieter, but still said: the score above is for the pair, not for this item alone
-      tt:AddLine("  |cff7a715fscored paired with " .. r.pair.link .. "|cff7a715f (" .. where .. ")|r")
+      tt:AddLine("|cff7a715fscored paired with " .. r.pair.link .. "|cff7a715f (" .. where .. ")|r")
     end
   end
-  if wearNote then tt:AddLine("  |cff999999" .. wearNote .. "|r") end
-  if r.tooLow then tt:AddLine("  |cff999999requires level " .. cand._req .. "|r") end
-  if cand._proc then tt:AddLine("  |cff999999this item's chance-on-hit effect is not counted|r") end
-  if bestWorn and bestWorn._proc then tt:AddLine("  |cff999999your current item's chance-on-hit effect is not counted|r") end
+  if wearNote then tt:AddLine("|cff999999" .. wearNote .. "|r") end
+  if r.tooLow then tt:AddLine("|cff999999requires level " .. cand._req .. "|r") end
+  if cand._proc then tt:AddLine("|cff999999this item's chance-on-hit effect is not counted|r") end
+  if bestWorn and bestWorn._proc then tt:AddLine("|cff999999your current item's chance-on-hit effect is not counted|r") end
   for _, e in ipairs(cand._cond or {}) do
-    tt:AddLine("  |cff999999+" .. e.amt .. " " .. (STAT_NAMES[e.key] or e.key) .. " " .. e.text .. " only, not counted|r")
+    tt:AddLine("|cff999999+" .. e.amt .. " " .. (STAT_NAMES[e.key] or e.key) .. " " .. e.text .. " only, not counted|r")
   end
   if bestWorn then
     for _, e in ipairs(bestWorn._cond or {}) do
-      tt:AddLine("  |cff999999your current item's +" .. e.amt .. " " .. (STAT_NAMES[e.key] or e.key) .. " " .. e.text .. " only, not counted|r")
+      tt:AddLine("|cff999999your current item's +" .. e.amt .. " " .. (STAT_NAMES[e.key] or e.key) .. " " .. e.text .. " only, not counted|r")
     end
   end
 
@@ -4103,17 +4350,17 @@ local function AddCompare(tt, link)
       local ok, r2 = pcall(CompareItem, link)
       CalHook.force = nil
       if ok and r2 and math.abs(r2.best) > 0.05 and math.abs(best) > 0.05 and (r2.best > 0) ~= (best > 0) then
-        tt:AddLine(string.format("  |cff999999%s:|r %s%s (%+.1f%%)|r", ctx:gsub("^%l", string.upper), color(r2.best),
+        tt:AddLine(string.format("|cff999999%s:|r %s%s (%+.1f%%)|r", ctx:gsub("^%l", string.upper), color(r2.best),
           r2.best > 0 and "upgrade" or "downgrade", r2.pct))
       end
     end
   end
-  tt:AddLine("  |cff999999hold Shift for breakdown" .. (#ClassProfiles() > 1 and " and your other profiles" or "") .. "|r")
+  tt:AddLine("|cff999999hold Shift for breakdown" .. (#ClassProfiles() > 1 and " and your other profiles" or "") .. "|r")
 
   if DB.debug then
-    tt:AddLine("  |cff999999parsed:|r", .7, .7, .7)
+    tt:AddLine("|cff999999parsed:|r", .7, .7, .7)
     for _, k in ipairs(STAT_ORDER) do
-      if cand[k] then tt:AddLine("  " .. STAT_NAMES[k] .. ": " .. cand[k], .7, .7, .7) end
+      if cand[k] then tt:AddLine(STAT_NAMES[k] .. ": " .. cand[k], .7, .7, .7) end
     end
   end
   tt:Show()
@@ -4455,6 +4702,35 @@ local INFO = {
       "Not modeled: Divine Favor, Lay on Hands, seal and Judgement mana (flat), Blessing of Wisdom (flat), downranking, Holy Light rank 9 (a book).",
     },
   },
+  discipline = {
+    talents = {
+      { "Improved Power Word: Shield", 3, "+20% shield absorb: more of your healing is shield, which takes only 10% of your healing power, so each point of healing power adds a little less in %" },
+      { "Penance", 1, "three bolts with 19% of your healing power each, on a 12 sec cooldown: a big, cheap part of your healing from level 30" },
+      { "Renewed Hope", 5, "+10% crit on heals cast on a target with Weakened Soul (most of your tank heals) and a shield sooner: more shields, and the extra crit lowers what more crit adds" },
+      { "Divine Aegis", 3, "a crit heal also leaves a shield of 15% of it: crit is worth about half as much again" },
+      { "Inspiration", 3, "crit heals give the target +25% armor: crit is worth more while you heal a tank" },
+      { "Meditation", 3, "half your Spirit regen keeps running while you cast: Spirit is worth much more with it" },
+      { "Mental Strength", 5, "+2% Intellect per rank: more mana and crit" },
+      { "Soul Warding", 1, "Power Word: Shield 15% cheaper and sooner off cooldown" },
+      { "Mental Agility", 3, "-10% mana on instants (shield, Renew)" },
+      { "Improved Healing", 3, "-15% mana on Greater Heal, Heal and Penance" },
+      { "Twin Disciplines", 5, "+5% to the shield, Renew and Penance; multiplies, so it barely changes what stats are worth" },
+      { "Divine Fury", 5, "faster Greater Heal: it becomes a bigger share of your healing" },
+      { "Inner Focus", 1, "one free spell every 3 min; not priced (it doesn't change what a point of a stat is worth)" },
+      { "Power Infusion", 1, "+20% for 15 sec; multiplies everything, not priced" },
+    },
+    notes = {
+      "Chosen automatically with most points in Discipline (or /gm profile discipline).",
+      "Score measures your healing output, shields included. 10 points = 1% of your score. Heals never miss, so hit and expertise score 0.",
+      "Your shield is a big part of your healing but takes only 10% of your healing power, so a point of healing power is worth less in % than for a Holy priest (about +28 healing per 1% at 60, Holy about +20).",
+      "No sim publishes Discipline healing weights: the split from Holy rests on talent logic (shield share, Divine Aegis, Renewed Hope, no Spiritual Guidance), checked against SixtySim's structure and the guides' stat orders.",
+      "Crit pays three ways: +50% on the heal, a Divine Aegis shield of 15% of it, and Inspiration armor on the tank. Renew can crit too, for the 50% only.",
+      "Mana: Intellect, Spirit and mana per 5 are priced over how long one mana bar lasts: a raid boss at 60 (3 min), one mob at a time below 60 (25 sec fights, 25 sec between them), or with /gm contexts on a dungeon (three 40 sec pulls per bar). Your measured fight length and downtime replace those. How much mana matters at all is /gm mana (or measured).",
+      "Intellect is above Spirit for Discipline (no Spiritual Guidance); mp5 is the best mana stat per point.",
+      "Once the Combat tab has seen your heals, your own spell mix replaces the assumed one. If the game's meter shows no shields, the assumed shield share is kept.",
+      "Not modeled: overhealing per spell (one assumed rate), Power Infusion, Inner Focus, Holy Nova, downranked Heal or Lesser Heal past level 40.",
+    },
+  },
   holypriest = {
     talents = {
       { "Spiritual Guidance", 5, "+5% of your Spirit as healing power per rank: at 5/5 a quarter of every Spirit point is healing power, whatever your mana" },
@@ -4471,7 +4747,7 @@ local INFO = {
       { "Spiritual Healing", 3, "+10% healing; multiplies every heal, so it doesn't change what stats are worth" },
     },
     notes = {
-      "Chosen automatically with most points in Holy or Discipline (Discipline has no profile of its own yet); or /gm profile holypriest. A priest with no talents yet gets Shadow.",
+      "Chosen automatically with most points in Holy; or /gm profile holypriest. A priest with no talents yet gets Shadow.",
       "Score measures your healing output. 10 points = 1% of your score. Heals never miss, so hit and expertise score 0.",
       "Healing base = your heals' own base over their share of healing power, weighted by how much of your healing each is (from 40: Greater Heal 30%, Renew 20%, Heal, Flash Heal 15% each, Prayer of Mending 12%, Prayer of Healing 8%; the highest rank your level allows). Once the Combat tab has seen your heals, your own mix replaces those.",
       "Forever cuts a low rank's share of healing power 5% a level once you are 12 levels past it, so Heal rank 4 keeps about half its share at 60.",
@@ -4895,10 +5171,14 @@ local function BuildDollPanel()
   local p = CreateFrame("Frame", "GearMeterDollPanel", PaperDollFrame, BackdropTemplateMixin and "BackdropTemplate" or nil)
   p:SetSize(230, 10)  -- height set dynamically in RefreshDollPanel
   local anchor = CharacterFrame or PaperDollFrame
+  -- saved drag offsets from before the panel moved under the window were measured from the
+  -- window's top-right corner; they mean something else now, so drop them once
+  if DB.dollPanelAnchor ~= "below" then DB.dollPanelX, DB.dollPanelY, DB.dollPanelAnchor = nil, nil, "below" end
   local function place()
     p:ClearAllPoints()
-    -- default: right of the tab icons on the window's right edge
-    p:SetPoint("TOPLEFT", anchor, "TOPRIGHT", DB.dollPanelX or 92, DB.dollPanelY or -14)
+    -- default: directly below the character window, left edges aligned, so it reads as
+    -- part of it; Doll.Fit flips it flush beside the window when below runs off-screen
+    p:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", DB.dollPanelX or 0, DB.dollPanelY or 0)
   end
   p.place = place
   place()
@@ -4909,7 +5189,7 @@ local function BuildDollPanel()
   p:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
     local l, t = self:GetLeft(), self:GetTop()
-    local ar, at = anchor:GetRight(), anchor:GetTop()
+    local ar, at = anchor:GetLeft(), anchor:GetBottom()
     if l and t and ar and at then
       local scale = self:GetEffectiveScale() / anchor:GetEffectiveScale()
       DB.dollPanelX = math.floor(l * scale - ar + 0.5)
@@ -4918,9 +5198,8 @@ local function BuildDollPanel()
     place()
   end)
   if p.SetBackdrop then
-    p:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-      tile = true, tileSize = 16, edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-    p:SetBackdropBorderColor(0.45, 0.4, 0.3)
+    p:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+      tile = true, tileSize = 16, edgeSize = 24, insets = { left = 6, right = 6, top = 6, bottom = 6 } })  -- the character frame's thick bronze edge
   end
   p.title = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   p.title:SetPoint("TOPLEFT", 12, -10)
@@ -4942,6 +5221,23 @@ local function BuildDollPanel()
   Doll.panel = p
 end
 
+-- Below the character window by default; if that would run off the bottom of the screen
+-- (and the player hasn't dragged it elsewhere) sit flush against its right edge instead.
+function Doll.Fit(p)
+  if DB.dollPanelX or DB.dollPanelY then return end
+  local anchor = CharacterFrame or PaperDollFrame
+  local bottom = anchor.GetBottom and anchor:GetBottom()
+  local h = p:GetHeight()
+  if type(bottom) ~= "number" or type(h) ~= "number" then return end
+  local scale = (p.GetEffectiveScale and anchor.GetEffectiveScale) and p:GetEffectiveScale() / anchor:GetEffectiveScale() or 1
+  p:ClearAllPoints()
+  if bottom - h * scale >= 0 then
+    p:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, 0)
+  else
+    p:SetPoint("TOPLEFT", anchor, "TOPRIGHT", 0, 0)
+  end
+end
+
 RefreshDollPanel = function(d)
   if not (DB and DB.enabled and DB.doll) then if Doll.panel then Doll.panel:Hide() end return end
   BuildDollPanel()
@@ -4949,7 +5245,7 @@ RefreshDollPanel = function(d)
   if not p then return end
   p:Show()
   if not d then p.title:SetText("GearMeter: no profile"); return end
-  p.title:SetText(IconOf(d.prof) .. " GearMeter")
+  p.title:SetText(Header(nil, d.prof))
   local nShown = 0
   for i = 1, 4 do
     local row, u = p.ups[i], d.upList[i]
@@ -4969,6 +5265,7 @@ RefreshDollPanel = function(d)
   local rowCount = math.max(nShown, 1)
   local h = 46 + rowCount * 30 + 16
   p:SetHeight(h)
+  Doll.Fit(p)
 end
 
 local dollPendingRefresh = false
@@ -5474,7 +5771,7 @@ do
       "Lash of Pain", "Unstable Affliction", "Haunt", "Wrack", "Dark Pact", "Shadow Bite", "Torment", "Suffering", "Seed of Corruption",
       "Mind Flay", "Mind Blast", "Shadow Word: Pain", "Devouring Plague", "Shadow Word: Death", "Shadowguard", "Touch of Weakness" },
     Arcane = { "Arcane Shot", "Volley", "Arcane Blast", "Arcane Missiles", "Arcane Explosion", "Arcane Wrath", "Starshards" },
-    Holy = { "Smite", "Holy Fire", "Holy Nova" },
+    Holy = { "Smite", "Holy Fire", "Holy Nova", "Penance" },
   }
   local SCHOOL_OF = {}
   for school, list in pairs(SCHOOLS) do for _, n in ipairs(list) do SCHOOL_OF[n] = school end end
@@ -5493,6 +5790,7 @@ do
     demonology = { { "player", "Decimation" }, { "pet", "Demonic Brand" } },
     holypaladin = { { "player", "Infusion of Light" } },
     holypriest = { { "player", "Spirit Tap" } },
+    discipline = { { "player", "Spirit Tap" } },
     shadow = { { "player", "Spirit Tap" }, { "player", "Dark Inspiration" } },
     beastmastery = { { "pet", "Frenzy" }, { "pet", "Bestial Wrath" }, { "player", "Rapid Fire" } },
   }
@@ -6473,9 +6771,6 @@ local function RefreshWindow()
     elseif i == currentTab then b:LockHighlight() else b:UnlockHighlight() end
   end
   if type(win.pageTitle) == "table" then win.pageTitle:SetText(TABS[currentTab] or "") end
-  if win.profileLabel then
-    win.profileLabel:SetText(prof and (IconOf(prof) .. " " .. prof.name) or "")
-  end
 end
 
 -- WoW Forever's control art, as Questie's options draw it (Modules/Options/QuestieOptionsControls.lua): the red
@@ -6595,8 +6890,6 @@ local function BuildWindow()
     title:SetPoint("TOP", 0, -6)
     title:SetText("GearMeter")
   end
-  f.profileLabel = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  f.profileLabel:SetPoint("BOTTOMLEFT", 14, 14)
 
   local sideTabs = f.usForever == true and known("LargeSideTabButtonTemplate")
   local topTabs = not sideTabs and f.usForever == true and known("PanelTopTabButtonTemplate") and type(PanelTemplates_TabResize) == "function"
@@ -6779,9 +7072,9 @@ local function BuildWindow()
     fs:SetJustifyH("LEFT"); fs:SetWidth(width or (WIDTH - 8)); fs:SetText(text)
     return fs
   end
-  local function Btn(parent, name, text, w, fn)
+  local function Btn(parent, name, text, w, fn, h)
     local b = CreateFrame("Button", name, parent, "UIPanelButtonTemplate")
-    b:SetSize(w, 22); b:SetText(text); b:SetScript("OnClick", fn)
+    b:SetSize(w, h or 22); b:SetText(text); b:SetScript("OnClick", fn)
     Doll.ForeverButton(b)
     return b
   end
@@ -6818,10 +7111,19 @@ local function BuildWindow()
   s:SetSize(WIDTH, 400); s:Hide()
   f.settings = s
 
-  local function Check(name, text, get, fn)
+  local function Check(name, text, get, fn, tip)
     local cb = CreateFrame("CheckButton", name, s, "UICheckButtonTemplate")
     cb:SetSize(24, 24); Doll.ForeverCheck(cb)
     cb:SetScript("OnClick", function(self) fn(self:GetChecked() and true or false) end)
+    cb.tip = tip
+    cb:SetScript("OnEnter", function(self)
+      if not self.tip then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText(text, 1, 1, 1)
+      GameTooltip:AddLine(self.tip, nil, nil, nil, true)
+      GameTooltip:Show()
+    end)
+    cb:SetScript("OnLeave", function() GameTooltip:Hide() end)
     local l = Lbl(s, text, nil, 230)
     l:SetPoint("LEFT", cb, "RIGHT", 2, 0)
     cb.get = get; cb.lbl = l
@@ -6829,29 +7131,46 @@ local function BuildWindow()
   end
   local function OnOff(v) return v and "on" or "off" end
   local checks = {
-    Check("GearMeterOptEnabled", "GearMeter enabled", function() return DB.enabled end, function(v) f.Run(OnOff(v)) end),
-    Check("GearMeterOptBags", "Upgrade marks on bag items", function() return DB.bags end, function(v) f.Run("bags " .. OnOff(v)) end),
-    Check("GearMeterOptDoll", "Numbers on the character pane", function() return DB.doll end, function(v) f.Run("doll " .. OnOff(v)) end),
-    Check("GearMeterOptMinimap", "Minimap button", function() return DB.minimap ~= false end, function(v) f.Run("minimap " .. OnOff(v)) end),
-    Check("GearMeterOptScale", "Ratings worth more below 60", function() return DB.scale end, function(v) f.Run("scale " .. OnOff(v)) end),
-    Check("GearMeterOptCalApply", "Adjust weights to measurements", function() return DB.calApply ~= false end, function(v) f.Run("log apply " .. OnOff(v)) end),
-    Check("GearMeterOptEmote", "Emote upgrades", function() return DB.upgradeEmote ~= false end, function(v) f.Run("emote " .. OnOff(v)) end),
-    Check("GearMeterOptToast", "Gear-swap toast", function() return DB.equipDiff ~= false end, function(v) f.Run("toast " .. OnOff(v)) end),
-    Check("GearMeterOptToastLock", "Unlock the toast to move it", function() return DB.equipDiffLock == false end, function(v) f.Run(v and "toast unlock" or "toast lock") end),
+    Check("GearMeterOptEnabled", "GearMeter enabled", function() return DB.enabled end, function(v) f.Run(OnOff(v)) end, "Turns every GearMeter tooltip line, mark and number on or off. Same as /gm on and /gm off."),
+    Check("GearMeterOptBags", "Upgrade marks on bag items", function() return DB.bags end, function(v) f.Run("bags " .. OnOff(v)) end, "Marks items in your bags that would be an upgrade for your spec, with the percentage."),
+    Check("GearMeterOptDoll", "Numbers on the character pane", function() return DB.doll end, function(v) f.Run("doll " .. OnOff(v)) end, "Shows each equipped item's score next to its slot on the character pane."),
+    Check("GearMeterOptMinimap", "Minimap button", function() return DB.minimap ~= false end, function(v) f.Run("minimap " .. OnOff(v)) end, "Shows the GearMeter button on the minimap. Click it to open this window."),
+    Check("GearMeterOptScale", "Ratings worth more below 60", function() return DB.scale end, function(v) f.Run("scale " .. OnOff(v)) end, "Ratings like crit and hit are worth more at lower levels. On, GearMeter scales their value by your level; at level 60 it changes nothing."),
+    Check("GearMeterOptCalApply", "Adjust weights to measurements", function() return DB.calApply ~= false end, function(v) f.Run("log apply " .. OnOff(v)) end, "Lets GearMeter nudge your stat weights toward what it measured in your own fights. Off, weights stay at the model's values; the measurements are still recorded."),
+    Check("GearMeterOptEmote", "Emote upgrades", function() return DB.upgradeEmote ~= false end, function(v) f.Run("emote " .. OnOff(v)) end, "Sends a public emote when you loot or first equip a real upgrade. At most one every 10 minutes, never in combat."),
+    Check("GearMeterOptToast", "Gear-swap toast", function() return DB.equipDiff ~= false end, function(v) f.Run("toast " .. OnOff(v)) end, "Pops up a small card with the score change when you swap a piece of gear."),
+    Check("GearMeterOptToastLock", "Unlock the toast to move it", function() return DB.equipDiffLock == false end, function(v) f.Run(v and "toast unlock" or "toast lock") end, "Unlocks the gear-swap toast so you can drag it where you want it. Untick to lock it in place."),
     -- the solo/dungeon/raid split (DB.contexts, default off) is hidden on purpose: no box here,
     -- not in /gm help or the README. /gm contexts on brings it back.
   }
-  local dollReset = Btn(s, "GearMeterOptDollReset", "Reset character pane position", 220, function() f.Run("doll reset") end)
+  local dollReset = Btn(s, "GearMeterOptDollReset", "Reset character pane position", 220, function() f.Run("doll reset") end, 30)
 
   local function Row(label, name, w, scoring, get, commit)
     return { lbl = Lbl(s, label, nil, 290), box = Box(s, name, w, get, commit), scoring = scoring }
   end
+  -- a slider row: the same shape as a box row (lbl, scoring, get) with the slider in r.box and its value beside it
+  local function SliderRow(label, name, scoring, lo, hi, step, get, cmd)
+    local sl = CreateFrame("Slider", name, s, "OptionsSliderTemplate")
+    sl:SetSize(150, 16); sl:SetMinMaxValues(lo, hi); sl:SetValueStep(step)
+    if sl.SetObeyStepOnDrag then sl:SetObeyStepOnDrag(true) end
+    for _, k in ipairs({ "Low", "High", "Text" }) do
+      local fs = _G[name .. k]; if fs and fs.Hide then fs:Hide() end
+    end
+    local val = Lbl(s, "", "GameFontNormalSmall", 50)
+    sl.get, sl.val = get, val
+    sl:SetScript("OnValueChanged", function(self, v)
+      v = math.floor(v / step + 0.5) * step
+      val:SetText(Fmt(v))
+      if not self.syncing then f.Run(cmd .. " " .. Fmt(v)) end
+    end)
+    return { lbl = Lbl(s, label, nil, 290), box = sl, scoring = scoring, slider = true }
+  end
   local setRow
   local rows = {
-    Row("Mark bag upgrades of at least (% of score)", "GearMeterOptThreshold", 70, false,
-      function() return Fmt(DB.bagThreshold or 1) end, NumCommit("threshold")),
-    Row("Tank score: % survival (rest is threat)", "GearMeterOptTank", 70, true,
-      function() local _, p = ActiveProfile(); return p and Fmt(DB.tankSurvival or p.mix or 50) or "" end, NumCommit("tank")),
+    SliderRow("Mark bag upgrades of at least (% of score)", "GearMeterOptThreshold", false, 0, 20, 0.5,
+      function() return DB.bagThreshold or 1 end, "threshold"),
+    SliderRow("Tank score: % survival (rest is threat)", "GearMeterOptTank", true, 0, 100, 5,
+      function() local _, p = ActiveProfile(); return p and (DB.tankSurvival or p.mix or 50) or 0 end, "tank"),
   }
   -- the box shows your own choice, else the set picked by name; leaving the picked name
   -- as it is must not turn it into a manual choice
@@ -6890,15 +7209,41 @@ local function BuildWindow()
     end
     return g
   end
+  -- a dropdown: a button showing the current choice, a menu of option buttons under it. Each option runs
+  -- its command and closes the menu (f.Run refreshes the window, which redraws the button text).
+  f.dropAll = {}
+  local function Drop(label, name, scoring, w, specs)
+    local d = { lbl = Lbl(s, label, nil, 290), scoring = scoring, w = w, opts = {}, open = false, all = f.dropAll }
+    f.dropAll[#f.dropAll + 1] = d
+    d.btn = Btn(s, name, "", w, function()
+      local was = d.open
+      for _, o in ipairs(d.all) do o.open = false end -- one menu at a time
+      d.open = not was; SafeCall("window", RefreshWindow)
+    end, 24)
+    d.menu = CreateFrame("Frame", nil, s, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    d.menu:SetFrameStrata("DIALOG"); d.menu:SetSize(w + 8, #specs * 24 + 8)
+    if d.menu.SetBackdrop then d.menu:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+      edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+      d.menu:SetBackdropColor(0, 0, 0, 1)
+    end
+    d.menu:Hide()
+    for i, sp in ipairs(specs) do
+      local b = Btn(d.menu, sp[1], sp[2], w, function() d.open = false; f.Run(sp[3]) end, 22)
+      b:SetPoint("TOPLEFT", d.menu, "TOPLEFT", 4, -4 - (i - 1) * 24)
+      b.opt, b.label = sp[4], sp[2]
+      d.opts[i] = b
+    end
+    return d
+  end
   local profSpecs = { { "GearMeterOptProfile_auto", "Auto", "profile auto", "auto" } }
   for _, k in ipairs(ClassProfiles()) do
     profSpecs[#profSpecs + 1] = { "GearMeterOptProfile_" .. k, PROFILES[k].name, "profile " .. k, k }
   end
-  local gProf = Group("Profile (which spec scores your gear)", true, 176, 3, profSpecs)
+  local gProf = Drop("Profile (which spec scores your gear)", "GearMeterOptProfile", true, 200, profSpecs)
   local gGear = Group("Score items for", true, 130, 4, {
     { "GearMeterOptGear_auto", "Auto", "gear auto", "auto" }, { "GearMeterOptGear_solo", "Solo", "gear solo", "solo" },
     { "GearMeterOptGear_dungeon", "Dungeons", "gear dungeon", "dungeon" }, { "GearMeterOptGear_raid", "Raids", "gear raid", "raid" } })
-  local gMana = Group("How much mana matters", false, 130, 4, {
+  local gMana = Drop("How much mana matters", "GearMeterOptMana", false, 200, {
     { "GearMeterOptMana_auto", "Auto", "mana auto", "auto" }, { "GearMeterOptMana_low", "Low", "mana low", "low" },
     { "GearMeterOptMana_med", "Medium", "mana med", "med" }, { "GearMeterOptMana_high", "High", "mana high", "high" } })
   -- vertical rhythm of the Settings tab: a row of checkboxes or boxes, a row of buttons, and the
@@ -6914,6 +7259,19 @@ local function BuildWindow()
       Pos(s, b, 4 + ((i - 1) % g.per) * (g.w + 4), y - math.floor((i - 1) / g.per) * SP.button)
     end
     return y - math.ceil(#g.btns / g.per) * SP.button
+  end
+  -- lays a dropdown row out: heading on the left, the button at x=300, the open menu under it
+  local function PlaceDrop(d, show, y)
+    d.lbl:SetShown(show); d.btn:SetShown(show)
+    d.menu:SetShown(show and d.open)
+    if not show then return y end
+    y = y - SP.section
+    Pos(s, d.lbl, 4, y - 4); Pos(s, d.btn, 300, y)
+    if d.open then
+      Pos(s, d.menu, 296, y - 26)
+      f.menuBottom = -(y - 26) + #d.opts * 24 + 8
+    end
+    return y - SP.row
   end
   local function Light(b, on) if on then b:LockHighlight() else b:UnlockHighlight() end end
 
@@ -6935,13 +7293,13 @@ local function BuildWindow()
   bagHelp:SetScript("OnLeave", function() GameTooltip:Hide() end)
   local note = Lbl(s, GRAY .. "Type /gm help for all commands.|r")
 
-  -- danger zone: each button only asks; the command runs when the player accepts
-  local RED = "|cffe3725f"
+  -- danger zone: a checkbox (off every time the window opens, never saved) reveals the buttons;
+  -- each button only asks, and the command runs when the player accepts
   f.dangerOpen = false
-  local dangerToggle = Btn(s, "GearMeterOptDangerToggle", "", 200, function()
-    f.dangerOpen = not f.dangerOpen
+  local dangerCheck = Check("GearMeterOptDanger", "Danger Zone", function() return f.dangerOpen end, function(v)
+    f.dangerOpen = v
     SafeCall("window", RefreshWindow)
-  end)
+  end, "Shows the buttons that delete data: your combat measurements and your manual stat weights. Each one asks you to confirm first.")
   local function ProfName() local _, p = ActiveProfile(); return p and p.name or "this profile" end
   local dangers = {
     { "GearMeterOptDangerCalChar", "Clear this character's measurements", "log reset", function()
@@ -6953,9 +7311,9 @@ local function BuildWindow()
   }
   local dangerBtns = {}
   for i, d in ipairs(dangers) do
-    dangerBtns[i] = Btn(s, d[1], RED .. d[2] .. "|r", 300, function()
+    dangerBtns[i] = Btn(s, d[1], d[2], 300, function()
       Confirm(d[4](), function() f.Run(d[3]) end)
-    end)
+    end, 30)
   end
 
   f.SyncSettings = function(key, prof)
@@ -6979,20 +7337,28 @@ local function BuildWindow()
     for _, r in ipairs(rows) do
       local show = prof ~= nil or not r.scoring
       r.lbl:SetShown(show); r.box:SetShown(show)
+      if r.slider and not show then r.box.val:Hide() end
       if show then
         -- a label that wraps (the equipment-set one) gets the room it needs
         local lh = r.lbl:GetStringHeight() or 12
         Pos(s, r.lbl, 4, y - 4); Pos(s, r.box, 300, y)
-        if not r.box:HasFocus() then r.box:SetText(r.box.get()) end
+        if r.slider then
+          r.box.syncing = true; r.box:SetValue(tonumber(r.box.get()) or 0); r.box.syncing = nil
+          r.box.val:SetText(Fmt(tonumber(r.box.get()) or 0)); r.box.val:SetShown(show)
+          Pos(s, r.box.val, 456, y - 2)
+        elseif not r.box:HasFocus() then r.box:SetText(r.box.get()) end
         y = y - math.max(SP.row, lh + 14)
       end
     end
-    y = PlaceGroup(gProf, prof ~= nil, y)
+    f.menuBottom = 0
+    y = PlaceDrop(gProf, prof ~= nil, y)
     if prof then
       local forced = DB.profiles[CharKey()]
-      for _, b in ipairs(gProf.btns) do
+      gProf.btn:SetText(prof.name)
+      for _, b in ipairs(gProf.opts) do
         b:SetText((b.opt == "auto" and not forced) and ("Auto: " .. prof.name) or b.label)
         Light(b, (b.opt == "auto" and not forced) or b.opt == forced)
+        if b.opt == (forced or "auto") then gProf.btn:SetText(b:GetText()) end
       end
     end
     y = PlaceGroup(gGear, prof ~= nil and DB.contexts and true or false, y)
@@ -7003,24 +7369,26 @@ local function BuildWindow()
         Light(b, (auto and b.opt == "auto") or (not auto and b.opt == g))
       end
     end
-    y = PlaceGroup(gMana, true, y)
+    y = PlaceDrop(gMana, true, y)
     local mc = DB.manaCare or 0.03
     local auto = DB.manaAuto ~= false
-    for _, b in ipairs(gMana.btns) do
-      Light(b, (b.opt == "auto" and auto) or (not auto and ((b.opt == "low" and mc <= 0.005)
-        or (b.opt == "med" and mc > 0.005 and mc <= 0.015) or (b.opt == "high" and mc > 0.015))))
+    for _, b in ipairs(gMana.opts) do
+      local on = (b.opt == "auto" and auto) or (not auto and ((b.opt == "low" and mc <= 0.005)
+        or (b.opt == "med" and mc > 0.005 and mc <= 0.015) or (b.opt == "high" and mc > 0.015)))
+      Light(b, on)
+      if on then gMana.btn:SetText(b.label) end
     end
     y = y - SP.section
-    Pos(s, dollReset, 4, y); y = y - 22 - SP.section
+    Pos(s, dollReset, 4, y); y = y - 30 - SP.section
     Pos(s, note, 4, y); y = y - note:GetStringHeight() - 10
-    Pos(s, dangerToggle, 4, y)
-    dangerToggle:SetText(RED .. (f.dangerOpen and "Danger zone (hide)" or "Danger zone (show)") .. "|r")
-    y = y - SP.button
+    Pos(s, dangerCheck, 0, y)
+    dangerCheck:SetChecked(f.dangerOpen and true or false)
+    y = y - SP.check
     for i, b in ipairs(dangerBtns) do
       b:SetShown(f.dangerOpen)
-      if f.dangerOpen then Pos(s, b, 20, y); y = y - SP.button end
+      if f.dangerOpen then Pos(s, b, 20, y); y = y - 34 end
     end
-    f.settingsH = -y + 4
+    f.settingsH = math.max(-y + 4, f.menuBottom + 4)
     s:SetHeight(f.settingsH)
   end
 
@@ -7101,7 +7469,7 @@ local function BuildWindow()
 
   f:Hide() -- new frames start visible; start hidden so the first /gm opens it
   f:SetScript("OnShow", function()
-    f.dangerOpen = false; f.weightsUnlocked = false -- risky controls start closed every time
+    f.dangerOpen = false; gProf.open, gMana.open = false, false; f.weightsUnlocked = false -- risky controls start closed every time
     SafeCall("window", RefreshWindow)
   end)
   win = f
