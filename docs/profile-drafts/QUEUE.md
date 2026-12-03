@@ -38,8 +38,8 @@ Other fixes found by later drafts:
 ## Open decisions
 
 - **Default context with no data.** The healer drafts (holypriest, discipline) default to
-  dungeon. The brief, frost, arcane and demonology default to raid at 60 and solo below it.
-  Pick one rule.
+  dungeon. The brief, frost, arcane, demonology and holypaladin (landed) default to raid at 60
+  and solo below it. Pick one rule.
 - **Party row.** discipline and arcane add a `party` encounter row. It only takes effect once
   the party context exists (phase 2 of the context-weights plan).
 - **Priest with no talents (levels 1-9):** Holy or Shadow.

@@ -2239,10 +2239,11 @@ PROFILES.holypaladin = {
     for name, list in pairs(P.RANKS) do
       local r
       for _, x in ipairs(list) do if L >= x[1] then r = x end end
-      if r and has[name] and (mix[name] or 0) > 0 then
+      -- a spell the default mix leaves out (Light's Vigil solo) still takes its measured share
+      if r and has[name] then
         local oath = oathOn and K.oathPer[name] * L * K.oath[name] or 0
         local B = (r[2] + oath) / r[3]
-        raw[name] = mix[name] * ((name == "LV") and 1 or light)
+        raw[name] = (mix[name] or 0) * ((name == "LV") and 1 or light)
         sp[name] = { B = B, cost = r[4], heal = ((name == "LV") and K.lvTargets or light) * r[3] * (B + hp) }
       end
     end
