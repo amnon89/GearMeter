@@ -1399,6 +1399,301 @@ PROFILES.fury = {
   end,
 }
 
+------------------------------------------------------------------------
+-- Arms Warrior: a two-hander, Mortal Strike, Slam (Improved Slam: no swing delay), Overpower
+-- from dodges and Bloodthrill (needs Rend up), Spearing Strike, Heroic Strike with spare Rage,
+-- Execute below 20%, Deep Wounds, Weaponmaster. Research, sources and the comparison with
+-- published weights: docs/profile-drafts/arms.md (MythicSim's Forever Arms weights, 32/18/1).
+--
+-- Same method and Rage rules as Fury (the hit tables, ctxFor, Heroic Strike and Execute ranks
+-- are Fury's): damage per second before armor, each weight the extra damage from one point
+-- over the extra damage from 1 Attack Power. Rage pays for Rend, Overpower, Slam, Mortal
+-- Strike, Spearing Strike and Whirlwind in that order; what's left goes to Heroic Strike, and
+-- in the last 20% of a fight everything goes to Execute. Short of Rage, the last ones drop.
+------------------------------------------------------------------------
+PROFILES.arms = {
+  name = "Arms Warrior", class = "WARRIOR", tree = 1, unit = "Attack Power",
+  weapons = "2h", icon = "Ability_Warrior_SavageBlow",
+  agiCrit = 20,
+  wdpsWhy = "white swings, Mortal Strike, Slam, Overpower and Deep Wounds all use your weapon; Execute doesn't",
+  defaultCaps = function(level)
+    local F = PROFILES.fury
+    local h = F.hitTable(level, F.ctxFor(level, CalHook.For("arms")))
+    return { hit = h.miss, exp = h.dodge }
+  end,
+  -- Encounters until the Combat tab has measured yours (T sourced for raid: MythicSim's 3 min;
+  -- the rest guesses, as Fury's). tgt: enemies in reach (a dungeon pack keeps two, guess):
+  -- Sweeping Strikes and Whirlwind use it.
+  enc = {
+    raid    = { T = 180, charge = false, hurt = 0, tgt = 1, wf = 0.2 },
+    dungeon = { T = 40,  charge = true,  hurt = 0, tgt = 2, wf = 0 },
+    solo    = { T = 25,  charge = true,  hurt = 1, tgt = 1, wf = 0 },
+  },
+  encounter = function(c)
+    local P, F, cal = PROFILES.arms, PROFILES.fury, c.cal
+    local ctx = F.ctxFor(c.level, cal)
+    local d = P.enc[ctx] or P.enc.solo
+    if ctx == "raid" and (c.level or 0) < 60 then d = P.enc.dungeon end   -- a low-level "raid" is dungeon pulls
+    local e = { ctx = ctx, tbl = F.hitTable(c.level, ctx) }
+    for k, v in pairs(d) do e[k] = v end
+    if cal and (cal.fightLen or 0) > 0 then e.T = Mix(d.T, math.max(8, math.min(600, cal.fightLen)), cal.b or 0) end
+    return e
+  end,
+  -- { learned at level, bonus damage }. Mortal Strike: ForeverDB's tooltip gives rank 1 (+85);
+  -- ranks 2-4 are Classic's (guess). Slam, Overpower, Rend: Classic's ranks (Forever's values
+  -- not published). Rend = { level, total damage, seconds }.
+  MS_RANKS = { {40,85},{48,110},{54,135},{60,160} },
+  SLAM_RANKS = { {30,32},{38,43},{46,68},{54,87} },
+  OP_RANKS = { {12,5},{28,15},{44,25},{60,35} },
+  REND_RANKS = { {4,15,9},{10,28,12},{20,45,15},{30,66,18},{40,98,21},{50,126,21},{60,147,21} },
+  -- Rage costs and cooldowns. Sourced: Overpower 5 Rage, Spearing Strike 15 Rage / 20 sec,
+  -- Slam 15 Rage / 15 sec (-2.5 sec per Improved Slam rank), Mortal Strike 6 sec, Whirlwind
+  -- 10 sec (SixtySim, ForeverDB). Guesses (Classic): Mortal Strike 30, Rend 10, Overpower 5 sec.
+  cost = { ms = 30, slam = 15, op = 5, rend = 10, spear = 15, ww = 25, sweep = 30 },
+  assume = {
+    execute = 0.2, execExtra = 20, ibrRage = 0.083,   -- as Fury's
+    rsRage = 4 * 5 / 15,  -- Reckless Swings on every cooldown: ForeverDB's Arms priority puts it first
+    sweepCD = 30,        -- Sweeping Strikes: next 5 melee hits copied, every 30 sec (Classic; guess)
+  },
+  lookup = function(list, L, i)
+    local v
+    for _, r in ipairs(list) do if L >= r[1] then v = r end end
+    return v and v[i or 2] or 0, v
+  end,
+
+  input = function(c)
+    local t = c.t
+    local dual = (c.dualWield and (c.ohdps or 0) > 0) or false
+    local twoH, sword = false, false
+    local l = (c.gear and c.gear[16]) or GetInventoryItemLink("player", 16)
+    local f = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    if l and f then
+      local ok, _, _, sub, loc, _, _, subID = pcall(f, l)
+      if ok then
+        twoH = loc == "INVTYPE_2HWEAPON"
+        sword = subID == 7 or subID == 8 or (subID == nil and type(sub) == "string" and sub:find("Sword") ~= nil)
+      end
+    end
+    if not l then twoH = not dual end   -- nothing to read (a saved set): Arms means a two-hander
+    local sm, so = twoH and 3.6 or 2.6, 2.5
+    if UnitAttackSpeed then
+      local ok, a, b = pcall(function()
+        local x, y = UnitAttackSpeed("player")
+        return (x and x > 0) and x + 0 or nil, (y and y > 0) and y + 0 or nil
+      end)
+      if ok and a then sm = a end
+      if ok and b then so = b end
+    end
+    local e = PROFILES.arms.encounter(c)
+    local L = c.level or 60
+    return {
+      L = L, A = math.max(c.ap or 0, 0),
+      Wm = c.wdps or 0, Wo = dual and (c.ohdps or 0) or 0,
+      sm = sm, so = so, dual = dual, twoH = twoH,
+      hit = c.hitNow or 0, exp = c.expNow or 0, crit = c.crit or 5,
+      haste = 1, fu = 1,
+      tbl = e.tbl, T = e.T, ctx = e.ctx, hurt = e.hurt, tgt = e.tgt, wf = e.wf or 0,
+      start = (e.charge and KnowsSpell("Charge")) and (9 + 3 * t("Improved Charge")) or 0,
+      ww = KnowsSpell("Whirlwind"),
+      ms = t("Mortal Strike"),                            -- weapon (normalized) + 160 at rank 4, 6 sec
+      isl = t("Improved Slam"),                           -- Slam: -2.5 sec cooldown and -0.25 sec cast per rank; 2/2: no swing delay
+      iop = t("Improved Overpower"),                      -- +25% Overpower crit per rank
+      bth = t("Bloodthrill"),                             -- 10% per rank: a main-hand swing on a Rended target allows Overpower
+      spear = t("Spearing Strike"),                       -- 75% normalized weapon damage, 15 Rage, 20 sec
+      ss = t("Sweeping Strikes"),
+      ir = t("Improved Rend"),                            -- +35% Rend at 3/3
+      wm = sword and t("Weaponmaster") or 0,              -- swords: 1% per rank of an extra swing per hit
+      fl = t("Flurry"), dws = t("Dual Wield Specialization"),
+      uw = t("Unbridled Wrath"), imp = t("Impale"), dwd = t("Deep Wounds"),
+      ihs = t("Improved Heroic Strike"), ie = t("Improved Execute"),
+      rs = t("Reckless Swings"), am = t("Anger Management"), ibr = t("Improved Berserker Rage"),
+    }
+  end,
+
+  -- Damage per second before armor for input i: total, the flat part, the parts.
+  model = function(i)
+    local P, F = PROFILES.arms, PROFILES.fury
+    local S, tb, C = P.assume, i.tbl, P.cost
+    local max, min = math.max, math.min
+    local L = i.L
+    local mY, dg, g, gl, cs = tb.miss, tb.dodge, tb.glance, tb.gloss, tb.supp
+    local d = max(dg - i.exp, 0) / 100
+    local my = max(mY - i.hit, 0) / 100
+    local mwM = i.dual and max(mY + 19 - i.hit, 0) / 100 or my
+    local mwO = max(mY + 19 - i.hit, 0) / 100
+    local ce = max(i.crit - cs, 0) / 100
+    local cwM = min(ce, max(1 - mwM - d - g, 0))
+    local cwO = min(ce, max(1 - mwO - d - g, 0))
+    local cb = 1 + 0.1 * i.imp
+    local land = 1 - my - d                                     -- a yellow strike lands
+    local My = land * (1 + cb * ce)
+    local MwM = 1 - mwM - d - gl * g + cwM
+    local MwO = 1 - mwO - d - gl * g + cwO
+    local U = min(1, (1 - (1 - ce) ^ 3) * i.fu)
+    local H = (1 + 0.1 * i.fl * U) * i.haste
+    local A = i.A
+    local ns = i.twoH and 3.3 or 2.4
+    local sM = i.sm * (i.Wm + A / 14)                           -- a main-hand swing (Slam, Heroic Strike)
+    local nM = i.Wm * i.sm + A / 14 * ns                        -- a normalized strike (MS, Overpower, Spearing, WW)
+    local ohm = 0.5 * (1 + 0.05 * i.dws)
+    local sO = i.dual and i.so * (i.Wo + A / 14) * ohm or 0
+    local landM = 1 - mwM - d
+    local landO = i.dual and (1 - mwO - d) or 0
+    -- Slam without Improved Slam 2/2 holds the next swing for its cast (it's only used with 1+)
+    local ef = (L >= 24) and S.execute or 0                     -- the Execute phase's share of the fight
+    local slamOn = i.isl > 0 and L >= 30
+    local slamCD = 15 - 2.5 * i.isl
+    local hold = (slamOn and i.isl < 2) and (1 - ef) * (1.5 - 0.25 * i.isl) / slamCD or 0   -- no Slam below 20%
+    -- Weaponmaster (sword): an extra main-hand swing per landed white swing, 1% per rank
+    -- Windfury Totem in a raid (both SixtySim's and MythicSim's raid sims have it): 20% of landed
+    -- main-hand swings add one more, which makes Rage too (Nov 16 hotfix). Its +AP is left out.
+    local xw = 1 + (0.01 * i.wm + i.wf) * landM
+    local rM = H / i.sm * (1 - hold) * xw
+    local rO = i.dual and H / i.so or 0
+    local k2 = i.twoH and 4.5 / 3.46 or 1
+    local gen = 3.46 * k2 * i.sm * rM * (landM + cwM)
+      + (i.dual and 1.73 * (1 + 0.1 * i.dws) * H * (landO + cwO) or 0)
+      + 0.12 * i.uw * (rM * landM + rO * landO)
+      + i.am / 3 + (L >= 10 and 1 / 3 or 0)
+      + S.rsRage * i.rs + S.ibrRage * i.ibr
+      + i.hurt + i.start / max(i.T, 1)
+    -- the rotation, in priority order, while the target is above 20%
+    local R = gen
+    local function take(maxRate, cost)
+      local r = (maxRate > 0) and min(maxRate, max(R, 0) / cost) or 0
+      R = R - r * cost
+      return r
+    end
+    -- Sweeping Strikes first on a pack (30 Rage every 30 sec: Classic's, guess)
+    local ssRate = take((i.ss > 0 and i.tgt >= 2) and 1 / S.sweepCD or 0, C.sweep)
+    local rend, rendL = P.lookup(P.REND_RANKS, L, 2)
+    local rendRate = take(rend > 0 and 1 / rendL[3] or 0, C.rend)
+    local rendUp = rendL and min(1, rendRate * rendL[3]) or 0
+    -- Overpower: offered by a dodge of any of your attacks, or by Bloodthrill on a Rended target
+    local opB = P.lookup(P.OP_RANKS, L)
+    local swingsY = (i.ms > 0 and L >= 40 and 1 / 6 or 0) + (slamOn and 1 / slamCD or 0)
+    local offers = d * (rM + rO + swingsY) + 0.1 * i.bth * rendUp * rM * landM
+    -- 5 sec cooldown; an offer during it waits (the window lasts 5 sec), so after each Overpower
+    -- the next comes at the cooldown's end if one was offered meanwhile, else at the next offer
+    local opMax = (offers > 1e-9) and 1 / (5 + math.exp(-5 * offers) / offers) or 0
+    local opRate = take(opB > 0 and opMax or 0, C.op)
+    local slamRate = take(slamOn and 1 / slamCD or 0, C.slam)
+    local msRate = take((i.ms > 0 and L >= 40) and 1 / 6 or 0, C.ms)
+    local spRate = take((i.spear > 0 and L >= 25) and 1 / 20 or 0, C.spear)
+    local wwRate = take((i.ww and i.tgt >= 2) and 1 / 10 or 0, C.ww)   -- Berserker Stance: packs only
+    local E = R                                                 -- spare Rage per second (negative: short)
+    local hsB = P.lookup(F.HS_RANKS, L)
+    local hsC = (15 - i.ihs) + 3.46 * k2 * i.sm * (landM + cwM)
+    local hsRate = (E > 0) and min(E / hsC, rM) or 0
+    local fh = hsRate / max(rM, 1e-9)
+    local up = 1 - ef                                           -- the rotation's share of the fight
+    local opCrit = min(1, ce + 0.25 * i.iop)
+    local MHw = rM * (1 - fh * up) * sM * MwM
+    local OHw = rO * sO * MwO
+    local HSd = up * hsRate * (hsB + sM) * My
+    local MSb, SLb = P.lookup(P.MS_RANKS, L), P.lookup(P.SLAM_RANKS, L)
+    local MSd = up * msRate * (nM + MSb) * My
+    local SLd = up * slamRate * (sM + SLb) * My
+    local OPd = up * opRate * (nM + opB) * (1 - my) * (1 + cb * opCrit)   -- Overpower can't be dodged
+    local SPd = up * spRate * 0.75 * nM * My
+    local WWd = up * wwRate * nM * i.tgt * My
+    local REd = up * rendRate * rend * (1 + 0.35 * i.ir / 3) * land * tb.bleed
+    -- Execute: all Rage in the last 20%, flat damage (no Attack Power)
+    local EXd = 0
+    local _, ex = P.lookup(F.EXEC_RANKS, L)
+    if ef > 0 and ex then
+      local cost = 15 - 2.5 * i.ie
+      EXd = ef * max(gen, 0) * (ex[2] + ex[3] * S.execExtra) / (cost + S.execExtra) * My
+    end
+    -- Weaponmaster (sword) from yellow strikes: extra swings, damage only
+    local yl = up * (msRate + slamRate + spRate + hsRate + wwRate) * land + up * opRate * (1 - my)
+    local XWd = 0.01 * i.wm * yl * sM * MwM
+    -- Sweeping Strikes: on two or more targets, the next 5 landed hits copied every 30 sec
+    local hits = rM * landM + rO * landO + yl
+    local SWd = 0
+    if ssRate > 0 and hits > 0 then
+      SWd = up * min(1, 5 * ssRate / hits) * (MHw + OHw + HSd + MSd + SLd + OPd + SPd)
+    end
+    -- Deep Wounds: each crit bleeds 20% per rank of the main hand's average damage; ignores armor
+    local critsM = rM * (1 - fh * up) * cwM + ce * yl + up * opRate * (1 - my) * (opCrit - ce) + ce * land * ef * math.max(gen, 0) / (15 - 2.5 * i.ie + S.execExtra)
+    local critsO = rO * cwO
+    local DWd = 0.2 * i.dwd * tb.bleed * (critsM * i.Wm * i.sm + critsO * i.Wo * i.so)
+    local T = MHw + OHw + HSd + MSd + SLd + OPd + SPd + WWd + REd + EXd + XWd + SWd + DWd
+    local flat = up * (hsRate * hsB * My + msRate * MSb * My + slamRate * SLb * My + opRate * opB * (1 - my) * (1 + cb * opCrit))
+      + REd + EXd
+    return T, flat, { white = MHw + OHw + XWd, ms = MSd, slam = SLd, op = OPd, spear = SPd, ww = WWd, rend = REd,
+      hs = HSd, ex = EXd, dw = DWd, sweep = SWd, rage = E, gen = gen }
+  end,
+
+  weights = function(c, manaW)
+    local P = PROFILES.arms
+    local i = P.input(c)
+    local L, tb = i.L, i.tbl
+    local ce0 = math.max(i.crit - tb.supp, 0) / 100
+    local U0 = 1 - (1 - ce0) ^ 3
+    if i.fl > 0 and U0 > 0.01 then i.fu = Uptime(c, "Flurry", U0) / U0 end
+    local function at(k, v)
+      local j = {}
+      for a, b in pairs(i) do j[a] = b end
+      j[k] = v
+      return (P.model(j))
+    end
+    local T0, flat, parts = P.model(i)
+    local dA = (at("A", i.A + 10) - T0) / 10
+    if not (dA > 0) then dA = 1 / 14 end
+    local D = math.max(T0 / dA, 50)
+    local capY, dg = tb.miss, tb.dodge
+    local h0, e0 = math.min(i.hit, capY - 1), math.min(i.exp, dg - 1)
+    local hitp = (at("hit", h0 + 1) - at("hit", h0)) / dA
+    local expp = (at("exp", e0 + 1) - at("exp", e0)) / dA
+    local critp = (at("crit", i.crit + 1) - T0) / dA
+    local hasteP = (at("haste", 1.01) - T0) / dA
+    local wdps = (at("Wm", i.Wm + 1) - T0) / dA
+    local ohdps
+    if i.dual then
+      ohdps = (at("Wo", i.Wo + 1) - T0) / dA
+    else
+      ohdps = (L >= 20) and wdps * 0.5 * (1 + 0.05 * i.dws) * 1.08 or 0
+    end
+    -- dual-wielding: white swings keep missing for 19% past the ability cap
+    local soft = false
+    if i.dual then
+      local hs = math.min(math.max(i.hit, capY), capY + 18)
+      local gain = (at("hit", hs + 1) - at("hit", hs)) / dA
+      soft = { extra = 19, factor = (hitp > 0) and math.max(0, gain / hitp) or 0 }
+    end
+    c.armsSoft = soft
+    local w = {
+      ap = 1, str = 2,
+      agi = critp / 20 + 2 * ARMOR_W,
+      wdps = wdps, ohdps = ohdps,
+      critp = critp, critr = critp / ratingPer(14, L),
+      hitp = hitp, hitr = hitp / ratingPer(10, L),
+      expp = expp, expr = expp / ratingPer(10, L),
+      haster = hasteP / ratingPer(10, L),
+      sta = 0.15, armor = ARMOR_W, spi = 0.02,
+      int = 0, mp5 = 0, sp = 0, pierce = 0,                     -- Rage, not mana
+    }
+    return w, D, { soft = soft or nil, flat = (T0 > 0) and flat / T0 or 0, parts = parts, dmg = T0,
+      enc = i.ctx, T = i.T, miss = capY, dodge = dg, flurry = U0, tgt = i.tgt }
+  end,
+
+  softHit = function(c)
+    if c.armsSoft == nil then PROFILES.arms.weights(c, 0) end
+    return c.armsSoft or nil
+  end,
+
+  damageParts = function(c)
+    local _, _, x = PROFILES.arms.weights(c, 0)
+    local p = x.parts
+    return { { "White swings", p.white, "gold" }, { "Mortal Strike", p.ms, "orange" }, { "Slam", p.slam, "teal" },
+      { "Overpower", p.op, "blue" }, { "Execute", p.ex, "purple" }, { "Deep Wounds", p.dw, "green" },
+      { "Rend", p.rend, "green" }, { "Spearing Strike", p.spear, "teal" }, { "Heroic Strike", p.hs, "blue" },
+      { "Whirlwind", p.ww, "orange" }, { "Sweeping Strikes", p.sweep, "gold" } }, x.dmg,
+      "Execute doesn't use your weapon or Attack Power. Hit, expertise, crit and haste also make Rage: short of it, Spearing Strike and Heroic Strike are the first to go."
+  end,
+}
+
 PROFILES.elemental = {
   name = "Elemental", class = "SHAMAN", tree = 1, unit = "spell power",
   weapons = "caster", icon = "Spell_Nature_Lightning",
@@ -2313,6 +2608,224 @@ local function warlockWeights(c, manaW, kind)
   }, D
 end
 
+-- Restoration Druid (healer). Derivation, sources and the sim comparison: docs/profile-drafts/restodruid.md
+-- (Forever client 1.60.1.71139 via ForeverDB; SixtySim Restoration 1/2/3 min, 28 Nov 2026). As
+-- PROFILES.holypriest, everything is in healing-power units, scaled so 10 score = 1% more healing:
+-- +1 healing power adds  sum_i s_i * c_i / (b_i + c_i * HP)  of your spells' healing. Bloom heals
+-- for your Spirit when a Rejuvenation or Regrowth runs out, so it doesn't grow with healing power
+-- (a bigger D) and makes Spirit heal directly. Heal-over-time ticks can crit in Forever.
+-- Mana is priced over how long one full bar has to last in the encounter (as PROFILES.frost).
+-- Its tables and helpers hang off the profile itself (no new top-level local).
+PROFILES.restodruid = {
+  name = "Restoration Druid", class = "DRUID", tree = 3, unit = "spell power",
+  weapons = "caster", icon = "Spell_Nature_HealingTouch",
+  pctLabel = "healing", healing = true,
+  defaultCaps = function() return { hit = 0, exp = 0 } end,
+  -- school 4 = Nature: every druid heal is Nature
+  spSchool = 4, intCrit = 60,
+  healNote = "Your heals take different shares of your healing power: Healing Touch 100% (rank 10 in a raid, the efficient one), Rejuvenation 80% over 12 sec (100% over 15 with Nature's Splendor), Regrowth 29% at once and 70% over 21 sec, Swiftmend a whole Rejuvenation at once, Wild Growth 23% and Tranquility 34% on each target. Bloom heals for your Spirit, not your healing power. The bigger a spell's own base, the less each extra point of healing power adds in %.",
+
+  -- { level learned, base heal, share of healing power } per rank (ForeverDB spell pages, client
+  -- 1.60.1.71139, sourced). Rejuvenation: total over 12 sec, 0.2 a tick x 4. Regrowth: { level,
+  -- direct, total over 21 sec }; direct share 0.286 (sourced), 0.1 a tick x 7 (Classic, guess for
+  -- Forever). Tranquility: total per target over 10 sec, share 0.335 per target (SixtySim). Wild
+  -- Growth: 280 per target (ForeverDB talent text), share 0.231 per target (SixtySim).
+  RANKS = {
+    ["Healing Touch"] = { {1,44,0.429}, {8,100,0.571}, {14,201,0.714}, {20,362,0.857}, {26,546,1}, {32,707.5,1},
+      {38,898,1}, {44,1173,1}, {50,1516,1}, {56,1920,1}, {60,2332,1} },
+    ["Rejuvenation"] = { {4,32}, {10,48}, {16,92}, {22,128}, {28,168}, {34,204}, {40,284}, {46,376}, {52,496}, {58,644}, {60,776} },
+    ["Regrowth"] = { {12,87,91}, {18,164,154}, {24,235,224}, {30,311,294}, {36,394,364}, {42,504,476}, {48,645,616},
+      {54,817,791}, {60,1021,994} },
+    ["Tranquility"] = { {30,435}, {40,645}, {50,980}, {60,1425} },
+    ["Wild Growth"] = { {40,280} },
+  },
+  -- Assumptions: judgment calls (guess) unless marked sourced. restodruid.md explains each one.
+  K = {
+    critEff = 0.6,     -- guess (as holypriest): share of a crit's extra 50% that lands on missing health
+    haste = 0.5,       -- guess (as holypriest): haste as a share of throughput with mana no limit
+    gapChain = 20,     -- guess: gaps up to this long (sec) are a reset, not a drink
+    gapRest = 60,      -- guess: gaps this long or longer mean you drink after every fight
+    lag = 3,           -- sourced (the five-second rule): seconds of each gap still inside it
+    innervate = 10,    -- sourced (SixtySim): Innervate is 5x Spirit regen for 20 sec, kept while casting: +4 x 0.125 x 20
+  },
+  -- Per encounter (fight/gap/pulls/out5 as PROFILES.holypriest):
+  --   inn    Innervates on yourself per bar     htDown  Healing Touch ranks below the top you cast
+  --   mix    share of your spells' healing per spell (Bloom comes on top, from your Spirit)
+  -- raid:    SixtySim's single-target mix (1 boss, sourced): HT 56.5 / Regrowth 16.5 / Swiftmend 12.3 /
+  --          Rejuvenation 11.6, rescaled without Bloom; HT rank 10 (sourced); one Innervate (guess);
+  --          fight 180 s is the 3-minute window every profile prices mp5 on (36 x manaW).
+  -- dungeon: Rejuvenation rolled on the group, Wild Growth on cooldown, Tranquility now and then (guess).
+  -- solo:    leveling: Regrowth and Rejuvenation on yourself between fights, no Innervate (guess).
+  enc = {
+    raid    = { fight = 180, gap = 0,  pulls = 1, out5 = 0.05, inn = 1, htDown = 1,
+      mix = { ["Healing Touch"] = 0.583, ["Regrowth"] = 0.170, ["Swiftmend"] = 0.127, ["Rejuvenation"] = 0.120 } },
+    dungeon = { fight = 40,  gap = 20, pulls = 3, out5 = 0.15, inn = 0.5, htDown = 0,
+      mix = { ["Healing Touch"] = 0.30, ["Regrowth"] = 0.18, ["Swiftmend"] = 0.12, ["Rejuvenation"] = 0.22,
+        ["Wild Growth"] = 0.15, ["Tranquility"] = 0.03 } },
+    solo    = { fight = 25,  gap = 25, pulls = 2, out5 = 0.30, inn = 0, htDown = 0,
+      mix = { ["Healing Touch"] = 0.40, ["Regrowth"] = 0.30, ["Rejuvenation"] = 0.20, ["Swiftmend"] = 0.10 } },
+  },
+  ctxFor = function(level, cal)
+    return (cal and DB.contexts and cal.ctx) or (((level or 0) >= 60) and "raid" or "solo")
+  end,
+  horizon = function(c)
+    local P, cal = PROFILES.restodruid, c.cal
+    local K = P.K
+    local ctx = P.ctxFor(c.level, cal)
+    local E = P.enc[ctx] or P.enc.solo
+    local F, G = E.fight, E.gap
+    if cal and (cal.fightLen or 0) > 0 then F = Mix(E.fight, math.max(8, math.min(600, cal.fightLen)), cal.b or 0) end
+    if cal and cal.gap then G = Mix(E.gap, math.max(0, math.min(180, cal.gap)), cal.b or 0) end
+    local chain = math.max(0, math.min(1, (K.gapRest - G) / (K.gapRest - K.gapChain)))
+    local pulls = 1 + (E.pulls - 1) * chain
+    local H = pulls * F + (pulls - 1) * G
+    return H, { ctx = ctx, fight = F, gap = G, pulls = pulls, out5 = E.out5, inn = E.inn, E = E }
+  end,
+
+  -- Spirit from the character sheet (Bloom heals for it). The last clean reading stands in while the
+  -- client hands back secret numbers in combat; with none, about 5 per level (guess).
+  _last = {},
+  Spirit = function(c)
+    if c.spi then return c.spi end
+    local last = PROFILES.restodruid._last
+    if UnitStat then
+      local ok, _, v = pcall(UnitStat, "player", 5)
+      if ok and not (issecretvalue and issecretvalue(v)) and type(v) == "number" and v > 0 then last.spi = v end
+    end
+    return last.spi or 5 * (c.level or 60)
+  end,
+
+  -- One cast of a spell at your level: base heal, share of healing power, and the multiplier the
+  -- talents put on it (only Bloom's share depends on that: Bloom isn't raised by them).
+  cast = function(c, name, E)
+    local P = PROFILES.restodruid
+    local L = c.level or 60
+    local key = (name == "Swiftmend") and "Rejuvenation" or name
+    local ranks, idx = P.RANKS[key], nil
+    for i, r in ipairs(ranks) do if L >= r[1] then idx = i end end
+    if not idx then return nil end
+    if name == "Healing Touch" and E.htDown > 0 then idx = math.max(1, idx - E.htDown) end
+    local r = ranks[idx]
+    local splendor = c.t("Nature's Splendor") > 0
+    local gift = 1 + 0.02 * c.t("Gift of Nature")
+    local gen = 1 + 0.02 * c.t("Genesis")      -- periodic healing
+    if key == "Rejuvenation" then
+      -- Swiftmend heals for the whole Rejuvenation and leaves it ticking (Forever)
+      local ticks = splendor and 5 or 4
+      return r[2] * ticks / 4, 0.2 * ticks, gift * gen * (1 + 0.05 * c.t("Improved Rejuvenation"))
+    elseif key == "Regrowth" then
+      local ticks = splendor and 9 or 7
+      local hot = r[3] * ticks / 7
+      return r[2] + hot, 0.286 + 0.1 * ticks, gift * (r[2] + hot * gen) / (r[2] + hot)
+    elseif key == "Tranquility" then
+      return r[2], 0.335, gift * gen
+    elseif key == "Wild Growth" then
+      return r[2], 0.231, gift * gen
+    end
+    return r[2], r[3], gift
+  end,
+
+  -- The healing base D, the spells' own part of it, the shares, and Bloom: per point of healing
+  -- your spells do, Bloom adds bloom = sum over Rejuvenation and Regrowth of share x Spirit / heal
+  -- per cast. Bloom doesn't grow with healing power: D = (1 + bloom) / sum_i s_i c_i / (b_i + c_i HP).
+  -- Measured shares (Combat tab, effective healing per spell) blend in once they cover 30% of it.
+  parts = function(c)
+    local P = PROFILES.restodruid
+    local L = c.level or 60
+    local hp = math.max(c.heal or 0, 0)
+    local H, Eh = P.horizon(c)
+    local E = Eh.E
+    -- every heal you have is in (0 where the encounter's mix leaves it out), so a measured
+    -- Wild Growth or Tranquility on a raid boss still blends in
+    local raw = {}
+    for name in pairs(P.RANKS) do raw[name] = 0 end
+    raw["Swiftmend"] = 0
+    for name, v in pairs(E.mix) do raw[name] = v end
+    if c.t("Swiftmend") == 0 then raw["Swiftmend"] = nil end
+    if c.t("Wild Growth") == 0 then raw["Wild Growth"] = nil end
+    local cal = c.cal
+    local meas = cal and cal.healShare
+    if meas then
+      local seen = 0
+      for name in pairs(raw) do seen = seen + (meas[name] or 0) end
+      if seen >= 0.3 then
+        local tot = 0
+        for _, v in pairs(raw) do tot = tot + v end
+        for name, v in pairs(raw) do raw[name] = Mix(tot > 0 and v / tot or 0, (meas[name] or 0) / seen, cal.b or 0) end
+      end
+    end
+    local use, tot = {}, 0
+    for name, v in pairs(raw) do
+      local b, cf, mul = P.cast(c, name, E)
+      if b and v > 0 then use[name] = { v, b, cf, mul }; tot = tot + v end
+    end
+    local spi = P.Spirit(c)
+    local critAvg = 1 + 0.5 * math.min(math.max(c.crit or 0, 0), 100) / 100
+    local inv, bloom, shares = 0, 0, {}
+    for name, e in pairs(use) do
+      local s = e[1] / tot
+      shares[name] = s
+      inv = inv + s * e[3] / (e[2] + e[3] * hp)
+      if c.t("Bloom") > 0 and (name == "Rejuvenation" or name == "Regrowth") then
+        bloom = bloom + s * spi / ((e[2] + e[3] * hp) * e[4] * critAvg)
+      end
+    end
+    local D = (inv > 0) and math.max((1 + bloom) / inv, 20) or math.max(hp + 100, 20)
+    return D, math.max(D - hp, 0), shares, { inv = inv, bloom = bloom, spi = spi, H = H, E = Eh }
+  end,
+  healParts = function(c)
+    local D, own = PROFILES.restodruid.parts(c)
+    return D, own
+  end,
+
+  weights = function(c, manaW)
+    local P = PROFILES.restodruid
+    local K, L = P.K, c.level or 60
+    local D, _, sh, px = P.parts(c)
+    local p = D / 100
+    local scales = (c.cal and c.cal.healScales) or 1
+    local crit = math.max(c.crit or 0, 0)
+    local bShare = px.bloom / (1 + px.bloom)
+    -- Crit: heals and HoT ticks crit for 150% (Bloom can't), diluted by the crit you have
+    local critPct = p * CritMul(0.5, crit) * K.critEff * (1 - bShare)
+    -- Mana: manaW is healing power per point of mana. Tranquil Spirit: -2% a rank on Healing Touch
+    -- and Tranquility.
+    local cost = 1 - 0.02 * c.t("Tranquil Spirit") * ((sh["Healing Touch"] or 0) + (sh["Tranquility"] or 0))
+    local mana = manaW / math.max(cost, 0.5)
+    -- Over the horizon H one full bar has to last: Intellect 15 mana once; mp5 H/5; Spirit 0.125 mana
+    -- a sec a point, in combat only past the five-second rule (Reflection keeps 50% at 3/3 while
+    -- casting), in the gaps once the rule runs out; each Innervate on yourself adds 10 a point.
+    local H, E = px.H, px.E
+    local refl = 0.5 * math.min(c.t("Reflection") / 3, 1)
+    local inCombat = E.pulls * E.fight * (E.out5 + (1 - E.out5) * refl)
+    local inGaps = (E.pulls - 1) * math.max(E.gap - K.lag, 0)
+    local spiMana = 0.125 * (inCombat + inGaps) + K.innervate * E.inn
+    -- Living Spirit +5% Spirit a rank; Heart of the Wild +2% Intellect a rank. Bloom: a point of
+    -- Spirit heals bloom / Spirit per point of your spells' healing, in healing power = that / inv.
+    local spiMul = 1 + 0.05 * c.t("Living Spirit")
+    local intMul = 1 + 0.02 * c.t("Heart of the Wild")
+    local bloomSpi = (px.inv > 0 and px.spi > 0) and (px.bloom / px.spi / px.inv) or 0
+    local hasteEff = K.haste * (1 - 0.5 * math.min(manaW / 0.03, 1))
+    local w = {
+      heal = scales,
+      -- spell damage alone doesn't heal ("+X Spell Power" lines also carry heal, which counts)
+      sp = 0, sp_Nature = 0, sp_Arcane = 0, sp_Fire = 0, sp_Frost = 0, sp_Holy = 0, sp_Shadow = 0,
+      int = intMul * (15 * mana + critPct / ratingPer(CRIT_PER.DRUID.int, L)),
+      -- 0.05 = shorter drinking
+      spi = spiMul * (spiMana * mana + bloomSpi) + 0.05,
+      mp5 = mana * H / 5,
+      critp = critPct, critr = critPct / ratingPer(14, L),
+      haster = p * hasteEff / ratingPer(10, L),
+      sta = 0.3, armor = ARMOR_W * 0.5,
+      str = 0, agi = 0, ap = 0, wdps = 0, hitp = 0, hitr = 0, expp = 0, expr = 0, pierce = 0,
+    }
+    for k, v in pairs(w) do w[k] = v / D * 1000 end
+    -- third value: for display/tests only
+    return w, 1000, { enc = E.ctx, horizon = H, pulls = E.pulls, fight = E.fight, gap = E.gap,
+      shares = sh, D = D, cost = cost, bloom = bShare, spirit = px.spi }
+  end,
+}
+
 PROFILES.affliction = {
   name = "Affliction", class = "WARLOCK", tree = 1, unit = "spell power",
   weapons = "caster", icon = "Spell_Shadow_DeathCoil",
@@ -3119,6 +3632,290 @@ PROFILES.combat = {
   talentHit = function(c) return c.t("Precision") end,
   talentExp = function(c) return c.t("Weapon Expertise") end,
   softHit = { extra = 19, factor = 0.4 },       -- dual-wield white hits miss more
+}
+
+-- Assassination Rogue (#234). Research and derivation: docs/profile-drafts/assassination.md.
+-- Mutilate (daggers) builds combo points, Eviscerate spends them, Slice and Dice stays up; Instant
+-- Poison on the main hand and Deadly Poison on the off hand do a large share of the damage (Nature:
+-- armor doesn't reduce it). Venom: each Shank makes poisons hit 30% harder and land 20% more often
+-- for 6 sec. Checked against WoWSims' Forever "Asn Muti" weights (wowforeverbislist.com, S1).
+PROFILES.assassination = {
+  name = "Assassination Rogue", class = "ROGUE", tree = 1, unit = "Attack Power",
+  weapons = "dual", icon = "Ability_Rogue_ShadowStrikes",
+  agiCrit = 29, agiAP = 1,
+  wdpsWhy = "white swings, Mutilate and Shank use your weapons; poisons and Eviscerate don't",
+  -- caps = the hit table of the encounter the weights are for (Fury's tables: level 63 boss
+  -- 8% / 6.5%, level 62 dungeon mobs 6% / 6%, your level 5% / 5%)
+  defaultCaps = function(level)
+    local P = PROFILES.assassination
+    local h = PROFILES.fury.hitTable(level, P.ctxFor(level, CalHook.For("assassination")))
+    return { hit = h.miss, exp = h.dodge }
+  end,
+  -- What each kind of encounter looks like until the Combat tab has measured your own:
+  --   T    fight length, sec (raid: WoWSims' and MythicSim's 3 min default, sourced; others guesses)
+  --   arm  share of physical damage left after the target's armor (guesses: a raid boss under
+  --        Sunder Armor, Faerie Fire and Curse of Recklessness keeps ~10%; mobs ~30%). Poisons
+  --        are Nature damage and ignore armor, so armor moves weight from weapons to poisons.
+  -- Every fight opens with a full Energy bar (+Vigor), spread over T.
+  enc = {
+    raid    = { T = 180, arm = 0.90 },
+    dungeon = { T = 40,  arm = 0.70 },
+    solo    = { T = 25,  arm = 0.70 },
+  },
+  ctxFor = function(level, cal)
+    return (cal and DB.contexts and cal.ctx) or (((level or 0) >= 60) and "raid" or "solo")
+  end,
+  encounter = function(c)
+    local P, cal = PROFILES.assassination, c.cal
+    local ctx = P.ctxFor(c.level, cal)
+    local d = P.enc[ctx] or P.enc.solo
+    if ctx == "raid" and (c.level or 0) < 60 then d = P.enc.dungeon end   -- a low-level "raid" is dungeon pulls
+    local e = { ctx = ctx, tbl = PROFILES.fury.hitTable(c.level, ctx) }
+    for k, v in pairs(d) do e[k] = v end
+    if cal and (cal.fightLen or 0) > 0 then e.T = Mix(d.T, math.max(8, math.min(600, cal.fightLen)), cal.b or 0) end
+    return e
+  end,
+
+  -- { learned at level, value }: rank tables. Eviscerate = average 5-combo-point damage, Sinister
+  -- Strike = bonus damage, Instant Poison = average hit, Deadly Poison = one stack over 12 sec.
+  -- Level 60 ranks are the 1.12 client's; Forever's rank 1 poisons (13-17, 24) from warcraft.wiki.gg;
+  -- the ranks between are interpolated (guess).
+  EVIS = { {1,28},{8,58},{16,128},{24,208},{32,318},{40,478},{48,618},{56,758},{60,958} },
+  SS   = { {1,3},{6,6},{14,10},{22,15},{30,22},{38,33},{46,52},{54,68} },
+  IP   = { {20,15},{28,30},{36,50},{44,72},{52,100},{60,130} },
+  DP   = { {30,24},{38,52},{46,80},{54,108},{60,136} },
+  rank = function(t, L)
+    local v = 0
+    for _, r in ipairs(t) do if L >= r[1] then v = r[2] end end
+    return v
+  end,
+  -- What the sources don't fix (assassination.md, open questions)
+  assume = {
+    snd = 0.2,           -- Slice and Dice: +20% attack speed (1.12; Forever's tooltip unread)
+    sndCP = 2,           -- Slice and Dice refreshed with 2 combo points (one Mutilate)
+    evisAP = 0.03,       -- Eviscerate: 3% of Attack Power per combo point (TBC's; Forever says it scales)
+    -- Forever's poisons scale with Attack Power and crit (Method, Warcraft Tavern), by how much isn't
+    -- published: these three are fitted so the reference lands on WoWSims' crit and haste weights
+    ipAP = 0.15,         -- Instant Poison: share of Attack Power per hit (fitted)
+    dpAP = 0.06,         -- Deadly Poison: share of Attack Power per stack over 12 sec (fitted)
+    poisonCrit = 1,      -- poison crits do double damage, like melee (fitted; 0.5 puts crit 20% low)
+  },
+
+  input = function(c)
+    local t = c.t
+    local dual = (c.dualWield and (c.ohdps or 0) > 0) or false
+    -- Mutilate needs a dagger in the main hand; Sets and WEAPON_KIND come after PROFILES, so the
+    -- main hand is read here (a saved set's own link first)
+    local dagger = false
+    local l = (c.gear and c.gear[16]) or GetInventoryItemLink("player", 16)
+    local f = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    if l and f then
+      local ok, _, _, sub, _, _, _, subID = pcall(f, l)
+      dagger = (ok and (sub == "Daggers" or subID == 15)) or false
+    end
+    -- weapon speeds: the game reports them hasted by Slice and Dice (and in-fight buffs), which the
+    -- model adds itself. Read out of combat only, Slice and Dice taken back out; in combat (or when the
+    -- game gives a secret value) the last clean reading stands.
+    local P = PROFILES.assassination
+    local fight = (InCombatLockdown and InCombatLockdown()) or (UnitAffectingCombat and UnitAffectingCombat("player"))
+    if UnitAttackSpeed and not fight then
+      local ok, a, b = pcall(function()
+        local x, y = UnitAttackSpeed("player")
+        return (x and x > 0) and x + 0 or nil, (y and y > 0) and y + 0 or nil
+      end)
+      -- a hidden buff (nil) can't be taken out: keep the last reading
+      local has = CalHook.HasBuff and CalHook.HasBuff("player", "Slice and Dice")
+      if ok and a and has ~= nil then
+        local k = has and (1 + P.assume.snd) or 1
+        P._sm, P._so = a * k, b and b * k or nil
+      end
+    end
+    local sm, so = P._sm or 1.8, P._so or 1.5
+    local e = P.encounter(c)
+    local L = c.level or 60
+    return {
+      L = L, A = math.max(c.ap or 0, 0),
+      Wm = c.wdps or 0, Wo = dual and (c.ohdps or 0) or 0,
+      sm = sm, so = so, dual = dual, dagger = dagger,
+      hit = c.hitNow or 0, exp = c.expNow or 0, crit = c.crit or 5, haste = 1,
+      tbl = e.tbl, T = e.T, ctx = e.ctx, arm = e.arm,
+      mut = (t("Mutilate") > 0 and dagger and dual) and 1 or 0,   -- 90% weapon damage + 40, both weapons, 2 combo points
+      shank = (L >= 24 and dual) and 1 or 0,               -- off hand, 50% weapon damage, 10 sec, +15 Energy
+      snd = (L >= 10) and 1 or 0,
+      sndUp = Uptime(c, "Slice and Dice", 1),             -- measured once the Combat tab has some
+      venomUp = Uptime(c, "Venom", 0.6),                   -- 6 sec of every 10 (Shank on cooldown)
+      venom = t("Venom"),                                  -- after Shank: poisons +30% damage, +20% chance, 6 sec
+      vile = t("Vile Poisons"),                            -- +4% poison damage a rank
+      ipoi = t("Improved Poisons"),                        -- +2% poison chance a rank
+      leth = t("Lethality"),                               -- +10% builder crit damage a rank
+      pw = t("Puncturing Wounds"),                         -- +5% Mutilate crit a rank
+      sf = t("Seal Fate"),                                 -- builder crit: 33% a rank of an extra combo point
+      rs = t("Relentless Strikes"),                        -- 4% per combo point a rank: 25 Energy back
+      ruth = t("Ruthlessness"),                            -- 20% a rank: a finisher leaves a combo point
+      isnd = t("Improved Slice and Dice"),                 -- +15% duration a rank
+      agg = t("Aggression"),                               -- +5% Sinister Strike and Eviscerate a rank
+      fe = t("Flawless Execution"),                        -- Eviscerate -15 Energy
+      es = t("Efficient Strikes"),                         -- Sinister Strike -3 / -5 Energy
+      dws = t("Dual Wield Specialization"),                -- +25% off-hand damage a rank
+      vigor = t("Vigor"),                                  -- +5 max Energy a rank
+    }
+  end,
+
+  -- Damage per second for an input table i: the total, the flat part (grows with neither Attack
+  -- Power nor weapon damage), and the parts.
+  model = function(i)
+    local P = PROFILES.assassination
+    local S, tb = P.assume, i.tbl
+    local max, min = math.max, math.min
+    local L, A = i.L, i.A
+    local mY, dg, g, gl, cs = tb.miss, tb.dodge, tb.glance, tb.gloss, tb.supp
+    local d = max(dg - i.exp, 0) / 100
+    local my = max(mY - i.hit, 0) / 100                       -- abilities
+    local mw = i.dual and max(mY + 19 - i.hit, 0) / 100 or my -- white swings
+    local land, landW = 1 - my - d, 1 - mw - d
+    local ce = max(i.crit - cs, 0) / 100
+    local cw = min(ce, max(1 - mw - d - g, 0))                -- white crits fit in what the table leaves
+    local Mw = 1 - mw - d - gl * g + cw
+    local ohm = 0.5 * (1 + 0.25 * i.dws)
+    local H = (1 + S.snd * i.snd * i.sndUp) * i.haste
+    local rM, rO = H / i.sm, i.dual and H / i.so or 0
+    local wM = i.Wm * i.sm + A / 14 * i.sm                    -- one main-hand swing
+    local wO = i.Wo * i.so + A / 14 * i.so
+    local white = rM * wM * Mw + rO * wO * ohm * Mw
+    -- builder: Mutilate (both weapons, normalized 1.7, +20% on a poisoned target) or Sinister Strike
+    local poisoned = (L >= 20) and 1.2 or 1
+    local bCost, bDmg, bFlat, cpb, nMH, nOH
+    local lk = 1 + 0.1 * i.leth
+    if i.mut > 0 then
+      local cm = min(ce + 0.05 * i.pw, 1)
+      local mh = 0.9 * (i.Wm * i.sm + A / 14 * 1.7) + 40
+      local oh = (0.9 * (i.Wo * i.so + A / 14 * 1.7) + 40) * ohm
+      bDmg = (mh + (i.dual and oh or 0)) * poisoned * (1 + lk * cm) * land
+      bFlat = (40 + (i.dual and 40 * ohm or 0)) * poisoned * (1 + lk * cm) * land
+      bCost = 60
+      cpb = land * (2 + i.sf / 3 * (1 - (1 - cm) ^ (i.dual and 2 or 1)))
+      nMH, nOH = land, i.dual and land or 0
+    else
+      local ssB = P.rank(P.SS, L)
+      local norm = i.sm < 2 and 1.7 or 2.4
+      local k = (1 + 0.05 * i.agg) * (1 + lk * ce) * land
+      bDmg = (i.Wm * i.sm + A / 14 * norm + ssB) * k
+      bFlat = ssB * k
+      bCost = 45 - ({ 0, 3, 5 })[min(i.es, 2) + 1]
+      cpb = land * (1 + i.sf / 3 * ce)
+      nMH, nOH = land, 0
+    end
+    -- finishers: Eviscerate at 5 combo points, Slice and Dice kept up
+    local r = 0.2 * i.ruth                                    -- combo points a finisher leaves behind
+    local evB = P.rank(P.EVIS, L)
+    local evK = (1 + 0.05 * i.agg) * (1 + ce) * land
+    local evD = (evB + S.evisAP * 5 * A) * evK
+    local evC = (35 - 15 * i.fe) - 5 * 0.04 * i.rs * 25
+    local sCP = S.sndCP
+    local sDur = (6 + 3 * sCP) * (1 + 0.15 * i.isnd)
+    local s = i.snd * i.sndUp / sDur
+    local sC = 25 - sCP * 0.04 * i.rs * 25
+    -- Energy a second: 10 (haste speeds it up in Forever, Icy Veins S4), Shank's +15 for 5 every
+    -- 10 sec, the opening bar over the fight
+    local R = 10 * i.haste + i.shank * 1 + (100 + 5 * i.vigor) / max(i.T, 1)
+    -- x builders a second make x * cpb combo points: s * (sCP - r) go to Slice and Dice, the rest to
+    -- Eviscerates at (5 - r) each. Energy: x * bCost + e * evC + s * sC = R.
+    local need = max(sCP - r, 0)
+    local x = (R - s * sC + s * need * evC / (5 - r)) / (bCost + cpb * evC / (5 - r))
+    x = max(x, 0)
+    local e = max(x * cpb - s * need, 0) / (5 - r)
+    local B, EV = x * bDmg, e * evD
+    local SH = i.shank * 0.1 * 0.5 * (i.Wo * i.so + A / 14 * (i.so < 2 and 1.7 or 2.4)) * ohm * (1 + ce) * (1 - d)
+    -- poisons: Instant on the main hand (from 20), Deadly on the off hand (from 30; Instant before)
+    local vU = (i.venom > 0 and i.shank > 0) and i.venomUp or 0
+    local pk = (1 + 0.04 * i.vile) * (1 + S.poisonCrit * ce)
+    local function chance(p) return (1 - vU) * p + vU * (p + 0.2) * 1.3 end   -- damage-weighted
+    local function apps(p) return (1 - vU) * p + vU * (p + 0.2) end
+    local hM = rM * landW + x * nMH
+    local hO = rO * landW + x * nOH + i.shank * 0.1 * (1 - d)
+    local ipD = (L >= 20) and P.rank(P.IP, L) + S.ipAP * A or 0
+    local pI = 0.2 + 0.02 * i.ipoi
+    local IPd = hM * ipD * chance(pI) * pk
+    local DPd, dpFlat = 0, 0
+    if L >= 30 then
+      local stacks = min(5, hO * apps(0.3 + 0.02 * i.ipoi) * 12)
+      local per = (P.rank(P.DP, L) + S.dpAP * A) / 12
+      DPd = stacks * per * (1 + 0.3 * vU) * pk
+      dpFlat = stacks * P.rank(P.DP, L) / 12 * (1 + 0.3 * vU) * pk
+    else
+      IPd = IPd + hO * ipD * chance(pI) * pk
+    end
+    local phys = (white + B + EV + SH) * i.arm
+    local T = phys + IPd + DPd
+    local ipFlat = (ipD > 0) and IPd * P.rank(P.IP, L) / ipD or 0
+    local flat = (bFlat * x + evB * evK * e) * i.arm + ipFlat + dpFlat
+    return T, flat, { white = white * i.arm, mut = B * i.arm, evis = EV * i.arm, shank = SH * i.arm,
+      ip = IPd, dp = DPd, poison = (IPd + DPd) / max(T, 1e-9), builders = x, evisc = e }
+  end,
+
+  weights = function(c, manaW)
+    local P = PROFILES.assassination
+    local i = P.input(c)
+    local L, tb = i.L, i.tbl
+    local function at(k, v)
+      local j = {}
+      for a, b in pairs(i) do j[a] = b end
+      j[k] = v
+      return (P.model(j))
+    end
+    local T0, flat, parts = P.model(i)
+    local dA = (at("A", i.A + 10) - T0) / 10
+    if not (dA > 0) then dA = 1 / 14 end
+    local D = math.max(T0 / dA, 50)
+    local capY, dg = tb.miss, tb.dodge
+    local h0, e0 = math.min(i.hit, capY - 1), math.min(i.exp, dg - 1)
+    local hitp = (at("hit", h0 + 1) - at("hit", h0)) / dA
+    local expp = (at("exp", e0 + 1) - at("exp", e0)) / dA
+    local critp = (at("crit", i.crit + 1) - T0) / dA
+    local hasteP = (at("haste", 1.01) - T0) / dA
+    local wdps = (at("Wm", i.Wm + 1) - T0) / dA
+    local ohdps
+    if i.dual then
+      ohdps = (at("Wo", i.Wo + 1) - T0) / dA
+    else
+      ohdps = (L >= 10) and wdps * 0.5 * (1 + 0.25 * i.dws) or 0
+    end
+    -- past the ability cap, dual-wield white swings miss up to 19% more
+    local soft = false
+    if i.dual then
+      local hs = math.min(math.max(i.hit, capY), capY + 18)
+      local gain = (at("hit", hs + 1) - at("hit", hs)) / dA
+      soft = { extra = 19, factor = (hitp > 0) and math.max(0, gain / hitp) or 0 }
+    end
+    c.asnSoft = soft
+    local w = {
+      ap = 1, str = 1,                                       -- rogues: 1 Attack Power per Strength
+      agi = 1 + critp / 29 + 2 * ARMOR_W,
+      wdps = wdps, ohdps = ohdps,
+      critp = critp, critr = critp / ratingPer(14, L),
+      hitp = hitp, hitr = hitp / ratingPer(10, L),
+      expp = expp, expr = expp / ratingPer(10, L),
+      haster = hasteP / ratingPer(10, L),
+      sta = 0.15, armor = ARMOR_W, spi = 0.02,
+      int = 0, mp5 = 0, sp = 0, pierce = 0,                  -- Energy, not mana
+    }
+    return w, D, { soft = soft or nil, flat = (T0 > 0) and flat / T0 or 0, parts = parts, dmg = T0,
+      enc = i.ctx, T = i.T, miss = capY, dodge = dg, mutilate = i.mut > 0 }
+  end,
+  talentHit = function(c) return c.t("Precision") end,
+  talentExp = function(c) return c.t("Weapon Expertise") end,
+  softHit = function(c)
+    if c.asnSoft == nil then PROFILES.assassination.weights(c, 0) end
+    return c.asnSoft or nil
+  end,
+  damageParts = function(c)
+    local _, _, x = PROFILES.assassination.weights(c, 0)
+    local p = x.parts
+    return { { "White swings", p.white, "gold" }, { x.mutilate and "Mutilate" or "Sinister Strike", p.mut, "orange" },
+      { "Eviscerate", p.evis, "purple" }, { "Shank", p.shank, "blue" },
+      { "Instant Poison", p.ip, "green" }, { "Deadly Poison", p.dp, "teal" } }, x.dmg,
+      "Poisons are Nature damage: armor doesn't reduce them, and they grow with Attack Power and crit but not with weapon DPS."
+  end,
 }
 
 PROFILES.beastmastery = {
@@ -4497,7 +5294,7 @@ PROFILES.balance = {
 }
 
 for k, p in pairs(PROFILES) do p.key = k end
-local ORDER = { "enhancement", "enhtank", "healing", "protection", "fury", "elemental", "balance", "feral", "affliction", "demonology", "destruction", "combat", "beastmastery", "survival", "arcane", "fire", "frost", "discipline", "holypriest", "shadow", "holypaladin", "retribution", "protpaladin" }
+local ORDER = { "enhancement", "enhtank", "healing", "protection", "fury", "arms", "elemental", "balance", "feral", "affliction", "demonology", "destruction", "assassination", "combat", "beastmastery", "survival", "arcane", "fire", "frost", "discipline", "holypriest", "shadow", "holypaladin", "retribution", "protpaladin", "restodruid" }
 
 local function CharKey()
   return (UnitName("player") or "?") .. "-" .. (GetRealmName and GetRealmName() or "?")
@@ -4517,11 +5314,11 @@ do -- scoped: only ActiveProfile reads these (main chunk's 200-local cap, see CL
   -- class -> tree index -> profile key (most points decides)
   local AUTO = {
     SHAMAN  = { "elemental", "enhancement", "healing" },
-    DRUID   = { "balance", "feral", "feral" },   -- Restoration has no profile yet
+    DRUID   = { "balance", "feral", "restodruid" },
     WARLOCK = { "affliction", "demonology", "destruction" },
-    ROGUE   = { "combat", "combat", "combat" },
+    ROGUE   = { "assassination", "combat", "combat" },   -- Subtlety has no profile yet
     HUNTER  = { "beastmastery", "beastmastery", "survival" },   -- Marksmanship has no profile yet
-    WARRIOR = { false, "fury", "protection" },   -- Arms has no profile yet
+    WARRIOR = { "arms", "fury", "protection" },
     MAGE    = { "arcane", "fire", "frost" },
     PALADIN = { "holypaladin", "protpaladin", "retribution" },
     PRIEST  = { "discipline", "holypriest", "shadow" },
@@ -4586,6 +5383,9 @@ do -- scoped: only ActiveProfile reads these (main chunk's 200-local cap, see CL
     -- Enhancement with a shield equipped = tanking, unless the gear is healing gear:
     -- shamans heal with a shield too, so the shield alone doesn't say which (#119)
     if key == "enhancement" and ShieldEquipped() then key = HealGeared() and "healing" or "enhtank" end
+    -- Heart of the Wild is Restoration tier 1: a leveling cat or bear can have most points there.
+    -- Under 31 points in Restoration, only with healing gear on (#232); else the class's Feral profile
+    if key == "restodruid" and pts[3] < 31 and not HealGeared() then key = map[2] end
     return key, PROFILES[key], false
   end
 end
@@ -4612,6 +5412,7 @@ do
   local SET_HINT = {
     healing    = { "heal", "resto", "holy" },
     holypaladin = { "heal", "holy" },
+    restodruid = { "heal", "resto" },
     retribution = { "ret", "dps", "damage", "dmg" },
     balance    = { "balance", "boomkin", "moonkin", "dps", "damage", "dmg" },
     holypriest = { "heal", "holy" },
@@ -4623,6 +5424,8 @@ do
     protpaladin = { "tank", "prot", "def", "shield" },
     -- before the name's "warrior", which would also match a set called "Warrior tank"
     fury       = { "fury", "dps", "damage", "dmg" },
+    assassination = { "assa", "mutilate", "dps", "damage", "dmg" },
+    arms       = { "arms", "dps", "damage", "dmg" },
   }
   local DMG_HINT = { "dps", "damage", "dmg" }
   -- item IDs from a set that the client had not loaded yet. GET_ITEM_INFO_RECEIVED fires
@@ -5044,7 +5847,7 @@ local function Describe(k, a, b, c, prof)
     if prof.weapons == "hunter" then return string.format("%+.1f weapon DPS", n) end
     return string.format("%+.1f weapon DPS", n)
   elseif k == "str" then
-    local ap = n * (prof.unit == "Attack Power" and (PROFILES.combat == prof and 1 or 2 * (prof.strMul and prof.strMul(c) or 1)) or 0)
+    local ap = n * (prof.unit == "Attack Power" and (prof.class == "ROGUE" and 1 or 2 * (prof.strMul and prof.strMul(c) or 1)) or 0)
     if ap ~= 0 then return string.format("%+d Strength (%+d AP)", n, math.floor(ap + 0.5)) end
     return string.format("%+d Strength", n)
   elseif k == "agi" then
@@ -6044,7 +6847,7 @@ local INFO = {
       { "Shield Specialization", 5, "flat block chance; little value because Shield Block already covers most hits" },
     },
     notes = {
-      "Chosen automatically with most points in Protection, or any time a warrior has a shield equipped (or /gm profile protection). Two-handers and off-hand weapons are skipped. Arms has no profile yet.",
+      "Chosen automatically with most points in Protection, or any time a warrior has a shield equipped (or /gm profile protection). Two-handers and off-hand weapons are skipped.",
       "Score = threat part + survival part. Default 45% survival / 55% threat, which is where the wowsims-based stat weights sit; /gm tank <survival %> changes it (more survival for progression, less when you outgear the content). 10 points = 1% of your score.",
       "Threat: white hits + Revenge (22.5% of Attack Power) + Shield Slam (2x block value every 6 sec) + Sunder Armor / Heroic Strike (scale with Attack Power in Forever) + flat ability threat that gear doesn't change. Checked against MythicSim's threat weights for 0/20/31: per point, expertise > Strength > crit > haste > block value > Agility > Attack Power.",
       "Hit is worth 1.24% threat per 1% up to the cap, expertise 2.48% per 1% (it removes a dodge and a parry). Caps at 60 vs bosses: 8% hit, 6.5% expertise. While leveling: 5% and 5%. Past the cap they score 0.",
@@ -6080,6 +6883,34 @@ local INFO = {
       "Checked against MythicSim's Forever Fury weights at 60 (per 1%, Strength = 1): expertise 15.3, hit 13.3, haste 8.7, Attack Power 0.45; the model is within 5% on these. Crit is 18.9 at 30% crit (MythicSim 14.3 near the crit cap).",
       "Weapon DPS: main hand worth about 7 Attack Power per DPS and off hand about 5, less than the usual 14 because Bloodthirst and Execute don't use your weapon.",
       "Not modeled: Windfury Totem, Recklessness, weapon skill, armor penetration, Cleave. Warrior Strength is 2 Attack Power; Blessing of Kings would add 10%.",
+    },
+  },
+  arms = {
+    talents = {
+      { "Mortal Strike", 1, "weapon damage + 160 every 6 sec: weapon damage and Attack Power both count" },
+      { "Improved Slam", 2, "Slam every 10 sec that no longer holds your swing; without it Slam isn't used" },
+      { "Bloodthrill", 2, "10% per rank: a main-hand swing on a target with your Rend allows Overpower" },
+      { "Improved Overpower", 2, "+25% Overpower crit per rank" },
+      { "Spearing Strike", 1, "75% weapon damage every 20 sec, if there's Rage for it" },
+      { "Weaponmaster", 5, "with a sword: 1% per rank of an extra swing per hit; axe crit is already on your character sheet; mace armor ignore multiplies everything" },
+      { "Impale", 2, "+10% ability crit damage per rank: crit worth more" },
+      { "Deep Wounds", 3, "crits bleed 20% of the weapon's average damage per rank: crit and weapon damage worth more" },
+      { "Improved Rend", 3, "+35% Rend at 3/3" },
+      { "Sweeping Strikes", 1, "the next 5 hits copied to a second enemy: counted in dungeons (two in reach)" },
+      { "Unbridled Wrath", 5, "12% chance per rank of +1 Rage per weapon hit" },
+      { "Anger Management", 1, "1 Rage every 3 sec" },
+      { "Improved Heroic Strike", 3, "-1 Rage per rank: spare Rage goes further" },
+      { "Two-Handed Weapon Specialization", 3, "+6% damage with a two-hander: multiplies everything" },
+      { "Cruelty", 5, "flat crit; doesn't change what stats are worth" },
+    },
+    notes = {
+      "Chosen automatically with most points in Arms (or /gm profile arms). A shield equipped switches to Protection.",
+      "The weights are for one kind of fight: a raid boss at 60 (level 63, 3 min, 8% to hit, 6.5% dodged) or one mob your level below 60 (25 sec, opened with Charge, it hits you: 5% / 5%). With /gm contexts on, /gm gear solo, dungeon or raid picks the fight instead (a dungeon is level 62 mobs, 6% / 6%, two in reach for Sweeping Strikes and Whirlwind). Once the Combat tab has 5 minutes of yours, your own fight length replaces the default.",
+      "Your score = your damage (white swings, Mortal Strike, Slam, Overpower, Spearing Strike, Rend, Heroic Strike with spare Rage, Execute below 20%, Deep Wounds) in Attack Power units: what it would take in Attack Power alone. 10 points = 1% of your score.",
+      "Rage comes from swings that land, not from how hard they hit: hit, expertise, crit and haste make Rage, Strength and weapon DPS don't. Rage goes to Rend, Overpower, Slam, Mortal Strike, Spearing Strike, Whirlwind, then Heroic Strike; short of it, the last ones drop. Intellect and mana score 0.",
+      "Caps: the hit table of the fight (8% hit and 6.5% expertise on a raid boss).",
+      "Checked against MythicSim's Forever Arms weights at 60 (32/18/1, per 1%, Strength = 1): crit 16.1, expertise 11.0, haste 8.5, Agility 0.87, Attack Power 0.45. SixtySim and ForeverDB disagree with each other by more than that (see docs/profile-drafts/arms.md).",
+      "Not modeled: Recklessness, Death Wish, weapon skill, armor penetration (Weaponmaster with a mace), Blessing of Kings. Weaponmaster follows the weapon you wear: a sword's extra swings stay in the weights when you look at an axe, and an axe's crit (on your character sheet) when you look at a sword. Mortal Strike's Rage cost and the Slam, Overpower and Rend ranks are Classic's until Forever's are published.",
     },
   },
   fire = {
@@ -6160,6 +6991,33 @@ local INFO = {
       "Frost damage counts 86% of spell damage with Missile Barrage (Arcane Missiles are the rest), 100% without it.",
       "Checked against SixtySim and MythicSim at 60 (raid boss): per 1 spell damage, 1% hit 11.4-17.0, 1% haste 10.9-12.5, 1% crit 8.5-9.1, Frost damage 0.85-0.86. Sims assume a short raid fight; /gm mana low matches that.",
       "Not modeled: overkill on dying mobs, Evocation timing, Cold Snap, trinkets and the Holy Smite off-hand (measured as 'other' once seen), Blizzard's coefficient (an estimate).",
+    },
+  },
+  restodruid = {
+    talents = {
+      { "Bloom", 1, "a Rejuvenation or Regrowth that runs out heals for your Spirit: Spirit heals directly, not only through mana" },
+      { "Living Spirit", 3, "+15% Spirit at 3/3: every Spirit point counts 1.15" },
+      { "Reflection", 3, "50% of your Spirit regen keeps running while you cast at 3/3: Spirit is worth more in a fight" },
+      { "Heart of the Wild", 5, "+10% Intellect at 5/5" },
+      { "Nature's Splendor", 1, "Rejuvenation 15 sec, Regrowth 27 sec: their whole heal takes more of your healing power, Swiftmend too" },
+      { "Swiftmend", 1, "heals for a whole Rejuvenation and leaves it ticking: about an eighth of your healing on a raid boss" },
+      { "Wild Growth", 1, "your group heal (23% of healing power on each target): part of a dungeon mix" },
+      { "Gift of Nature", 5, "+10% healing; multiplies, so it barely changes what stats are worth (Bloom isn't raised by it)" },
+      { "Genesis", 5, "+10% periodic healing (Balance tier 1); multiplies" },
+      { "Improved Rejuvenation", 3, "+15% Rejuvenation; multiplies" },
+      { "Tranquil Spirit", 5, "-10% mana on Healing Touch and Tranquility: each point of mana heals more" },
+      { "Naturalist", 5, "Healing Touch 0.5 sec faster; already in the assumed spell mix" },
+    },
+    notes = {
+      "Chosen automatically with most points in Restoration (or /gm profile restodruid).",
+      "Score measures your healing output. 10 points = 1% of your score. Heals can't miss: hit scores 0.",
+      "Your heals: Healing Touch (rank 10 on a raid boss), Regrowth, Swiftmend and Rejuvenation, about 58/17/13/12 on a raid boss; in a dungeon Rejuvenation on the group, Wild Growth and some Tranquility join in. Once the game's meter has measured yours, your own mix replaces that.",
+      "Crit: heals and heal-over-time ticks crit for 150% in Forever (Bloom can't). Part of a crit's extra is overhealing, counted at 60%.",
+      "Spirit: Bloom heals for your Spirit each time a Rejuvenation or Regrowth runs out, Living Spirit adds 15%, Reflection keeps half its regen while you cast, and Innervate is 5x Spirit regen for 20 sec.",
+      "Mana: Intellect, Spirit and mana per 5 are priced over how long one mana bar lasts in your fights (a 3 min boss, or about three dungeon pulls), not a fixed 3 minutes. How much mana matters at all is /gm mana (or measured).",
+      "Checked against SixtySim (1 boss, 3 min, per 1 healing power): mp5 2.50, Spirit 1.62, Intellect 1.39, crit rating 0.70, haste rating 0.28. SixtySim runs out of mana and counts no overhealing; /gm mana high with no overhealing is closest.",
+      "Spell damage alone doesn't heal and scores 0; '+X Spell Power' lines count in full as healing.",
+      "Not modeled: Nature's Swiftness, Nature's Grace, Clearcasting, Rebirth, downranking past Healing Touch rank 10, Tranquility's channel time.",
     },
   },
   holypaladin = {
@@ -6502,6 +7360,35 @@ local INFO = {
       "Crit is valued with the crit you already have: the more crit, the less each extra 1% adds in %.",
       "Intellect = 15 mana + spell crit (60.6 Intellect per 1%).",
       "Wand DPS counts while leveling (0.6 per DPS, 0.2 at 60).",
+    },
+  },
+  assassination = {
+    talents = {
+      { "Mutilate", 1, "90% weapon damage + 40 with both weapons, +20% on a poisoned target: needs a dagger in the main hand (else Sinister Strike)" },
+      { "Venom", 1, "Shank makes poisons hit 30% harder and land 20% more often for 6 sec: poisons worth more" },
+      { "Vile Poisons", 5, "+4% poison damage per rank" },
+      { "Improved Poisons", 5, "+2% chance per rank to apply a poison" },
+      { "Seal Fate", 3, "builder crits add a combo point: crit also means more Eviscerates" },
+      { "Lethality", 2, "+10% Mutilate and Sinister Strike crit damage per rank: crit worth more" },
+      { "Puncturing Wounds", 3, "+5% Mutilate crit per rank" },
+      { "Relentless Strikes", 5, "finishers give Energy back: more Mutilates" },
+      { "Ruthlessness", 3, "finishers leave a combo point behind" },
+      { "Improved Slice and Dice", 3, "Slice and Dice lasts longer: less Energy spent on it" },
+      { "Aggression", 3, "+5% Eviscerate and Sinister Strike damage per rank" },
+      { "Flawless Execution", 1, "Eviscerate costs 15 less Energy" },
+      { "Dual Wield Specialization", 2, "+25% off-hand damage per rank" },
+      { "Precision", 3, "+1% hit per rank, counted toward your hit cap" },
+      { "Malice", 5, "flat crit; doesn't change what stats are worth" },
+    },
+    notes = {
+      "Chosen automatically with most points in Assassination (or /gm profile assassination).",
+      "The weights are for one kind of fight: a raid boss at 60 (level 63, 3 min, 8% to hit, 6.5% dodged) or one mob your level below 60 (25 sec, 5% / 5%). With /gm contexts on, /gm gear solo, dungeon or raid picks the fight instead (a dungeon is level 62 mobs, 6% / 6%). Once the Combat tab has 5 minutes of yours, your own fight length replaces the default.",
+      "Your score = your damage (white swings, Mutilate, Eviscerate at 5 combo points, Shank, Instant Poison on the main hand, Deadly Poison on the off hand) in Attack Power units: what it would take in Attack Power alone. About 2700 at 60 in pre-raid gear. 10 points = 1% of your score.",
+      "Poisons are about 40% of it. They are Nature damage, so a boss's armor doesn't reduce them, and they grow with Attack Power and crit but not weapon DPS: a point of weapon DPS is worth about 5 Attack Power in the main hand and 2.5 in the off hand, not 14.",
+      "Energy: haste speeds up Energy as well as swings (Forever), so it buys more Mutilates too. Hit and expertise also make more combo points (a missed Mutilate gives none). Intellect and mana score 0.",
+      "Caps: the hit table of the fight (8% hit and 6.5% expertise on a raid boss). Past the hit cap, dual-wield white swings keep missing for 19% more; hit there counts at a reduced rate.",
+      "Checked against WoWSims' Forever Assassination weights at 60 (31/19/1, per 1 Attack Power): Agility 2.06, 1% crit 28.3, 1% hit 28, 1% expertise 27.7, 1% haste 19.3. The model is within 15% on each.",
+      "Not modeled: Rupture, Envenom, Cold Blood's burst, Remorseless Attacks, armor penetration, Felstriker-style procs. A Mutilate build holding a sword prices it with Sinister Strike (Mutilate needs a dagger).",
     },
   },
   combat = {
@@ -6946,7 +7833,7 @@ do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLA
   }
 
   -- measured: lines from Cal.DamageSplit (Cal is declared below this block, so the caller passes them)
-  function TabCharacter(key, prof, manual, c, D, hitCap, expCap, measured)
+  function TabCharacter(key, prof, manual, c, D, hitCap, expCap, measured, w)
     local _, class = UnitClass("player")
     local pts = TreePoints(class)
     local mc = c.manaUsed or DB.manaCare
@@ -6964,7 +7851,8 @@ do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLA
       t[#t + 1] = string.format("|cffff8080Your '%s' set isn't loaded|r %s(in the bank, most likely), so these are the stats you have on. Visit the bank once and it will use the set.|r", c.setUnread, GRAY)
     end
     if c.setName then
-      t[#t + 1] = string.format("%sStats from your '%s' equipment set, not what you have on.|r", GRAY, c.setName)
+      -- prominent on purpose: swapping worn pieces does not move these numbers, which looks like a bug
+      t[#t + 1] = string.format("|cffffd100These numbers are your '%s' equipment set, not the gear you have on.|r %sSwapping pieces here won't change them until you save the swap into that set (or change which set this profile uses: /gm gearset, or the Settings tab).|r", c.setName, GRAY)
       if c.setMissing then
         t[#t + 1] = string.format("|cffff8080%d slot%s of that set the game hasn't loaded yet|r %s(it is in the bank, most likely). Those slots are missing from these numbers. Visit the bank once, or reopen this in a moment.|r",
           c.setMissing, c.setMissing == 1 and "" or "s", GRAY)
@@ -7067,7 +7955,17 @@ do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLA
       t[#t + 1] = GRAY .. "Crit, hit and haste are valued as a % of this base.|r"
     end
     -- type check: callers pass Caps(...) last, whose third return (defense cap) lands here
-    if type(measured) == "table" then for _, line in ipairs(measured) do t[#t + 1] = line end end
+    -- the measured split is for damage dealers; tank and healer profiles don't show it (#185)
+    if type(measured) == "table" and not prof.tank and not prof.healing then
+      for _, line in ipairs(measured) do t[#t + 1] = line end
+    end
+    -- what used to live on the Weights tab (#186, #187)
+    if type(w) == "table" then
+      t[#t + 1] = H("Recommended stat priority right now")
+      t[#t + 1] = Doll.Priority(prof, c, w, hitCap, expCap)
+      local notes = Doll.CalNotes(c)
+      if notes then t[#t + 1] = notes end
+    end
 
     -- caps
     t[#t + 1] = H("Caps")
@@ -7151,18 +8049,24 @@ local function Priority(prof, c, w, hitCap, expCap)
   return table.concat(t, "\n")
 end
 
-local function TabWeights(key, prof, c, w, hitCap, expCap)
+Doll.Priority = Priority
+
+-- "Adjusted to how you play" block, or nil when nothing was adjusted
+function Doll.CalNotes(c)
+  if not (c.calNotes and #c.calNotes > 0) then return nil end
   local t = {}
-  t[#t + 1] = H("Recommended stat priority right now")
-  t[#t + 1] = Priority(prof, c, w, hitCap, expCap)
-  if c.calNotes and #c.calNotes > 0 then
-    t[#t + 1] = H("Adjusted to how you play (" .. c.cal.ctx .. ", " .. math.floor(c.cal.time / 60) .. " min of combat)")
-    for _, n in ipairs(c.calNotes) do
-      t[#t + 1] = string.format("%s: model %d%%, measured %s%d%%|r, used %s%d%%|r", n[1], Pct(n[2]), WHITE, Pct(n[3]), GOLD, Pct(n[4]))
-    end
-    t[#t + 1] = GRAY .. (c.cal.b < 1 and string.format("Measurements count %d%% so far; fully after 30 minutes of combat. ", Pct(c.cal.b)) or "")
-      .. "Crit, hit and haste values stay model-based. /gm log apply off for the model only.|r"
+  t[#t + 1] = H("Adjusted to how you play (" .. c.cal.ctx .. ", " .. math.floor(c.cal.time / 60) .. " min of combat)")
+  for _, n in ipairs(c.calNotes) do
+    t[#t + 1] = string.format("%s: model %d%%, measured %s%d%%|r, used %s%d%%|r", n[1], Pct(n[2]), WHITE, Pct(n[3]), GOLD, Pct(n[4]))
   end
+  t[#t + 1] = GRAY .. (c.cal.b < 1 and string.format("Measurements count %d%% so far; fully after 30 minutes of combat. ", Pct(c.cal.b)) or "")
+    .. "Crit, hit and haste values stay model-based. /gm log apply off for the model only.|r"
+  return table.concat(t, "\n")
+end
+
+-- "Score per point of each stat" (heading included): the Weights tab and the Character tab's collapsed section
+function Doll.ScoreList(key, prof, c, w, hitCap, expCap)
+  local t = {}
   t[#t + 1] = H("Score per point of each stat")
   t[#t + 1] = GRAY .. "Sorted from most to least valuable. * = your manual override.|r\n"
   local list = {}
@@ -7173,6 +8077,16 @@ local function TabWeights(key, prof, c, w, hitCap, expCap)
     t[#t + 1] = string.format("%s%-6.2f|r %s%s|r%s  %s- %s|r", GREEN, w[k], WHITE, STAT_NAMES[k], ov[k] and "*" or "", GRAY, Why(k, prof, c, hitCap, expCap))
   end
   t[#t + 1] = "\n" .. GRAY .. "Percent stats (Crit %, Hit %) are per 1%. Ratings are per point. Hit and expertise only count up to your cap.|r"
+  return table.concat(t, "\n")
+end
+
+local function TabWeights(key, prof, c, w, hitCap, expCap)
+  local t = {}
+  t[#t + 1] = H("Recommended stat priority right now")
+  t[#t + 1] = Priority(prof, c, w, hitCap, expCap)
+  local notes = Doll.CalNotes(c)
+  if notes then t[#t + 1] = notes end
+  t[#t + 1] = Doll.ScoreList(key, prof, c, w, hitCap, expCap)
   return table.concat(t, "\n")
 end
 
@@ -7351,9 +8265,9 @@ do
   local SCHOOLS = {
     Physical = { "Stormstrike", "Windfury Attack", "Windfury Weapon", "Raptor Strike", "Mongoose Bite", "Multi-Shot", "Aimed Shot", "Wing Clip",
       "Strider Kick", "Lacerating Strikes", "Counterattack", "Summon Hawk",
-      "Claw", "Bite", "Gore", "Furious Howl", "Sinister Strike", "Eviscerate", "Backstab", "Shred", "Ferocious Bite", "Rake", "Rip", "Mangle", "Cleave",
+      "Claw", "Bite", "Gore", "Furious Howl", "Sinister Strike", "Eviscerate", "Backstab", "Mutilate", "Shank", "Rupture", "Garrote", "Ambush", "Shred", "Ferocious Bite", "Rake", "Rip", "Mangle", "Cleave",
       "Shield Slam", "Revenge", "Heroic Strike", "Sunder Armor", "Thunder Clap", "Rend", "Deep Wounds", "Execute", "Concussion Blow",
-      "Shield Bash", "Overpower", "Hamstring", "Mortal Strike", "Bloodthirst", "Whirlwind", "Slam", "Mocking Blow", "Pummel" },
+      "Shield Bash", "Overpower", "Hamstring", "Mortal Strike", "Bloodthirst", "Whirlwind", "Slam", "Mocking Blow", "Pummel", "Spearing Strike" },
     Nature = { "Earth Shock", "Lightning Bolt", "Chain Lightning", "Lightning Shield", "Serpent Sting", "Lightning Breath", "Scorpid Poison", "Wrath", "Thorns", "Instant Poison", "Deadly Poison",
       "Insect Swarm", "Hurricane", "Entangling Roots" },
     Fire = { "Flame Shock", "Fire Nova", "Fire Nova Totem", "Searing Totem", "Magma Totem", "Flametongue Attack", "Flametongue Weapon", "Immolate", "Searing Pain",
@@ -7380,12 +8294,15 @@ do
     enhtank = { { "player", "Flurry" }, { "player", "Lightning Shield" } },
     protection = { { "player", "Shield Block" }, { "player", "Enrage" } },
     fury = { { "player", "Flurry" }, { "player", "Enrage" } },
+    assassination = { { "player", "Slice and Dice" }, { "player", "Venom" } },
+    arms = { { "player", "Enrage" }, { "player", "Sweeping Strikes" } },
     fire = { { "player", "Heating Up" }, { "player", "Combustion" }, { "player", "Clearcasting" } },
     frost = { { "player", "Fingers of Frost" }, { "player", "Missile Barrage" }, { "player", "Clearcasting" } },
     arcane = { { "player", "Arcane Blast" }, { "player", "Missile Barrage" }, { "player", "Clearcasting" }, { "player", "Arcane Power" } },
     affliction = { { "player", "Shadow Trance" } },
     demonology = { { "player", "Decimation" }, { "pet", "Demonic Brand" } },
     holypaladin = { { "player", "Infusion of Light" } },
+    restodruid = { { "player", "Innervate" }, { "player", "Clearcasting" } },
     retribution = { { "player", "Vengeance" } },
     balance = { { "player", "Eclipse" }, { "player", "Nature's Grace" }, { "player", "Clearcasting" } },
     protpaladin = { { "player", "Holy Shield" }, { "player", "Redoubt" } },
@@ -7582,6 +8499,7 @@ do
     if snap then
       state.reads = state.reads + 1
       Apply(snap)
+      Doll.LiveSoon()
       local ht = HealType()
       if ht then
         local hsnap = ReadMeter(false, ht)
@@ -8308,7 +9226,7 @@ local function ShowText(text)
   -- Settings block (Settings tab) and stat-weight editor (Weights) sit under the text; their
   -- heights come from win.SyncSettings / win.SyncWeights, run by RefreshWindow just before
   local showS = currentTab == 1 and type(win.settingsH) == "number"
-  local showW = currentTab == 3 and type(win.weightH) == "number"
+  local showW = (currentTab == 3 or currentTab == 2) and type(win.weightH) == "number"
   if win.settings then win.settings:SetShown(showS) end
   if win.weightEd then win.weightEd:SetShown(showW) end
   if showS then
@@ -8326,7 +9244,7 @@ end
 local function RefreshWindow()
   if not win then return end
   local key, prof, manual = ActiveProfile()
-  local text, swt
+  local text, swt, swc, swh, swe
   if currentTab == 1 then
     text = "" -- the Settings frame is the whole tab (ShowText places it)
   elseif not prof then
@@ -8334,8 +9252,8 @@ local function RefreshWindow()
   else
     talentCache = nil
     local c, w, D, hitCap, expCap = CharFor(key, prof)
-    swt = w
-    if currentTab == 2 then text = TabCharacter(key, prof, manual, c, D, hitCap, expCap, Cal.DamageSplit(key, prof, c))
+    swt, swc, swh, swe = w, c, hitCap, expCap
+    if currentTab == 2 then text = TabCharacter(key, prof, manual, c, D, hitCap, expCap, Cal.DamageSplit(key, prof, c), w)
     elseif currentTab == 3 then text = TabWeights(key, prof, c, w, hitCap, expCap)
     elseif currentTab == 4 then text = TabTalents(key, prof)
     elseif currentTab == 5 then text = TabMath(key, prof)
@@ -8365,7 +9283,8 @@ local function RefreshWindow()
   end
   if type(win.SyncSettings) == "function" and win.settings then
     if currentTab == 1 then win.SyncSettings(key, prof) end
-    if currentTab == 3 then win.SyncWeights(key, prof, swt) end
+    if currentTab == 3 then win.SyncWeights(key, prof, swt)
+    elseif currentTab == 2 and swt then win.SyncWeights(key, prof, swt, swc, swh, swe) end
   end
   ShowText(text)
   for i, b in ipairs(tabButtons) do
@@ -8376,6 +9295,22 @@ local function RefreshWindow()
     elseif i == currentTab then b:LockHighlight() else b:UnlockHighlight() end
   end
   if type(win.pageTitle) == "table" then win.pageTitle:SetText(TABS[currentTab] or "") end
+end
+
+-- The Character tab redraws itself while it is open (#184): gear, talents, level, buffs,
+-- fight results. Coalesced so a burst of aura events is one redraw.
+local livePending = false
+function Doll.LiveSoon()
+  if livePending or not win or not win:IsShown() or currentTab ~= 2 then return end
+  livePending = true
+  local function run()
+    livePending = false
+    -- the client updates stats a beat after the event that caused it, and CharFor holds a
+    -- read for 10 seconds: drop it so the redraw reads the numbers as they are now
+    wipe(charCache)
+    if win and win:IsShown() and currentTab == 2 then SafeCall("window", RefreshWindow) end
+  end
+  if C_Timer and C_Timer.After then C_Timer.After(1, run) else run() end
 end
 
 -- WoW Forever's control art, as Questie's options draw it (Modules/Options/QuestieOptionsControls.lua): the red
@@ -9020,6 +9955,17 @@ local function BuildWindow()
   wAll:SetScript("OnClick", function(self) f.weightsAll = self:GetChecked() and true or false; SafeCall("window", RefreshWindow) end)
   local wAllLbl = Lbl(we, "Show every stat", nil, 130)
   wAllLbl:SetPoint("LEFT", wAll, "RIGHT", 2, 0)
+  -- Character tab (#188, #189): the adjust-weights switch, then the same editor behind a toggle
+  local cAdj = CreateFrame("CheckButton", "GearMeterCharCalApply", we, "UICheckButtonTemplate")
+  cAdj:SetSize(24, 24); Doll.ForeverCheck(cAdj)
+  cAdj:SetScript("OnClick", function(self) f.Run("log apply " .. (self:GetChecked() and "on" or "off")) end)
+  local cAdjLbl = Lbl(we, "Adjust weights to measurements", nil, 300)
+  cAdjLbl:SetPoint("LEFT", cAdj, "RIGHT", 2, 0)
+  f.weightsOpen = false
+  local cToggle = Btn(we, "GearMeterCharWeightsToggle", "Score per point and edit weights", 250, function()
+    f.weightsOpen = not f.weightsOpen; SafeCall("window", RefreshWindow)
+  end)
+  local cList = Lbl(we, "", nil, WIDTH - 12)
   local wrows = {}
   for _, k in ipairs(STAT_ORDER) do
     local r = { k = k }
@@ -9039,10 +9985,28 @@ local function BuildWindow()
     wrows[#wrows + 1] = r
   end
 
-  f.SyncWeights = function(key, prof, w)
+  f.SyncWeights = function(key, prof, w, c, hitCap, expCap)
     if not (prof and w) then f.weightH = nil; return end
     local un = f.weightsUnlocked
     local y = 0
+    local onChar = c ~= nil -- Character tab: collapsible; the Weights tab shows it all
+    for _, o in ipairs({ cAdj, cAdjLbl, cToggle, cList }) do o:SetShown(onChar and (o ~= cList or f.weightsOpen)) end
+    if onChar then
+      cAdj:SetChecked(DB.calApply ~= false)
+      Pos(we, cAdj, 0, y); y = y - 28
+      Pos(we, cToggle, 4, y); y = y - 28
+      if f.weightsOpen then cToggle:LockHighlight() else cToggle:UnlockHighlight() end
+      if not f.weightsOpen then
+        for _, o in ipairs({ whead, wwarn, wEdit, wLock, wClearAll, wAll, wAllLbl }) do o:SetShown(false) end
+        for _, r in ipairs(wrows) do r.name:SetShown(false); r.star:SetShown(false); r.box:SetShown(false); r.clear:SetShown(false) end
+        f.weightH = -y + 4
+        we:SetHeight(f.weightH)
+        return
+      end
+      cList:SetText(Doll.ScoreList(key, prof, c, w, hitCap, expCap))
+      Pos(we, cList, 4, y); y = y - cList:GetStringHeight() - 8
+    end
+    whead:SetShown(true); wwarn:SetShown(true)
     Pos(we, whead, 4, y); y = y - 20
     Pos(we, wwarn, 4, y); y = y - wwarn:GetStringHeight() - 6
     wEdit:SetShown(not un)
@@ -10208,6 +11172,15 @@ pcall(ev.RegisterEvent, ev, "CHAT_MSG_LOOT")
 -- a pending upgrade emote drops keyboard capture for combat (#162)
 pcall(ev.RegisterEvent, ev, "PLAYER_REGEN_DISABLED")
 pcall(ev.RegisterEvent, ev, "PLAYER_REGEN_ENABLED")
+-- buffs, rating changes and the end of a fight move the Character tab's numbers too
+do
+  local lf = CreateFrame("Frame")
+  for _, e in ipairs({ "UNIT_AURA", "UNIT_STATS", "UNIT_ATTACK_POWER", "UNIT_RANGED_ATTACK_POWER", "COMBAT_RATING_UPDATE", "PLAYER_DAMAGE_DONE_MODS", "PLAYER_REGEN_ENABLED" }) do pcall(lf.RegisterEvent, lf, e) end
+  lf:SetScript("OnEvent", function(_, event, unit)
+    if event:sub(1, 5) == "UNIT_" and unit ~= "player" then return end
+    Doll.LiveSoon()
+  end)
+end
 ev:SetScript("OnEvent", function(self, event, name)
   if event == "PLAYER_LOGIN" then
     if not HookBaganator() then SafeCall("bags", HookDefaultBags) end
@@ -10265,7 +11238,7 @@ ev:SetScript("OnEvent", function(self, event, name)
     SafeCall("equip diff", Equip.Snapshot, true)
     SafeCall("emote", Equip.SeedSeen)
   elseif event == "PLAYER_EQUIPMENT_CHANGED" then SafeCall("equip diff", Equip.Changed, name) end
-  if event ~= "ADDON_LOADED" then talentCache = nil; InvalidateUpgrades(); return end
+  if event ~= "ADDON_LOADED" then talentCache = nil; InvalidateUpgrades(); Doll.LiveSoon(); return end
   if name == ADDON then
     InitDB()
     HookTooltips()
