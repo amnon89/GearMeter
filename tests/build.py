@@ -9,7 +9,7 @@ function __EC_ALL() return { Cal=Cal, PROFILES=PROFILES, ItemValue=ItemValue, Pa
   TabWeights=TabWeights, TabTalents=TabTalents, ClassProfiles=ClassProfiles, Pair=Pair, AddCompare=AddCompare, Sets=Sets, CompareItem=CompareItem,
   MinimapClick=MinimapClick, ResetTalents=function() talentCache=nil end,
   Errs=function() return errLog end, DollData=Doll.Data, HandleSlash=HandleSlash, ActiveProfile=ActiveProfile,
-  GetChar=GetChar, Weights=Weights, Caps=Caps, TabCharacter=TabCharacter, ExplainItem=ExplainItem,
+  GetChar=GetChar, Weights=Weights, Caps=Caps, TabCharacter=TabCharacter, ExplainItem=ExplainItem, Why=Why,
   Invalidate=InvalidateUpgrades, SetTab=function(i) currentTab=i end, ToggleWindow=ToggleWindow,
   RefreshWindow=RefreshWindow, PrintStatus=PrintStatus, CheckTalents=CheckTalents,
   MinimapTooltip=MinimapTooltip, CreateMinimapButton=CreateMinimapButton,
