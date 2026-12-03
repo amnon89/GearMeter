@@ -24,7 +24,7 @@ The profile is picked automatically from your class and the talent tree with the
 3. Restart the game (a /reload doesn't pick up new addons).
 4. If the AddOns list says "out of date" or "incompatible", tick **Load out of date AddOns**.
 
-**Upgrading from UpgradeScout** (this addon's name before 0.29): delete the old `UpgradeScout` folder from AddOns so the two don't both load. In `WTF\Account\<account>\SavedVariables\` (and each character's `SavedVariables` folder), copy `UpgradeScout.lua` to `GearMeter.lua` if there's no `GearMeter.lua` yet. Your settings and measurements come across on first login. The chat command is now `/gm` (or `/gearmeter`); `/us` and `/scout` are gone.
+**Upgrading from UpgradeScout** (this addon's name before 0.29): delete the old `UpgradeScout` folder from AddOns so the two don't both load. Settings and measurements from before 0.29 are no longer migrated. If you still have `UpgradeScout.lua` in `WTF\Account\<account>\SavedVariables\` (or a character's `SavedVariables` folder), you can delete it by hand. The chat command is now `/gm` (or `/gearmeter`); `/us` and `/scout` are gone.
 
 ## Learn how it works
 Type `/gm` to open the GearMeter window:
