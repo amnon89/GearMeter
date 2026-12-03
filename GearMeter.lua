@@ -189,20 +189,25 @@ do -- scoped: only ParseItem reads these (main chunk's 200-local cap, see CLAUDE
     end
     if #texts == 0 then return nil end -- item not cached yet
 
-    local st, raw = {}, {}
+    -- st._unscored: the item's special lines (Equip:, Use:, Chance on hit:) that add
+    -- nothing to the score, verbatim, for the breakdown panel to list (#147)
+    local st, raw, unscored, kept = {}, {}, {}, 0
     for _, t in ipairs(texts) do
       if t and t ~= "" then
         raw[#raw + 1] = t
         local dps = t:match("%(([%d%.]+) damage per second%)")
         local req = t:match("^Requires Level (%d+)")
+        local keptBefore = kept
         if req then
           st._req = tonumber(req)
         elseif dps then
           st.wdps = tonumber(dps)
         elseif t:match("[Cc]hance on hit") or t:match("[Cc]hance on [%a ]*strike") or t:match("^Equip: When ") then
           st._proc = true -- chance-on-hit effects are not counted
+          unscored[#unscored + 1] = t
         elseif t:match("^%(%d") or t:match("Set:") or t:match("^Use:") then
           -- set bonuses and on-use effects are ignored
+          if t:match("^Use:") then unscored[#unscored + 1] = t end
         else
           local armor = t:match("^(%d+) Armor$")
           local blockBase = t:match("^(%d+) Block$")
@@ -229,6 +234,7 @@ do -- scoped: only ParseItem reads these (main chunk's 200-local cap, see CLAUDE
               if c then cond, bare = c, (line:gsub(pat, "")); break end
             end
             local function Keep(k, v)
+              kept = kept + 1
               if cond then
                 st._cond = st._cond or {}
                 st._cond[#st._cond + 1] = { key = k, amt = v, text = cond }
@@ -277,11 +283,14 @@ do -- scoped: only ParseItem reads these (main chunk's 200-local cap, see CLAUDE
               end
             end
             end
+            -- an Equip: line nothing above could read (movement speed, a resistance...)
+            if kept == keptBefore and t:match("^Equip:") then unscored[#unscored + 1] = t end
           end
         end
       end
     end
     st._raw = raw
+    st._unscored = unscored
     cache[key] = st
     return st
   end
@@ -2030,7 +2039,16 @@ bd.GMSync = function()
   for i = 1, bd:NumLines() or 0 do
     local l, r = _G["GearMeterBreakdownTipTextLeft" .. i], _G["GearMeterBreakdownTipTextRight" .. i]
     if l then
-      local rw = (r and r:IsShown() and (r:GetText() or "") ~= "") and (r:GetStringWidth() or 0) + 12 or 0
+      local hasR = r and r:IsShown() and (r:GetText() or "") ~= ""
+      local rw = hasR and (r:GetStringWidth() or 0) + 12 or 0
+      -- The game placed the value for the panel's natural (wider) size, so after the
+      -- narrowing above it hung outside the right edge (#146). Pin it to the edge.
+      if hasR and r.ClearAllPoints then
+        r:ClearAllPoints()
+        r:SetPoint("TOP", l, "TOP", 0, 0)
+        r:SetPoint("RIGHT", bd, "RIGHT", -10, 0)
+        if r.SetJustifyH then r:SetJustifyH("RIGHT") end
+      end
       l:SetWidth(math.max(40, w - 20 - rw))
       if l.SetWordWrap then l:SetWordWrap(true) end
       h = h + math.max(l:GetStringHeight() or 0, (r and r:IsShown()) and r:GetStringHeight() or 0) + 2
@@ -2067,6 +2085,13 @@ local function BuildBreakdown()
   if #bdRows == 0 then bd:AddLine("|cff999999no stat differences|r") end
   for _, r in ipairs(bdRows) do
     bd:AddDoubleLine(r[3], string.format("%s%+.1f|r", color(r[2]), r[2]), .9, .9, .9)
+  end
+  -- the item's effects the score can't read, so it's clear what the number leaves out (#147)
+  local st = bdLink and ParseItem(bdLink)
+  if st and st._unscored and #st._unscored > 0 then
+    bd:AddLine(" ")
+    bd:AddLine("|cffe6c36aNot counted in the score|r")
+    for _, t in ipairs(st._unscored) do bd:AddLine("|cff999999" .. t .. "|r", nil, nil, nil, true) end
   end
   -- the same item judged by your class's other profiles, so switching isn't needed
   if bdLink and CompareRef then
@@ -4978,7 +5003,7 @@ local function BuildWindow()
     Check("GearMeterOptMinimap", "Minimap button", function() return DB.minimap ~= false end, function(v) f.Run("minimap " .. OnOff(v)) end),
     Check("GearMeterOptScale", "Ratings worth more below 60", function() return DB.scale end, function(v) f.Run("scale " .. OnOff(v)) end),
     Check("GearMeterOptCalApply", "Adjust weights to measurements", function() return DB.calApply ~= false end, function(v) f.Run("log apply " .. OnOff(v)) end),
-    Check("GearMeterOptEmote", "Emote upgrades (public /e)", function() return DB.upgradeEmote ~= false end, function(v) f.Run("emote " .. OnOff(v)) end),
+    Check("GearMeterOptEmote", "Emote upgrades", function() return DB.upgradeEmote ~= false end, function(v) f.Run("emote " .. OnOff(v)) end),
     Check("GearMeterOptToast", "Gear-swap toast", function() return DB.equipDiff ~= false end, function(v) f.Run("toast " .. OnOff(v)) end),
     Check("GearMeterOptToastLock", "Unlock the toast to move it", function() return DB.equipDiffLock == false end, function(v) f.Run(v and "toast unlock" or "toast lock") end),
     -- the solo/dungeon/raid split (DB.contexts, default off) is hidden on purpose: no box here,
@@ -4993,8 +5018,6 @@ local function BuildWindow()
   local rows = {
     Row("Mark bag upgrades of at least (% damage)", "GearMeterOptThreshold", 70, false,
       function() return Fmt(DB.bagThreshold or 1) end, NumCommit("threshold")),
-    Row("Emote upgrades of at least (% damage)", "GearMeterOptEmoteMin", 70, false,
-      function() return Fmt(DB.upgradeEmoteMin or 1) end, NumCommit("emote")),
     Row("Tank score: % survival (rest is threat)", "GearMeterOptTank", 70, true,
       function() local _, p = ActiveProfile(); return p and Fmt(DB.tankSurvival or p.mix or 50) or "" end, NumCommit("tank")),
   }
