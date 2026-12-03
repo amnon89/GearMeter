@@ -1177,6 +1177,7 @@ PROFILES.feral = {
   -- and Shred/Claw use it; Rip, Rake and Ferocious Bite don't. MythicSim Feral EP: weapon
   -- damage 3.31 / Attack Power 0.36 = 9.2 AP per weapon DPS.
   wdpsAP = 9.2,
+  wdpsWhy = "your paws swing with your weapon's DPS; Rip, Rake and Ferocious Bite don't use it (1 DPS = 9.2 AP)",
   weights = function(c, manaW)
     local wAP = PROFILES.feral.wdpsAP
     local D, p = meleeBase(c, c.wdps * wAP / 14)
@@ -3286,7 +3287,7 @@ local function H(t) return "\n" .. GOLD .. t .. "|r\n" end
 local function Why(k, prof, c, hitCap, expCap)
   local L = c.level
   if k == "wdps" then
-    if prof.wdpsAP then return string.format("your paws swing with your weapon's DPS; Rip, Rake and Ferocious Bite don't use it (1 DPS = %.1f AP)", prof.wdpsAP) end
+    if prof.wdpsWhy then return prof.wdpsWhy end
     return "damage added to every weapon swing (14 AP = 1 DPS)"
   end
   if k == "ohdps" then return "off-hand weapon damage, reduced by the off-hand penalty" end

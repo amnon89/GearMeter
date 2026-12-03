@@ -69,4 +69,8 @@ ok(key == "combat", "expected combat, got " .. tostring(key))
 tab = clean(A.TabCharacter(key, prof, false, c, D, A.Caps(key, prof)))
 ok(tab:find("Weapon DPS x14:", 1, true), "Combat Rogue bar lost its x14 weapon slice")
 
+-- the weapon's tooltip reason: Feral says 9.2 and names the paw, other melee keep 14
+ok(A.Why("wdps", A.PROFILES.feral, c):find("9.2 AP", 1, true), "Feral weapon reason doesn't say 9.2 AP")
+ok(A.Why("wdps", A.PROFILES.combat, c):find("14 AP", 1, true), "Combat weapon reason lost 14 AP")
+
 print("run179 ok")
