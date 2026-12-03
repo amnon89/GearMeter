@@ -6107,13 +6107,17 @@ end
 -- Upgrade emote (#135): a public /e when you loot (or take from the mailbox, #156), or equip for the first time, an item
 -- that beats the equipped one by at least DB.upgradeEmoteMin %. The pct is the tooltip's
 -- (CompareItem for loot, the equip diff's entry for an equip, both on the active profile).
--- SendChatMessage "EMOTE" is not hardware-protected (only SAY/YELL/CHANNEL are, outdoors),
--- so an event can send it; it is still skipped in combat, where instance chat restrictions
--- can apply. At most one per Equip.emoteEvery seconds (wall clock, so /reload can't reset
--- it). Held on Equip: no new top-level local.
+-- WoW Forever blocks SendChatMessage "EMOTE" outside a hardware event (#162: "Interface
+-- action failed because of an AddOn"), so the emote is held (one, newest wins, Equip.emoteHold
+-- seconds) and sent from the player's next key press (a keyboard frame that propagates every
+-- key) or world click (WorldFrame OnMouseDown). Never in combat: capture goes off on
+-- PLAYER_REGEN_DISABLED and nothing is sent until combat ends. At most one per
+-- Equip.emoteEvery seconds (wall clock, so /reload can't reset it), counted from the send.
+-- Held on Equip: no new top-level local.
 ------------------------------------------------------------------------
 do
   Equip.emoteEvery = 600
+  Equip.emoteHold = 60
   -- only: "loot" or "equip" restricts a template to that trigger
   Equip.EMOTES = {
     { only = "loot",  text = "just looted {item} \226\128\148 GearMeter says it's a {pct} upgrade!" },
@@ -6163,12 +6167,82 @@ do
     end
     local _, prof = ActiveProfile()
     local text = Equip.EmoteText(kind, link, pct, prof and prof.name)
+    -- /gm emote test runs from a typed command, itself a hardware event: send now
+    if force then Equip.emotePending = nil; Equip.EmoteArm(); return Equip.EmoteSend(link, text) end
+    Equip.emotePending = { link = link, text = text, at = clock() }
+    Equip.emoteGen = (Equip.emoteGen or 0) + 1
+    local gen = Equip.emoteGen
+    Equip.EmoteArm()
+    if C_Timer and C_Timer.After then
+      C_Timer.After(Equip.emoteHold, function()
+        if gen ~= Equip.emoteGen then return end
+        Equip.emotePending = nil
+        SafeCall("emote", Equip.EmoteArm)
+      end)
+    end
+    return text, true
+  end
+
+  -- the send itself; only here do the throttle start and the item count as seen
+  function Equip.EmoteSend(link, text)
     local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-    if not send then return end
-    local ok = pcall(send, text, "EMOTE")
-    if not ok then return end
+    if not send or not text then return end
+    if not pcall(send, text, "EMOTE") then return end
     DB.upgradeEmoteLast = clock()
+    -- the drop already had its emote: putting it on later is not news
+    local id = link and tonumber(link:match("item:(%d+)"))
+    if id then Equip.Seen()[id] = true end
     return text
+  end
+
+  -- from a key press or world click (hardware events): send the pending emote, if still due
+  function Equip.EmoteFlush()
+    local p = Equip.emotePending
+    if not p or not DB then return end
+    if InCombatLockdown and InCombatLockdown() then return end
+    Equip.emotePending = nil
+    Equip.EmoteArm()
+    if clock() - p.at > Equip.emoteHold then return end
+    if DB.enabled == false or DB.upgradeEmote == false then return end
+    return Equip.EmoteSend(p.link, p.text)
+  end
+
+  -- keyboard capture on only while an emote is pending and out of combat. The frame propagates
+  -- every key, so movement and bindings still reach the game. A client without
+  -- SetPropagateKeyboardInput gets no keyboard frame (it would swallow keys): click only.
+  function Equip.EmoteArm()
+    local want = Equip.emotePending ~= nil
+    if want and not Equip.emoteMouse and WorldFrame and WorldFrame.HookScript then
+      Equip.emoteMouse = true
+      WorldFrame:HookScript("OnMouseDown", function() SafeCall("emote", Equip.EmoteFlush) end)
+    end
+    local f = Equip.emoteKeys
+    if f == nil and want and CreateFrame and not (InCombatLockdown and InCombatLockdown()) then
+      f = CreateFrame("Frame")
+      if f and f.SetPropagateKeyboardInput and f.EnableKeyboard then
+        f:EnableKeyboard(false)
+        f:SetPropagateKeyboardInput(true)
+        f:SetScript("OnKeyDown", function() SafeCall("emote", Equip.EmoteFlush) end)
+      else f = false end
+      Equip.emoteKeys = f
+      Equip.emoteKeysOn = false
+    end
+    if not f then return end
+    if InCombatLockdown and InCombatLockdown() then return end
+    if Equip.emoteKeysOn ~= want then
+      f:EnableKeyboard(want)
+      Equip.emoteKeysOn = want
+    end
+  end
+
+  -- PLAYER_REGEN_DISABLED fires before the lockdown: drop capture while we still may
+  function Equip.EmoteCombat(entering)
+    local f = Equip.emoteKeys
+    if entering then
+      if f and Equip.emoteKeysOn then pcall(f.EnableKeyboard, f, false); Equip.emoteKeysOn = false end
+    else
+      Equip.EmoteArm()
+    end
   end
 
   -- Lua patterns for your own loot line, from the client's localized format strings
@@ -6210,10 +6284,7 @@ do
       return
     end
     if r.tooLow or r.wearNote or not r.pct then return end
-    local sent = Equip.Emote("loot", link, r.pct)
-    -- the drop already had its emote: putting it on later is not news
-    if sent then local id = tonumber(link:match("item:(%d+)")); if id then Equip.Seen()[id] = true end end
-    return sent
+    return Equip.Emote("loot", link, r.pct)
   end
 
   function Equip.EmoteLoot(msg)
@@ -6328,6 +6399,9 @@ pcall(ev.RegisterEvent, ev, "PLAYERBANKSLOTS_CHANGED")
 pcall(ev.RegisterEvent, ev, "EQUIPMENT_SETS_CHANGED")
 pcall(ev.RegisterEvent, ev, "PLAYER_LOGIN")
 pcall(ev.RegisterEvent, ev, "CHAT_MSG_LOOT")
+-- a pending upgrade emote drops keyboard capture for combat (#162)
+pcall(ev.RegisterEvent, ev, "PLAYER_REGEN_DISABLED")
+pcall(ev.RegisterEvent, ev, "PLAYER_REGEN_ENABLED")
 ev:SetScript("OnEvent", function(self, event, name)
   if event == "PLAYER_LOGIN" then
     if not HookBaganator() then SafeCall("bags", HookDefaultBags) end
@@ -6378,6 +6452,9 @@ ev:SetScript("OnEvent", function(self, event, name)
     return
   end
   if event == "CHAT_MSG_LOOT" then SafeCall("emote", Equip.EmoteLoot, name); return end
+  if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
+    SafeCall("emote", Equip.EmoteCombat, event == "PLAYER_REGEN_DISABLED"); return
+  end
   if event == "PLAYER_ENTERING_WORLD" then
     SafeCall("equip diff", Equip.Snapshot, true)
     SafeCall("emote", Equip.SeedSeen)
