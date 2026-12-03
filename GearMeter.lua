@@ -4978,7 +4978,7 @@ local function BuildWindow()
     Check("GearMeterOptMinimap", "Minimap button", function() return DB.minimap ~= false end, function(v) f.Run("minimap " .. OnOff(v)) end),
     Check("GearMeterOptScale", "Ratings worth more below 60", function() return DB.scale end, function(v) f.Run("scale " .. OnOff(v)) end),
     Check("GearMeterOptCalApply", "Adjust weights to measurements", function() return DB.calApply ~= false end, function(v) f.Run("log apply " .. OnOff(v)) end),
-    Check("GearMeterOptEmote", "Emote upgrades (public /e)", function() return DB.upgradeEmote ~= false end, function(v) f.Run("emote " .. OnOff(v)) end),
+    Check("GearMeterOptEmote", "Emote upgrades", function() return DB.upgradeEmote ~= false end, function(v) f.Run("emote " .. OnOff(v)) end),
     -- the solo/dungeon/raid split (DB.contexts, default off) is hidden on purpose: no box here,
     -- not in /gm help or the README. /gm contexts on brings it back.
   }
@@ -4991,8 +4991,6 @@ local function BuildWindow()
   local rows = {
     Row("Mark bag upgrades of at least (% damage)", "GearMeterOptThreshold", 70, false,
       function() return Fmt(DB.bagThreshold or 1) end, NumCommit("threshold")),
-    Row("Emote upgrades of at least (% damage)", "GearMeterOptEmoteMin", 70, false,
-      function() return Fmt(DB.upgradeEmoteMin or 1) end, NumCommit("emote")),
     Row("Tank score: % survival (rest is threat)", "GearMeterOptTank", 70, true,
       function() local _, p = ActiveProfile(); return p and Fmt(DB.tankSurvival or p.mix or 50) or "" end, NumCommit("tank")),
   }
