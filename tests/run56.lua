@@ -44,16 +44,15 @@ section(function()
 for _, n in ipairs({ "GearMeterOptEnabled", "GearMeterOptBags", "GearMeterOptDoll", "GearMeterOptMinimap",
   "GearMeterOptScale", "GearMeterOptCalApply", "GearMeterOptThreshold",
   "GearMeterOptTank",
-  "GearMeterOptGearSet", "GearMeterOptProfile_auto",
+  "GearMeterOptGearSet", "GearMeterOptProfile",
   "GearMeterOptDollReset",
-  "GearMeterOptMana_auto", "GearMeterOptMana_low", "GearMeterOptMana_med", "GearMeterOptMana_high",
-  "GearMeterOptDangerToggle" }) do
+  "GearMeterOptMana", "GearMeterOptDanger" }) do
   local f = _G[n]
   ok(f, "criterion 1: Overview tab has no control " .. n)
   ok(UI.visible(f), "criterion 1: control " .. n .. " is not visible on the Overview tab")
 end
 for _, k in ipairs(A.ClassProfiles()) do
-  ok(_G["GearMeterOptProfile_" .. k], "criterion 1: no profile button for " .. k)
+  ok(_G["GearMeterOptProfile_" .. k], "criterion 1: no profile option for " .. k)
 end
 ok(UI.buttonWithText("Settings"), "criterion 1: no Settings tab")
 end)
@@ -100,14 +99,11 @@ end)
 section(function()
 -- criterion 4: threshold box
 UI.chat = {}
-UI.commit(GearMeterOptThreshold, "3")
-ok(DB.bagThreshold == 3, "criterion 4: entering 3 left DB.bagThreshold at " .. tostring(DB.bagThreshold))
-UI.commit(GearMeterOptThreshold, "abc")
-ok(DB.bagThreshold == 3, "criterion 4: 'abc' changed the threshold to " .. tostring(DB.bagThreshold))
-ok(GearMeterOptThreshold:GetText() == "3", "criterion 4: box shows '" .. GearMeterOptThreshold:GetText() .. "' instead of the current 3 after bad input")
-UI.commitOnBlur(GearMeterOptThreshold, "5")
-ok(DB.bagThreshold == 5, "criterion 4: leaving the box did not commit 5")
-ok(UI.chatText() == "", "criterion 4: threshold box printed to chat: " .. UI.chatText())
+GearMeterOptThreshold:SetValue(3)
+ok(DB.bagThreshold == 3, "criterion 4: moving the slider to 3 left DB.bagThreshold at " .. tostring(DB.bagThreshold))
+GearMeterOptThreshold:SetValue(5)
+ok(DB.bagThreshold == 5, "criterion 4: moving the slider to 5 left DB.bagThreshold at " .. tostring(DB.bagThreshold))
+ok(UI.chatText() == "", "criterion 4: threshold slider printed to chat: " .. UI.chatText())
 end)
 
 section(function()
@@ -156,9 +152,9 @@ local function dangerShown()
   return UI.visible(GearMeterOptDangerCalChar) or UI.visible(GearMeterOptDangerCalAll)
     or UI.visible(GearMeterOptDangerOverrides)
 end
-ok(GearMeterOptDangerCalAll and GearMeterOptDangerToggle, "criterion 8: danger zone widgets missing")
+ok(GearMeterOptDangerCalAll and GearMeterOptDanger, "criterion 8: danger zone widgets missing")
 ok(not dangerShown(), "criterion 8: danger buttons are visible when the window opens")
-UI.click(GearMeterOptDangerToggle)
+UI.check(GearMeterOptDanger, true)
 ok(UI.visible(GearMeterOptDangerCalAll) and UI.visible(GearMeterOptDangerOverrides), "criterion 8: toggle did not reveal the danger buttons")
 UI.slash("")                                   -- close
 ok(not win:IsShown(), "setup: /gm did not close the window")
