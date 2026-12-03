@@ -25,8 +25,7 @@ instead of starting new ones.
 The drafts below predate the per-encounter rule in `BRIEF.md`. They still price mana on the
 fixed 3-minute window, so each needs a revision pass before it lands:
 
-- survival
-- fury
+- (none left)
 
 Other fixes found by later drafts:
 
@@ -44,6 +43,12 @@ Other fixes found by later drafts:
 
 ## Landed
 
+- survival: landed on main (#227, `tests/run102-survival.lua`). Revised from the draft: mana is priced over one
+  mana bar per encounter (frost's `enc`/`ctxFor`/`encounter`; raid 150 s, dungeon 40 s, solo 25 s + 20 s), so a
+  measured 180 s raid gives mp5 = 36 x manaW and the draft's Resourcefulness multiplier on Intellect/mp5 became
+  a cheaper mana rate (more fights per bar). Caps follow the encounter (raid 8 / 6.5, dungeon 6 / 5.5 guess,
+  solo and below 60 5 / 5). Character tab shows a shots/melee/pet/hawks/traps stack; `other` dropped.
+  Not done: TALENT_CHECKS rows (Predator's Edge, Expose Prey, Savage Strikes) wait for the live tooltips.
 - frost: landed on main (#219, `tests/run95-frost.lua`). Reference implementation for the per-encounter
   `enc` pattern. One change from the draft: `cal.ctx` picks the encounter only with `/gm contexts on`;
   with the split off every fight is filed as "solo", so the level default (raid at 60) stands.
@@ -87,6 +92,16 @@ Other fixes found by later drafts:
   the priest Shadow spells and Starshards; WATCH Spirit Tap and Dark Inspiration; SET_HINT `shadow`/`dps`.
   ForeverDB cross-check in the test: hit rating 1.41 vs 1.39, Intellect 2.36 vs 3.85, haste 0.16 vs 0.43.
   Not done: TALENT_CHECKS rows (needs live tooltips, as arcane) and the optional GetChar sheet fields.
+- fury: landed on main (#226, `tests/run226-fury.lua`). Revised from the draft: per-encounter hit table
+  (`enc` raid 180 s / dungeon 40 s / solo 25 s, `ctxFor` raid at 60 / solo below, measured fight length
+  blended with `Mix`); raid = level 63 boss (8% / 6.5%, 40% glancing), dungeon = level 62 mobs (6% / 6%,
+  30% glancing, Whirlwind on two targets), solo = your level (5% / 5%), with `defaultCaps` following it.
+  Fight length prices Charge's opening Rage (dungeon and solo); Rage from being hit only solo. No mana:
+  Intellect, Spirit and mp5 stay 0, so the mana-bar rule doesn't apply. `AUTO.WARRIOR` tree 2 -> fury
+  (also the 0-talent pick), `WATCH.fury` (Flurry, Enrage), `SET_HINT.fury`, `INFO.fury`, a
+  `damageParts` stack on the Character tab, and the Flurry calibration note uses the model's own uptime.
+  Raid numbers are the draft's unchanged (D 2352, crit 18.9, exp 14.9, hit 13.8, haste 8.5 per Str).
+  Not done: TALENT_CHECKS rows (live tooltips first) and armor penetration (new stat key).
 - retribution: landed on main (#229, `tests/run102-retribution.lua`). No draft existed; built from research in
   `retribution.md`. Two branches in one profile: Seal of Command (ForeverDB's sim: haste rating 2.49, Strength 2.4,
   crit rating 2.13 per AP, all within 10%) and Seal of Righteousness twisting / Shockadin (SixtySim 1 boss 1 min,
