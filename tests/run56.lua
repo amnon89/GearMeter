@@ -14,7 +14,7 @@ local CK = "Tester-PvE"
 -- Reads the Stamina weight line the Weights tab shows (nil when not listed)
 local function staWeight()
   local save = nil
-  A.SetTab(3); A.RefreshWindow()
+  A.SetTab(2); A.RefreshWindow()
   local s = UI.text():match("([%d%.]+)%s+Stamina%*?")
   A.SetTab(1); A.RefreshWindow()
   return s
@@ -22,10 +22,10 @@ end
 -- true when the action drops cached weights: a weight changed behind the addon's back shows up afterwards
 local function invalidates(action)
   DB.overrides[KEY] = { sta = 21 }
-  A.Invalidate(); A.SetTab(3); A.RefreshWindow()          -- caches 21
+  A.Invalidate(); A.SetTab(2); A.RefreshWindow()          -- caches 21
   DB.overrides[KEY] = { sta = 22 }                         -- no invalidation
   action()
-  A.SetTab(3); A.RefreshWindow()
+  A.SetTab(2); A.RefreshWindow()
   local seen = UI.text():match("([%d%.]+)%s+Stamina%*?")
   DB.overrides[KEY] = nil
   A.Invalidate()
@@ -34,7 +34,7 @@ local function invalidates(action)
 end
 
 -- open the window (Overview is the first tab)
-UI.slash("")
+UI.slash(""); GearMeterFrame.weightsOpen = true
 local win = GearMeterFrame
 ok(win and win:IsShown(), "/gm did not open the window")
 A.SetTab(1); A.RefreshWindow()

@@ -16,7 +16,7 @@ local A = __EC_ALL()
 for _, cfg in ipairs({{"SHAMAN","Dwarf",30},{"HUNTER","Orc",25},{"WARLOCK","Human",40},{"ROGUE","Human",35},{"DRUID","Tauren",30},{"WARRIOR","Human",60},{"WARRIOR","Orc",8},{"MAGE","Gnome",60},{"MAGE","Troll",12}}) do
   H.set(cfg[1], cfg[2], cfg[3], 300, 100, 200)
   A.ToggleWindow()
-  for tab = 1, 6 do A.SetTab(tab); A.RefreshWindow() end
+  for tab = 1, 3 do A.SetTab(tab); A.RefreshWindow() end
   A.ToggleWindow()
   print(cfg[1], "ok")
 end

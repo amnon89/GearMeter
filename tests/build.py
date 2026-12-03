@@ -6,14 +6,14 @@ assert src.count(a) == 1
 src = src.replace(a, 'function __EC_TEST(tt, link) return AddCompare(tt, link) end\n' + a)
 EXPORTS = """
 function __EC_ALL() return { Cal=Cal, PROFILES=PROFILES, ItemValue=ItemValue, ParseItem=ParseItem, Describe=Describe,
-  TabWeights=TabWeights, TabTalents=TabTalents, ClassProfiles=ClassProfiles, Pair=Pair, AddCompare=AddCompare, Sets=Sets, CompareItem=CompareItem,
+  ClassProfiles=ClassProfiles, Pair=Pair, AddCompare=AddCompare, Sets=Sets, CompareItem=CompareItem,
   MinimapClick=MinimapClick, ResetTalents=function() talentCache=nil end, TreePoints=TreePoints,
   Errs=function() return errLog end, DollData=Doll.Data, HandleSlash=HandleSlash, ActiveProfile=ActiveProfile,
-  GetChar=GetChar, Weights=Weights, Caps=Caps, TabCharacter=TabCharacter, ExplainItem=ExplainItem, Why=Why,
+  GetChar=GetChar, Weights=Weights, Caps=Caps, TabCharacter=TabCharacter, Why=Why,
   Invalidate=InvalidateUpgrades, SetTab=function(i) currentTab=i end, ToggleWindow=ToggleWindow,
   RefreshWindow=RefreshWindow, LiveSoon=function() return Doll.LiveSoon() end, PrintStatus=PrintStatus, CheckTalents=CheckTalents,
   MinimapTooltip=MinimapTooltip, CreateMinimapButton=CreateMinimapButton,
-  HookDoll=Doll.Hook, Equip=Equip, RefreshDoll=Doll.Refresh, TabMath=TabMath,
+  HookDoll=Doll.Hook, Equip=Equip, RefreshDoll=Doll.Refresh,
   Frames=function() return Doll.frames end, Stats=function() return STAT_NAMES end,
   MinimapTip=function() local t={lines={}} function t:AddLine(x) self.lines[#self.lines+1]=x end
     MinimapTooltip(t) return table.concat(t.lines,"\\n") end,
