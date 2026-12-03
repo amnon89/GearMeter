@@ -8,6 +8,10 @@ LOOT_ITEM_SELF = "You receive loot: %s."
 LOOT_ITEM_SELF_MULTIPLE = "You receive loot: %sx%d."
 local H = dofile("./harness.lua")
 local UI = H.uiMock()
+-- the emote waits for the next world click (#162); a test click right after each trigger
+local wf = {}
+WorldFrame = { HookScript = function(_, ev, fn) wf[ev] = wf[ev] or {}; table.insert(wf[ev], fn) end }
+local function click() for _, fn in ipairs(wf.OnMouseDown or {}) do fn(WorldFrame, "LeftButton") end end
 local timers = {}
 C_Timer = { After = function(d, fn) timers[#timers + 1] = { d = d, fn = fn } end }
 local now = 100000
@@ -33,6 +37,7 @@ local big3 = item(7760, "INVTYPE_HAND", "Leather", { "+21 Attack Power", "+10 Ag
 local function loot(link, n)
   local msg = n and LOOT_ITEM_SELF_MULTIPLE:format(link, n) or LOOT_ITEM_SELF:format(link)
   H.fire("CHAT_MSG_LOOT", msg, "", "", "", "Tester")
+  click()
 end
 local function clear() sent = {} end
 local function expire() now = now + 601 end
@@ -138,21 +143,21 @@ DB.upgradeEmote = true
 -- an item that already had its loot emote does not emote again when first equipped
 expire(); clear()
 E[10] = plain; Q.Snapshot(); E[10] = big
-Q.Flush()
+Q.Flush(); click()
 ok(#sent == 0, "loot-emoted item emoted again on equip")
 
 -- first equip: equip wording, once per item ID
 expire(); clear()
 E[10] = plain; Q.Snapshot(); E[10] = big3
-Q.Flush()
+Q.Flush(); click()
 ok(#sent == 1, "first equip of an upgrade sent " .. #sent .. " emotes")
 ok(sent[1].text:find(big3, 1, true), "equip emote lacks the link: " .. sent[1].text)
 ok(not sent[1].text:find("^just looted"), "loot wording on equip: " .. sent[1].text)
 expire(); clear()
-Q.Snapshot(); E[10] = plain; Q.Flush()     -- back to the worse pair: a downgrade
+Q.Snapshot(); E[10] = plain; Q.Flush(); click()     -- back to the worse pair: a downgrade
 ok(#sent == 0, "emote on a downgrade swap")
 expire(); clear()
-Q.Snapshot(); E[10] = big3; Q.Flush()      -- big3 again: not its first equip
+Q.Snapshot(); E[10] = big3; Q.Flush(); click()      -- big3 again: not its first equip
 ok(#sent == 0, "emote on a repeat equip")
 ok(DB.emoteSeen and DB.emoteSeen["Tester-PvE"] and DB.emoteSeen["Tester-PvE"][7760],
   "equipped item ID not saved per character in SavedVariables")
@@ -201,7 +206,7 @@ loot(big3)
 ok(#sent == 0, "uncached item emoted before it loaded")
 ok(#timers == 1, "no retry scheduled for an uncached item: " .. #timers)
 C_Item.GetItemInfo = realGII
-timers[1].fn()
+timers[1].fn(); click()
 ok(#sent == 1, "retry after the item loaded sent " .. #sent)
 
 print("run89: upgrade emote OK")
