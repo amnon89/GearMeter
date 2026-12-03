@@ -12,7 +12,7 @@ Gear comparison for **WoW Forever**. Hover any item and GearMeter tells you whet
 **Score** turns every stat into one number so different stats can be added up: 1 score = 1 Attack Power for melee specs, 1 spell power for casters. The % shown is the item's share of your total score. Hold **Shift** while hovering to see what each stat difference is worth.
 
 ## Supported specs
-Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery and Survival Hunter, Protection Warrior, Arcane, Fire and Frost Mage, Discipline, Holy and Shadow Priest, Holy Paladin, Enhancement tank, shaman Healing.
+Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery and Survival Hunter, Fury and Protection Warrior, Arcane, Fire and Frost Mage, Discipline, Holy and Shadow Priest, Holy Paladin, Enhancement tank, shaman Healing.
 Racial passives that change stat values are counted automatically (Dwarf hit, Human Spirit, Gnome mana, Orc pet damage).
 The profile is picked automatically from your class and the talent tree with the most points. Change it with `/gm profile <name>`.
 
@@ -85,7 +85,16 @@ Checked against the wowsims-based stat weights (Pre-BiS, defense cap, 5/15/31) a
 - The defense cap is 440 at level 60 (raid bosses can't crit you). Below level 60 there is no defense cap.
 - Leveling caps are 5% hit and 5% expertise.
 - Dodge and parry count at a quarter of their on-paper value, as the sims weigh them. Block value assumes Shield Block is kept up.
-- Arms and Fury have no profile yet.
+- Arms has no profile yet.
+
+## Fury Warrior
+Chosen automatically with most points in Fury, and on a warrior with no talents yet, or with `/gm profile fury`. A shield equipped switches to Protection. Checked against MythicSim's Forever Fury weights (18/31/2) at level 60 against a raid boss. Per 1% vs 1 Strength in pre-raid gear (30% crit, 6.8% hit): crit 18.9, expertise 14.9 (cap 6.5%), hit 13.8 (cap 8%), haste 8.5; Agility 0.96, Attack Power 0.5; main-hand DPS 3.6, off-hand DPS 2.4. MythicSim: expertise 15.3, hit 13.3, haste 8.7.
+
+- Your damage is white swings with both hands, Bloodthirst, Whirlwind with both weapons, Heroic Strike with spare Rage, Execute below 20% and Deep Wounds. Rage comes from swings that land, so hit, expertise, crit and haste also buy more Heroic Strikes.
+- Past the 8% hit cap, dual-wield white swings still miss: hit keeps some value for 19% more (9% with Furious Precision 3/3).
+- Past about 36% crit on the sheet (raid boss, 7% hit), white swings can't crit more often and crit is worth about a third less.
+- With no measurements the weights are for a raid boss at 60 (3 min) and one mob your level below 60 (25 sec, opened with Charge). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight (a dungeon is level 62 mobs: 6% hit and 6% expertise caps, Whirlwind on packs).
+- A set named "fury" or "dps" is used for this profile before one that only says "warrior".
 
 ## Fire Mage
 Chosen automatically with most points in Fire. Checked against MythicSim (16/32/3) and SixtySim at level 60. Per 1 spell damage: 1% hit about 14.7 (cap 17% vs raid bosses, Precision counted), 1% crit about 10.6 (a Fire crit plus Ignite is about 2.1 hits), 1% haste about 8, Intellect 0.38, Fire damage 0.92, spell piercing 2.1. With more points in Arcane than in Fire, the Arcane profile is used instead.
