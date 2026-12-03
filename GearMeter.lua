@@ -3258,7 +3258,7 @@ PROFILES.protpaladin = {
     local swings = E.targets / E.swing
     local avoid = math.min(((c.dodge or 0) + (c.parry or 0) + 5) / 100, 0.6)
     local hsUp = shield and Uptime(c, "Holy Shield", K.hsUp) or 0
-    local blk = c.shield and math.min(1 - avoid, (c.block or 5) / 100 + K.shield.block * hsUp) or 0
+    local blk = c.shield and math.min(1 - avoid, P.baseBlock(c) / 100 + K.shield.block * hsUp) or 0
     local blocks = swings * blk
     local procCap = K.shield.charges / K.shield.cd
     local strikeCD = K.strike.cd - 4 * c.t("Shieldsworn")
@@ -3299,7 +3299,8 @@ PROFILES.protpaladin = {
       U = U + s.T; dAP = dAP + s.ap; dSP = dSP + s.sp; dW = dW + s.w
       local cr = s.crit and 0.01 * s.T * CritMul(s.bonus, 100 * p) or 0
       if s.crit == "m" then critM = critM + cr elseif s.crit == "s" then critS = critS + cr end
-      if s.hit == "s" then hitS = hitS + 0.01 * s.T / landS
+      if s.hit == "s" then
+        if hit < E.smiss then hitS = hitS + 0.01 * s.T / landS end   -- spells already at their cap: none
       else
         hitM = hitM + 0.01 * s.T / (s.hit == "r" and landR or landM)
         -- expertise: 1% off the mob's dodge, and off its parry for what can be parried
@@ -3353,6 +3354,16 @@ PROFILES.protpaladin = {
       blocks = blocks, hsProcs = hsProcs, land = { m = landM, r = landR, s = landS } }
   end,
 
+  -- Block chance without Holy Shield: the sheet's, less the 30% Holy Shield adds while it is up
+  -- (the model adds Holy Shield by its uptime). A hidden buff counts as down.
+  baseBlock = function(c)
+    local b = c.block or 5
+    if c.t("Holy Shield") > 0 and CalHook.HasBuff and CalHook.HasBuff("player", "Holy Shield") then
+      b = b - 100 * PROFILES.protpaladin.K.shield.block
+    end
+    return math.max(b, 0)
+  end,
+
   -- Survival part: as PROFILES.protection's, with Holy Shield for Shield Block and the
   -- paladin's own talents (Toughness is armor from items here, not Stamina).
   survival = function(c)
@@ -3373,7 +3384,7 @@ PROFILES.protpaladin = {
     local avgHit = (L >= 60) and K.bossHit or (20 + 5 * L)
     local bv = c.shield and (c.blockTotal or c.blockValue or 0) or 0
     local hsUp = (c.shield and c.t("Holy Shield") > 0) and Uptime(c, "Holy Shield", K.hsUp) or 0
-    local blocked = c.shield and math.min(1 - avoid, (c.block or 5) / 100 + K.shield.block * hsUp) or 0
+    local blocked = c.shield and math.min(1 - avoid, PROFILES.protpaladin.baseBlock(c) / 100 + K.shield.block * hsUp) or 0
     local blockFrac = math.min(bv / avgHit, 1)
     local s = {
       sta = hpPerSta / hp,
@@ -3463,10 +3474,18 @@ do -- scoped: only ActiveProfile reads these (main chunk's 200-local cap, see CL
 
   -- Righteous Fury, as last seen: in combat the game can hide buffs (HasBuff gives nil),
   -- and the profile must not flip mid-fight because of that
+  -- A change flips the profile, so the cached bag marks and pane numbers are redone (after
+  -- this call returns: the refresh itself asks ActiveProfile again).
   local rfSeen = false
   local function RighteousFury()
     local has = CalHook.HasBuff and CalHook.HasBuff("player", "Righteous Fury")
-    if has ~= nil then rfSeen = has end
+    if has ~= nil and has ~= rfSeen then
+      rfSeen = has
+      local inv = CalHook.Invalidate
+      if inv then
+        if C_Timer and C_Timer.After then C_Timer.After(0, inv) else pcall(inv) end
+      end
+    end
     return rfSeen
   end
 
@@ -3817,7 +3836,8 @@ local function GetChar(prof, gear)
   if not c.defense then c.defense = 5 * c.level + gearDef + 4 * c.t("Anticipation") end
   if c.shield and not c.blockTotal then
     local str = num("str", UnitStat and select(2, UnitStat("player", 1)) or 0)
-    c.blockTotal = c.blockValue + gearBV + (prof.class == "WARRIOR" and (str or 0) / 20 or 0)
+    -- Strength adds block value for warriors and paladins (20 Strength = 1)
+    c.blockTotal = c.blockValue + gearBV + ((prof.class == "WARRIOR" or prof.class == "PALADIN") and (str or 0) / 20 or 0)
   end
   return c
 end
@@ -3838,7 +3858,7 @@ do -- scoped: only Weights reads these (main chunk's 200-local cap, see CLAUDE.m
       if manaAuto then
         notes[#notes + 1] = { "How much mana limits you", DB.manaCare / 0.03, cal.care / 0.03, manaW / 0.03 }
       end
-      for _, b in ipairs({ { "Shield Block", 0.7 }, { "Flurry", 0.6 }, { "Heating Up", 0.5 }, { "Fingers of Frost", 0.15 }, { "Lightning Shield", 0.5 } }) do
+      for _, b in ipairs({ { "Shield Block", 0.7 }, { "Holy Shield", 0.75 }, { "Flurry", 0.6 }, { "Heating Up", 0.5 }, { "Fingers of Frost", 0.15 }, { "Lightning Shield", 0.5 } }) do
         local u = cal.buffs and cal.buffs[b[1]]
         if u and math.abs(u - b[2]) >= 0.05 then
           notes[#notes + 1] = { b[1] .. " up", b[2], u, Mix(b[2], u, cal.b or 0) }
@@ -6735,6 +6755,9 @@ do
     return m
   end
   CalHook.HasBuff = HasBuff   -- ActiveProfile: a paladin with Righteous Fury on is tanking
+  -- ActiveProfile: Righteous Fury on or off changes a paladin's profile, so cached scores go
+  Cal.Invalidate = InvalidateUpgrades
+  CalHook.Invalidate = function() return Cal.Invalidate() end
   CalHook.For = function(key)
     if not key or DB.calApply == false then return nil end
     return Measure(key, CalHook.force or Cal.GearCtx(key))
