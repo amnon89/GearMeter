@@ -6008,6 +6008,8 @@ do
       elseif f.bgL.SetGradient and CreateColor then
         f.bgL:SetGradient("HORIZONTAL", CreateColor(0, 0, 0, 0), CreateColor(0, 0, 0, 0.5))
         f.bgR:SetGradient("HORIZONTAL", CreateColor(0, 0, 0, 0.5), CreateColor(0, 0, 0, 0))
+      else -- no gradient API: a flat translucent black, never the opaque white WHITE8X8 default
+        for _, t in ipairs({ f.bgL, f.bgR }) do if t.SetVertexColor then t:SetVertexColor(0, 0, 0, 0.3) end end
       end
     end
     -- three lines (#209): new item, "replaces", old item
@@ -6121,6 +6123,7 @@ do
     local gen = Equip.toastGen
     local function done()
       if gen ~= Equip.toastGen or DB.equipDiffLock == false then return end
+      f.animT = nil -- a short duration must not leave the fade-in fighting the fade-out
       if UIFrameFadeOut then
         UIFrameFadeOut(f, 0.5, 1, 0)
         if C_Timer and C_Timer.After then C_Timer.After(0.5, function() if gen == Equip.toastGen then f:Hide() end end) else f:Hide() end
