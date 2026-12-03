@@ -113,6 +113,8 @@ ok(rc.section("### Check IN game (hint)\n- [ ] x\n\nnote\n- [ ] y", "Check in ga
 ok(rc.section("Check in game\n- [ ] x\n## Next\n- [ ] y", "Check in game") == "- [ ] x", "plain heading, ends at # heading")
 ok(rc.section("What a mess\nCheck in game:\n- [ ] x", "What") == "", "plain 'What a mess' is not a heading")
 
+ok(rc.section("**Check in game:**
+- [ ] x", "Check in game") == "- [ ] x", "bold heading with colon inside")
 if fails:
     print("\n".join(fails))
     sys.exit(1)
