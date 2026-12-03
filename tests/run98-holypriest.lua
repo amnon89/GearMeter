@@ -1,6 +1,6 @@
 -- run98: Holy Priest profile (#222) and the PRIEST groundwork (TREES, class tables, auto-pick).
 -- Reference character and tolerances: docs/profile-drafts/holypriest.md §7 and §13.
---   1 automatic pick (Holy and Discipline -> holypriest until #223; Shadow -> none until #224;
+--   1 automatic pick (Holy -> holypriest; Discipline -> discipline since #223; Shadow -> none until #224;
 --     0 talents -> the Shadow slot, holypriest until #224)
 --   2 manual pick and the list of choices
 --   3 reference level 60 raid character: the published stat order, within the draft's tolerances
@@ -84,7 +84,7 @@ section("1 (automatic profile)", function()
   local pts = A.TreePoints("PRIEST")
   ok(pts[1] == 18 and pts[2] == 33 and pts[3] == 0, string.format("TreePoints(PRIEST): expected 18/33/0, got %s/%s/%s", pts[1], pts[2], pts[3]))
   setTalents(DISC); auto()
-  ok(A.ActiveProfile() == "holypriest", "Discipline points (no disc profile yet): expected 'holypriest', got " .. tostring((A.ActiveProfile())))
+  ok(A.ActiveProfile() == "discipline", "Discipline points: expected 'discipline' (#223), got " .. tostring((A.ActiveProfile())))
   setTalents(SHADOW); auto()
   ok(A.ActiveProfile() == nil, "Shadow points (no shadow profile yet): expected no profile, got " .. tostring((A.ActiveProfile())))
   local p3 = A.TreePoints("PRIEST")
@@ -104,9 +104,9 @@ section("2 (manual choice)", function()
   ok(UI.chatText():find("Holy Priest", 1, true), "the reply should say 'Holy Priest', got: " .. UI.chatText())
   local listed, others = false, 0
   for _, k in ipairs(A.ClassProfiles()) do
-    if k == "holypriest" then listed = true else others = others + 1 end
+    if k == "holypriest" then listed = true elseif k ~= "discipline" then others = others + 1 end
   end
-  ok(listed and others == 0, "a priest's selectable profiles should be exactly holypriest")
+  ok(listed and others == 0, "a priest's selectable profiles should be holypriest and discipline")
   A.HandleSlash("profile auto")
 end)
 

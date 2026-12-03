@@ -166,6 +166,20 @@ local function uiMock()
     self.__points = self.__points or {}
     table.insert(self.__points, { point = point, rel = rel, relPoint = relPoint, x = x or 0, y = y or 0 })
   end
+  -- sizes a script set (SetSize/SetHeight/SetWidth), read back with rawget(f, "__w") / rawget(f, "__h")
+  function Frame.SetSize(self, w, h) self.__sizew, self.__sizeh = w, h end
+  function Frame.SetWidth(self, w) self.__sizew = w end
+  function Frame.SetHeight(self, h) self.__sizeh = h end
+  -- sliders: SetValue fires OnValueChanged like the client does
+  function Frame.SetMinMaxValues(self, a, b) self.__min, self.__max = a, b end
+  function Frame.GetMinMaxValues(self) return self.__min or 0, self.__max or 0 end
+  function Frame.SetValueStep(self, v) self.__step = v end
+  function Frame.GetValueStep(self) return self.__step or 0 end
+  function Frame.SetValue(self, v)
+    if self.__value == v then return end
+    self.__value = v; fire(self, "OnValueChanged", v)
+  end
+  function Frame.GetValue(self) return self.__value or 0 end
   function Frame.SetClampedToScreen(self, v) self.__clamped = v and true or false end
   function Frame.IsClampedToScreen(self) return self.__clamped or false end
   local function g(self) return UI.geom[rawget(self, "__name") or ""] end
