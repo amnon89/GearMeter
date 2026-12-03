@@ -6197,6 +6197,9 @@ function Doll.LiveSoon()
   livePending = true
   local function run()
     livePending = false
+    -- the client updates stats a beat after the event that caused it, and CharFor holds a
+    -- read for 10 seconds: drop it so the redraw reads the numbers as they are now
+    wipe(charCache)
     if win and win:IsShown() and currentTab == 2 then SafeCall("window", RefreshWindow) end
   end
   if C_Timer and C_Timer.After then C_Timer.After(1, run) else run() end
@@ -7991,9 +7994,9 @@ pcall(ev.RegisterEvent, ev, "PLAYER_REGEN_ENABLED")
 -- buffs, rating changes and the end of a fight move the Character tab's numbers too
 do
   local lf = CreateFrame("Frame")
-  for _, e in ipairs({ "UNIT_AURA", "COMBAT_RATING_UPDATE", "PLAYER_REGEN_ENABLED" }) do pcall(lf.RegisterEvent, lf, e) end
+  for _, e in ipairs({ "UNIT_AURA", "UNIT_STATS", "UNIT_ATTACK_POWER", "UNIT_RANGED_ATTACK_POWER", "COMBAT_RATING_UPDATE", "PLAYER_DAMAGE_DONE_MODS", "PLAYER_REGEN_ENABLED" }) do pcall(lf.RegisterEvent, lf, e) end
   lf:SetScript("OnEvent", function(_, event, unit)
-    if event == "UNIT_AURA" and unit ~= "player" then return end
+    if event:sub(1, 5) == "UNIT_" and unit ~= "player" then return end
     Doll.LiveSoon()
   end)
 end
