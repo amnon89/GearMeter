@@ -6022,7 +6022,7 @@ do
   Equip.EMOTES = {
     { only = "loot",  text = "just looted {item} \226\128\148 GearMeter says it's a {pct} upgrade!" },
     { only = "equip", text = "equips {item}: a {pct} upgrade for {spec}, per GearMeter." },
-    { text = "found a {pct} upgrade, scored by GearMeter." },
+    { text = "found a {pct} upgrade: {item}, scored by GearMeter." },
     { text = "does a little dance: {item} is a {pct} upgrade (GearMeter)." },
     { text = "upgrades again! {item}, a {pct} upgrade by GearMeter's math." },
     { text = "checks the numbers: {item} is a {pct} upgrade. Thanks, GearMeter." },
