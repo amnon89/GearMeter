@@ -4784,7 +4784,8 @@ do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLA
       t[#t + 1] = string.format("|cffff8080Your '%s' set isn't loaded|r %s(in the bank, most likely), so these are the stats you have on. Visit the bank once and it will use the set.|r", c.setUnread, GRAY)
     end
     if c.setName then
-      t[#t + 1] = string.format("%sStats from your '%s' equipment set, not what you have on.|r", GRAY, c.setName)
+      -- prominent on purpose: swapping worn pieces does not move these numbers, which looks like a bug
+      t[#t + 1] = string.format("|cffffd100These numbers are your '%s' equipment set, not the gear you have on.|r %sSwapping pieces here won't change them until you save the swap into that set (or change which set this profile uses: /gm gearset, or the Settings tab).|r", c.setName, GRAY)
       if c.setMissing then
         t[#t + 1] = string.format("|cffff8080%d slot%s of that set the game hasn't loaded yet|r %s(it is in the bank, most likely). Those slots are missing from these numbers. Visit the bank once, or reopen this in a moment.|r",
           c.setMissing, c.setMissing == 1 and "" or "s", GRAY)
