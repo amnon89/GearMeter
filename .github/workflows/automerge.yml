@@ -29,6 +29,7 @@ jobs:
     steps:
       - name: Merge if eligible
         env:
+          PAT: ${{ secrets.PROJECT_PAT }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha }}
         run: |
           pr=$(gh pr list --state open --base main --json number,headRefOid \
@@ -41,12 +42,13 @@ jobs:
           ci=$(gh api "repos/$GH_REPO/actions/runs?head_sha=$HEAD_SHA&event=pull_request" \
                  --jq '[.workflow_runs[] | select(.name == "CI")] | sort_by(.created_at) | last | .conclusion')
           if [ "$ci" != "success" ]; then echo "CI on $HEAD_SHA is '$ci', not success"; exit 0; fi
+          if [ -z "$PAT" ]; then echo "::warning::PROJECT_PAT missing: merging with the Actions token"; fi
           gh pr merge "$pr" --merge --match-head-commit "$HEAD_SHA"
           # Merges made by the Actions token don't reliably close `Closes #n` issues (seen on
           # #136/#137/#138/#140), so close each linked issue explicitly.
           for n in $(gh pr view "$pr" --json closingIssuesReferences --jq '.closingIssuesReferences[].number'); do
             state=$(gh issue view "$n" --json state --jq .state)
             if [ "$state" = "OPEN" ]; then
-              gh issue close "$n" --reason completed --comment "Fixed in #$pr"
+              gh issue close "$n" --reason completed --comment "Fixed in #$pr" || echo "could not close #$n"
             fi
           done
