@@ -109,6 +109,10 @@ do
   check(r and name(r.wornLink) == "Item701", "182. set cloak in bags should be compared vs the worn [Item701], got [" .. name(r and r.wornLink) .. "]")
   check(r and r.pct and r.pct > 0.5, "182. +10 Agi +1% hit vs +2 Agi should be an upgrade, got " .. tostring(r and r.pct))
   check(r and r.onYou, "182. result should mark the baseline as what you have on")
+  -- the breakdown's hit text reads r.c: it must be the set with the worn cloak, not with this one
+  local setC = r and r.c and getmetatable(r.c) and getmetatable(r.c).__index
+  check(setC and math.abs((setC.hitNow - r.c.hitNow) - 1) < 1e-6,
+    "182. r.c should drop the candidate's 1% hit from the set's, got " .. tostring(setC and setC.hitNow) .. " -> " .. tostring(r and r.c and r.c.hitNow))
   -- the same gain as an identical cloak judged against what you wear with no set at all
   A.HandleSlash("gearset enhancement none"); A.Invalidate()
   local plain = A.CompareItem(otherCloak, "enhancement")
