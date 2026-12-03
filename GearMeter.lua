@@ -6107,7 +6107,9 @@ do
     if not link then return end
     local r, why = CompareItem(link)
     if not r then
-      if why == "notloaded" and not retried and C_Timer and C_Timer.After then
+      -- an uncached item fails CheckItem's GetItemInfo first and comes back "silent"
+      local okI, info = pcall((C_Item and C_Item.GetItemInfo) or GetItemInfo, link)
+      if (why == "notloaded" or not okI or not info) and not retried and C_Timer and C_Timer.After then
         C_Timer.After(1, function() SafeCall("emote", Equip.EmoteLoot, msg, true) end)
       end
       return
