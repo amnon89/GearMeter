@@ -11,7 +11,7 @@ instead of starting new ones.
 | 2 | demonology | Demonology Warlock | landed (#221) | ses_de5bd9632ffed2ugXhGna3t9w9 |
 | 3 | discipline | Discipline Priest | landed (#223) | ses_de5bdc9a7ffeGuGUPRneu6K2B9 |
 | 4 | holypaladin | Holy Paladin (owns TREES.PALADIN) | landed (#225) | ses_de5bd7f30ffeDZB4ttbl1Zu5up |
-| 5 | protpaladin | Protection Paladin | queued, after holypaladin | ses_de5bd62b5ffeepBnmJ6tQFymZ4 |
+| 5 | protpaladin | Protection Paladin | landed (#228) | ses_de5bd62b5ffeepBnmJ6tQFymZ4 |
 | 6 | retribution | Retribution Paladin (+ Shockadin branch) | landed (#229) | ses_de5bd49b0ffeqxO8XX7ki7G2Mg |
 | 7 | balance | Balance Druid | landed (#230) | ses_de45dfcfeffeEqCFzuGIcNa4Kh |
 | 8 | bear | Feral Bear tank | running | ses_de45cd4daffertn7joG1VwWfw0 |
@@ -118,3 +118,10 @@ Other fixes found by later drafts:
   hit cap = the encounter's melee miss, Consecration's spell hit past it through `softHit`. `AUTO.PALADIN[3]` and the
   0-talent paladin -> retribution. TALENT_CHECKS rows from ForeverDB text (unverified until read live). Not done:
   Seal of Righteousness/Fury bases (fitted), Blessing of Kings, armor penetration.
+- protpaladin: landed on main (#228, `tests/run102-protpaladin.lua`). Researched and built in one pass (no prior
+  draft): `protpaladin.md`. Threat + survival on `DB.tankSurvival` (default 45), as protection; frost's
+  `ctxFor`/`enc` (raid at 60, solo below), caps follow the encounter, `softHit` keeps the spells' share of hit
+  between 8% and 17%. Mana over one bar in spell damage, times what Shield Specialization's block refunds leave
+  uncovered. `AUTO.PALADIN[2] = "protpaladin"`; any paladin with a shield and Righteous Fury up is tanking
+  (`CalHook.HasBuff`; a hidden buff keeps the last pick). WATCH Holy Shield and Redoubt, SET_HINT tank. Not done:
+  TALENT_CHECKS rows (live tooltips first), Holy Shield's spell damage share and Consecration's base (guesses).
