@@ -86,4 +86,13 @@ local k2, p2 = A.ActiveProfile()
 ok(p2 and p2.healing, "setup: expected a healing profile, got " .. tostring(k2))
 ok(not UI.text():find("Where your damage really comes from", 1, true), "healer profile shows the damage split")
 ok(UI.text():find("Recommended stat priority right now", 1, true), "healer lost the priority list")
+-- equipment set note is loud and says what to do
+H.set("SHAMAN", "Dwarf", 40, 300, 100)
+A.Invalidate(); A.ResetTalents()
+local k3, p3 = A.ActiveProfile()
+local c3 = A.GetChar(p3); local w3, D3 = A.Weights(k3, p3, c3); local h3, e3 = A.Caps(k3, p3)
+c3.setName = "Raid"
+local t3 = A.TabCharacter(k3, p3, false, c3, D3, h3, e3, {}, w3)
+ok(t3:find("|cffffd100These numbers are your 'Raid' equipment set, not the gear you have on", 1, true), "set note not prominent")
+ok(t3:find("/gm gearset", 1, true), "set note does not say how to change it")
 print("run172 OK")
