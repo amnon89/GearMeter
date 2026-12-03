@@ -6,6 +6,9 @@ Each forum thread without an issue yet becomes one issue (dedupe: the hidden mar
 issue link. Untrusted Discord text only ever goes into the issue body file / the JSON of an API
 request, never into a command line.
 
+`--delete-closed` (run on `issues: closed`): deletes the thread named by the marker in env
+ISSUE_BODY.
+
 Needs env DISCORD_BOT_TOKEN, DISCORD_BUG_CHANNEL (forum channel id), and `gh` (GH_TOKEN, GH_REPO).
 Missing token or channel: prints a note and exits 0. Pure logic is unit-tested in
 tests/test_discord_bugs.py with fake Discord / GitHub callables.
@@ -110,6 +113,25 @@ def sync(call, channel, filed, create_issue):
     return made
 
 
+def delete_thread(call, channel, body):
+    """Deletes the Discord thread named by the marker in a closed issue's body. No marker, thread
+    already gone (404) or not inside forum `channel` -> no-op. Other HTTP errors raise."""
+    found = MARK_RE.findall(body or "")
+    if not found:
+        return False
+    tid = found[0]
+    try:
+        if call("GET", f"/channels/{tid}").get("parent_id") != channel:
+            print(f"thread {tid} is not in the bug channel; not deleting.")
+            return False
+        call("DELETE", f"/channels/{tid}")
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return False
+        raise
+    return True
+
+
 def gh_filed():
     out = subprocess.run(["gh", "issue", "list", "--state", "all",
                           "--limit", "1000", "--json", "body"],
@@ -133,6 +155,10 @@ def main():
     channel = os.environ.get("DISCORD_BUG_CHANNEL")
     if not token or not channel:
         print("DISCORD_BOT_TOKEN or DISCORD_BUG_CHANNEL not set; skipping.")
+        return 0
+    if "--delete-closed" in sys.argv[1:]:
+        print("deleted thread" if delete_thread(discord_api(token), channel,
+                                                os.environ.get("ISSUE_BODY")) else "nothing to delete")
         return 0
     made = sync(discord_api(token), channel, gh_filed(), gh_create)
     print(f"filed {len(made)} new issue(s)")
