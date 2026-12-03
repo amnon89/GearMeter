@@ -12,7 +12,7 @@ Gear comparison for **WoW Forever**. Hover any item and GearMeter tells you whet
 **Score** turns every stat into one number so different stats can be added up: 1 score = 1 Attack Power for melee specs, 1 spell power for casters. Hold **Shift** while hovering to see what each stat difference is worth.
 
 ## Supported specs
-Enhancement and Elemental Shaman, Feral Druid (cat), Affliction and Destruction Warlock, Combat Rogue, Beast Mastery Hunter, Protection Warrior, Arcane, Fire and Frost Mage, Enhancement tank, shaman Healing.
+Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery Hunter, Protection Warrior, Arcane, Fire and Frost Mage, Enhancement tank, shaman Healing.
 Racial passives that change stat values are counted automatically (Dwarf hit, Human Spirit, Gnome mana, Orc pet damage).
 The profile is picked automatically from your class and the talent tree with the most points. Change it with `/gm profile <name>`.
 
@@ -103,6 +103,13 @@ Chosen automatically with most points in Frost. Checked against SixtySim (17/0/3
 - With no measurements the weights are for a raid boss at 60 (2.5 min fights) and for one mob your level below 60 (25 sec fights, 20 sec between them). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight instead.
 - Intellect, Spirit and mp5 are priced over how long one mana bar lasts in those fights, not a fixed 3 minutes. Once the Combat tab has 5 minutes of yours, your own fight length, downtime and spell mix take over.
 - At 60, hit only matters against raid bosses: Precision alone covers dungeon and same-level mobs.
+
+## Demonology Warlock
+Chosen automatically with most points in Demonology. The demon is priced as part of your damage: it uses your spell hit and crit and 10% of your spell power, so hit and crit count for both of you. Checked against MythicSim (2/31/18 Shadow), Wowhead and ConquestCapped at level 60 against a raid boss. Per 1 spell damage, Shadow variant (Succubus out): 1% crit about 10.2, 1% hit about 8.5 (cap 17%, Suppression counted), 1% haste about 6.2 at `/gm mana low`, Shadow damage 0.78, Fire 0.20. Fire variant (Imp out): 1% hit about 9.8, crit about 7.5, Fire damage 0.73.
+
+- The variant comes from the demon you have out, else from your talents (Improved Shadow Bolt / Improved Sayaad vs Improved Imp / Aftermath).
+- With no measurements the weights are for a raid boss at 60 and for one mob your level below 60 (your demon tanks, you DoT and Drain Life; the demon is about 40% of your damage at 30). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight instead.
+- Life Tap is your mana: Spirit adds to every tap, and solo the health you tap is a second bar, so Stamina is worth more than Spirit while leveling.
 
 ## Checked against sims
 Every damage profile's level 60 weights are compared with MythicSim's published stat weights (the Talents tab lists the numbers per spec). What that changed in 0.12:

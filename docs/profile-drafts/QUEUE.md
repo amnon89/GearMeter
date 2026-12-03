@@ -8,7 +8,7 @@ instead of starting new ones.
 | # | Key | Model | Status | Session |
 |---|---|---|---|---|
 | 1 | arcane | Arcane Mage | landed (#220) | ses_de5bdaf7affeuO8Do69mXL7w8k |
-| 2 | demonology | Demonology Warlock | drafted | ses_de5bd9632ffed2ugXhGna3t9w9 |
+| 2 | demonology | Demonology Warlock | landed (#221) | ses_de5bd9632ffed2ugXhGna3t9w9 |
 | 3 | discipline | Discipline Priest | drafted | ses_de5bdc9a7ffeGuGUPRneu6K2B9 |
 | 4 | holypaladin | Holy Paladin (owns TREES.PALADIN) | running | ses_de5bd7f30ffeDZB4ttbl1Zu5up |
 | 5 | protpaladin | Protection Paladin | queued, after holypaladin | ses_de5bd62b5ffeepBnmJ6tQFymZ4 |
@@ -54,3 +54,10 @@ Other fixes found by later drafts:
   and `c.ctx`). The `party` row is kept, inert until a party context records fights. Not done:
   draft block [6] (TALENT_CHECKS rows; needs the live tooltips read first) and the optional
   Arcane Blast uptime note in `Weights()` (its 0.91 is the raid default only).
+- demonology: landed on main (#221, `tests/run97-demonology.lua`). Follows frost's `ctxFor`/`miss`
+  (encounter only from `cal.ctx` with `/gm contexts on`; the hit cap follows the encounter). Weights()
+  skips its WARLOCK demon division for `petInD` profiles. The spell map uses the Combat tab's labels (`Pet melee`,
+  `Pet <spell>`) so measured demon damage stays the demon's. Two draft items not carried: the §10.4
+  "+1% hit ring scores about 1 solo/dungeon" (the demon's melee hit past your spell cap isn't scored:
+  `Caps()` stops item hit at the spell cap), and §10.9's "Hellfire mix raises `sp_Fire` above 0.4"
+  (the draft's own formula gives 0.37; the test checks > 0.3). TALENT_CHECKS rows wait for live tooltips.
