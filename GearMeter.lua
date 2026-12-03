@@ -3504,9 +3504,15 @@ do -- scoped: only IconOf reads these (main chunk's 200-local cap, see CLAUDE.md
     return "|T" .. TreeIcon(prof) .. ":16:16:0:0|t"
   end
 end
+-- "GearMeter (<icon> Feral Cat)": one header for the item tooltip and the bag-upgrades
+-- window. With tt it adds a blank line and the header; without, it only returns the text.
 local function Header(tt, prof)
-  tt:AddLine(" ")
-  tt:AddLine(IconOf(prof) .. " |cffe6c36aGearMeter|r |cff999999(" .. prof.name .. ")|r")
+  local text = "|cffe6c36aGearMeter|r |cff999999(" .. IconOf(prof) .. " " .. prof.name .. ")|r"
+  if tt then
+    tt:AddLine(" ")
+    tt:AddLine(text)
+  end
+  return text
 end
 
 -- Every profile this class has, in display order
@@ -3969,20 +3975,20 @@ local function AddCompare(tt, link)
     local ok, info, d = pcall(DollSlotInfo, link)
     if ok and info then
       Header(tt, rprof)
-      tt:AddLine(string.format("  Worth %.1f%% of your score (%.1f)%s", info.pct, info.score, info.weapon and " vs. fighting unarmed" or ""), 1, 1, 1)
+      tt:AddLine(string.format("Worth %.1f%% of your score (%.1f)%s", info.pct, info.score, info.weapon and " vs. fighting unarmed" or ""), 1, 1, 1)
       local up = d.ups[info.slot]
       -- verdict badge (replaces the old panel legend), placed directly above the
       -- "bag item beats it" line so the verdict and its reason read together.
       -- Colours match TIER_COL and the bag-upgrade green in the Doll section,
       -- repeated here because those are declared later in the file than this function.
       if up or info.tier == 1 then
-        tt:AddLine("  |cffc0473a! Upgrade|r")
+        tt:AddLine("|cffc0473a! Upgrade|r")
       elseif info.tier == 2 then
-        tt:AddLine("  |T" .. "Interface\\Buttons\\UI-CheckBox-Check:14:14|t |cffd4a03aKeep|r")
+        tt:AddLine("|T" .. "Interface\\Buttons\\UI-CheckBox-Check:14:14|t |cffd4a03aKeep|r")
       elseif info.tier == 3 then
-        tt:AddLine("  |T" .. "Interface\\RaidFrame\\ReadyCheck-Ready:14:14|t |cff4fbf5fKeep|r")
+        tt:AddLine("|T" .. "Interface\\RaidFrame\\ReadyCheck-Ready:14:14|t |cff4fbf5fKeep|r")
       end
-      if up then tt:AddLine(string.format("  |cff7fe08aa bag item beats it: %+.1f%%|r", up.pct)) end
+      if up then tt:AddLine(string.format("|cff7fe08aa bag item beats it: %+.1f%%|r", up.pct)) end
       tt:Show()
       return
     end
@@ -3990,7 +3996,7 @@ local function AddCompare(tt, link)
   if not r then
     if reason and reason ~= "silent" and reason ~= "notloaded" and reason ~= "equipped" and rprof then
       Header(tt, rprof)
-      tt:AddLine("  |cff999999" .. reason .. "|r")
+      tt:AddLine("|cff999999" .. reason .. "|r")
       tt:Show()
     end
     return
@@ -4001,19 +4007,19 @@ local function AddCompare(tt, link)
   local pct = r.pct
   Header(tt, prof)
   local label = (best > 0.05 and "Upgrade") or (best < -0.05 and "Downgrade") or "Sidegrade"
-  tt:AddLine(string.format("  %s%s: %+.1f%% of your score (%+.1f)|r", color(best), label, pct, best))
+  tt:AddLine(string.format("%s%s: %+.1f%% of your score (%+.1f)|r", color(best), label, pct, best))
   -- say WHERE the baseline came from. Without this the line reads "vs [Headbasher]"
   -- while you are visibly holding a staff, which looks like the addon comparing the
   -- wrong item rather than comparing against the set this profile is judged on.
   if bestWornLink then
-    tt:AddLine("  |cff999999vs " .. bestWornLink
+    tt:AddLine("|cff999999vs " .. bestWornLink
       .. (r.set and ("|cff7a715f  your " .. r.set.name .. " set|r") or "") .. "|r")
     local onYou = GetInventoryItemLink("player", r.slot or 0)
     if r.set and onYou and ItemStringNoEnchant(onYou) ~= ItemStringNoEnchant(bestWornLink) then
-      tt:AddLine("  |cff7a715f   (you have " .. onYou .. "|cff7a715f on right now)|r")
+      tt:AddLine("|cff7a715f   (you have " .. onYou .. "|cff7a715f on right now)|r")
     end
   else
-    tt:AddLine("  |cff999999(empty slot)|r")
+    tt:AddLine("|cff999999(empty slot)|r")
   end
   -- the pairing only shows when it actually beats leaving the other hand empty, and it
   -- names both items, because "+5%" that quietly assumes a second swap is a lie
@@ -4021,23 +4027,23 @@ local function AddCompare(tt, link)
     local where = (r.pair.where == "bank" and "in your bank")
       or (r.pair.where == "bags" and "in your bags") or "already on you"
     if r.pair.wins then
-      tt:AddLine("  |cff7fe08apaired with " .. r.pair.link .. "|cff7fe08a (" .. where .. ")|r")
-      tt:AddLine("  |cff7a715f   both together beat " .. (r.pair.replaces or "your two-hander") .. "|r")
+      tt:AddLine("|cff7fe08apaired with " .. r.pair.link .. "|cff7fe08a (" .. where .. ")|r")
+      tt:AddLine("|cff7a715f   both together beat " .. (r.pair.replaces or "your two-hander") .. "|r")
     else
       -- quieter, but still said: the score above is for the pair, not for this item alone
-      tt:AddLine("  |cff7a715fscored paired with " .. r.pair.link .. "|cff7a715f (" .. where .. ")|r")
+      tt:AddLine("|cff7a715fscored paired with " .. r.pair.link .. "|cff7a715f (" .. where .. ")|r")
     end
   end
-  if wearNote then tt:AddLine("  |cff999999" .. wearNote .. "|r") end
-  if r.tooLow then tt:AddLine("  |cff999999requires level " .. cand._req .. "|r") end
-  if cand._proc then tt:AddLine("  |cff999999this item's chance-on-hit effect is not counted|r") end
-  if bestWorn and bestWorn._proc then tt:AddLine("  |cff999999your current item's chance-on-hit effect is not counted|r") end
+  if wearNote then tt:AddLine("|cff999999" .. wearNote .. "|r") end
+  if r.tooLow then tt:AddLine("|cff999999requires level " .. cand._req .. "|r") end
+  if cand._proc then tt:AddLine("|cff999999this item's chance-on-hit effect is not counted|r") end
+  if bestWorn and bestWorn._proc then tt:AddLine("|cff999999your current item's chance-on-hit effect is not counted|r") end
   for _, e in ipairs(cand._cond or {}) do
-    tt:AddLine("  |cff999999+" .. e.amt .. " " .. (STAT_NAMES[e.key] or e.key) .. " " .. e.text .. " only, not counted|r")
+    tt:AddLine("|cff999999+" .. e.amt .. " " .. (STAT_NAMES[e.key] or e.key) .. " " .. e.text .. " only, not counted|r")
   end
   if bestWorn then
     for _, e in ipairs(bestWorn._cond or {}) do
-      tt:AddLine("  |cff999999your current item's +" .. e.amt .. " " .. (STAT_NAMES[e.key] or e.key) .. " " .. e.text .. " only, not counted|r")
+      tt:AddLine("|cff999999your current item's +" .. e.amt .. " " .. (STAT_NAMES[e.key] or e.key) .. " " .. e.text .. " only, not counted|r")
     end
   end
 
@@ -4057,17 +4063,17 @@ local function AddCompare(tt, link)
       local ok, r2 = pcall(CompareItem, link)
       CalHook.force = nil
       if ok and r2 and math.abs(r2.best) > 0.05 and math.abs(best) > 0.05 and (r2.best > 0) ~= (best > 0) then
-        tt:AddLine(string.format("  |cff999999%s:|r %s%s (%+.1f%%)|r", ctx:gsub("^%l", string.upper), color(r2.best),
+        tt:AddLine(string.format("|cff999999%s:|r %s%s (%+.1f%%)|r", ctx:gsub("^%l", string.upper), color(r2.best),
           r2.best > 0 and "upgrade" or "downgrade", r2.pct))
       end
     end
   end
-  tt:AddLine("  |cff999999hold Shift for breakdown" .. (#ClassProfiles() > 1 and " and your other profiles" or "") .. "|r")
+  tt:AddLine("|cff999999hold Shift for breakdown" .. (#ClassProfiles() > 1 and " and your other profiles" or "") .. "|r")
 
   if DB.debug then
-    tt:AddLine("  |cff999999parsed:|r", .7, .7, .7)
+    tt:AddLine("|cff999999parsed:|r", .7, .7, .7)
     for _, k in ipairs(STAT_ORDER) do
-      if cand[k] then tt:AddLine("  " .. STAT_NAMES[k] .. ": " .. cand[k], .7, .7, .7) end
+      if cand[k] then tt:AddLine(STAT_NAMES[k] .. ": " .. cand[k], .7, .7, .7) end
     end
   end
   tt:Show()
@@ -4850,10 +4856,14 @@ local function BuildDollPanel()
   local p = CreateFrame("Frame", "GearMeterDollPanel", PaperDollFrame, BackdropTemplateMixin and "BackdropTemplate" or nil)
   p:SetSize(230, 10)  -- height set dynamically in RefreshDollPanel
   local anchor = CharacterFrame or PaperDollFrame
+  -- saved drag offsets from before the panel moved under the window were measured from the
+  -- window's top-right corner; they mean something else now, so drop them once
+  if DB.dollPanelAnchor ~= "below" then DB.dollPanelX, DB.dollPanelY, DB.dollPanelAnchor = nil, nil, "below" end
   local function place()
     p:ClearAllPoints()
-    -- default: right of the tab icons on the window's right edge
-    p:SetPoint("TOPLEFT", anchor, "TOPRIGHT", DB.dollPanelX or 92, DB.dollPanelY or -14)
+    -- default: directly below the character window, left edges aligned, so it reads as
+    -- part of it; Doll.Fit flips it flush beside the window when below runs off-screen
+    p:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", DB.dollPanelX or 0, DB.dollPanelY or 0)
   end
   p.place = place
   place()
@@ -4864,7 +4874,7 @@ local function BuildDollPanel()
   p:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
     local l, t = self:GetLeft(), self:GetTop()
-    local ar, at = anchor:GetRight(), anchor:GetTop()
+    local ar, at = anchor:GetLeft(), anchor:GetBottom()
     if l and t and ar and at then
       local scale = self:GetEffectiveScale() / anchor:GetEffectiveScale()
       DB.dollPanelX = math.floor(l * scale - ar + 0.5)
@@ -4873,9 +4883,8 @@ local function BuildDollPanel()
     place()
   end)
   if p.SetBackdrop then
-    p:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-      tile = true, tileSize = 16, edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-    p:SetBackdropBorderColor(0.45, 0.4, 0.3)
+    p:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+      tile = true, tileSize = 16, edgeSize = 24, insets = { left = 6, right = 6, top = 6, bottom = 6 } })  -- the character frame's thick bronze edge
   end
   p.title = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   p.title:SetPoint("TOPLEFT", 12, -10)
@@ -4897,6 +4906,23 @@ local function BuildDollPanel()
   Doll.panel = p
 end
 
+-- Below the character window by default; if that would run off the bottom of the screen
+-- (and the player hasn't dragged it elsewhere) sit flush against its right edge instead.
+function Doll.Fit(p)
+  if DB.dollPanelX or DB.dollPanelY then return end
+  local anchor = CharacterFrame or PaperDollFrame
+  local bottom = anchor.GetBottom and anchor:GetBottom()
+  local h = p:GetHeight()
+  if type(bottom) ~= "number" or type(h) ~= "number" then return end
+  local scale = (p.GetEffectiveScale and anchor.GetEffectiveScale) and p:GetEffectiveScale() / anchor:GetEffectiveScale() or 1
+  p:ClearAllPoints()
+  if bottom - h * scale >= 0 then
+    p:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, 0)
+  else
+    p:SetPoint("TOPLEFT", anchor, "TOPRIGHT", 0, 0)
+  end
+end
+
 RefreshDollPanel = function(d)
   if not (DB and DB.enabled and DB.doll) then if Doll.panel then Doll.panel:Hide() end return end
   BuildDollPanel()
@@ -4904,7 +4930,7 @@ RefreshDollPanel = function(d)
   if not p then return end
   p:Show()
   if not d then p.title:SetText("GearMeter: no profile"); return end
-  p.title:SetText(IconOf(d.prof) .. " GearMeter")
+  p.title:SetText(Header(nil, d.prof))
   local nShown = 0
   for i = 1, 4 do
     local row, u = p.ups[i], d.upList[i]
@@ -4924,6 +4950,7 @@ RefreshDollPanel = function(d)
   local rowCount = math.max(nShown, 1)
   local h = 46 + rowCount * 30 + 16
   p:SetHeight(h)
+  Doll.Fit(p)
 end
 
 local dollPendingRefresh = false
