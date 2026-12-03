@@ -30,7 +30,7 @@
       "split": "scales with spell power, a fast weapon and Holy damage; Seal of Righteousness",
       "evidence": ["https://forever-hub.com/en/guides/retribution-paladin-guide"],
       "notes": "Only mentioned as an alternative inside Ret guides, a few % behind. Lowest priority; could instead be a branch inside retribution." },
-    { "model": "protpaladin", "class": "PALADIN", "role": "tank", "trees": ["Protection"], "detect": "most points in Protection, or shield + Righteous Fury", "status": "missing", "confidence": "medium",
+    { "model": "protpaladin", "class": "PALADIN", "role": "tank", "trees": ["Protection"], "detect": "most points in Protection, or shield + Righteous Fury", "status": "exists", "existingKey": "protpaladin", "confidence": "medium",
       "evidence": ["https://forever-hub.com/en/guides/protection-paladin-guide", "https://wowforeverbuilder.com/classes/paladin/compare/protection-vs-retribution"],
       "notes": "Spell power is a tank stat (Consecration/Holy Shield threat). Defense cap 440. Priority Defense > Sta > SP > Int > Block value > Armor. Tier ranges C-S." },
     { "model": "holypaladin", "class": "PALADIN", "role": "healer", "trees": ["Holy"], "detect": "most points in Holy", "status": "exists", "existingKey": "holypaladin", "confidence": "medium",
