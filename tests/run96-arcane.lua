@@ -176,7 +176,7 @@ section("4 (level 30 solo weights)", function()
   ok(w.hitp > w.critp and w.critp > w.sp and w.sp > w.int and w.int > w.spi,
     string.format("level 30 order broken: hit %.3f, crit %.3f, sp %.3f, int %.3f, spi %.3f", w.hitp, w.critp, w.sp, w.int, w.spi))
   ok(w.sp_Arcane > w.sp_Fire and w.sp_Arcane > w.sp_Frost, "level 30 Arcane build: Arcane should be the largest school")
-  -- before Arcane Mind 1% crit is under half its level 60 share of damage (§11.5)
+  -- before Arcane Mind 1% crit buys well under its level 60 share of damage (§7: 0.48% vs 0.75%)
   local _, prof = setup(60, REF, 600, 33.1, 6500, 400)
   local c60 = A.GetChar(prof); c60.hitNow = 10
   local w60, D60 = prof.weights(c60, 0.005)
