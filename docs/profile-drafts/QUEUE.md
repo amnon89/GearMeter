@@ -31,9 +31,7 @@ fixed 3-minute window, so each needs a revision pass before it lands:
 
 Other fixes found by later drafts:
 
-- holypriest: it prices Heal rank 4 at its full coefficient at 60. SixtySim and ForeverSixty
-  report a Forever rule that cuts low ranks' share of healing power, so healing power is slightly
-  overvalued. Found by the discipline draft.
+- (holypriest's Heal rank 4 fix: done when it landed, see below.)
 
 ## Open decisions
 
@@ -42,7 +40,8 @@ Other fixes found by later drafts:
   Pick one rule.
 - **Party row.** discipline and arcane add a `party` encounter row. It only takes effect once
   the party context exists (phase 2 of the context-weights plan).
-- **Priest with no talents (levels 1-9):** Holy or Shadow.
+- **Priest with no talents (levels 1-9):** decided: Shadow (tree 3). Until #224 lands every PRIEST
+  tree maps to holypriest.
 
 ## Landed
 
@@ -61,3 +60,10 @@ Other fixes found by later drafts:
   "+1% hit ring scores about 1 solo/dungeon" (the demon's melee hit past your spell cap isn't scored:
   `Caps()` stops item hit at the spell cap), and §10.9's "Hellfire mix raises `sp_Fire` above 0.4"
   (the draft's own formula gives 0.37; the test checks > 0.3). TALENT_CHECKS rows wait for live tooltips.
+- holypriest: landed on main (#222, `tests/run98-holypriest.lua`). Follows frost's `ctxFor` (raid at 60,
+  solo below; `cal.ctx` only with `/gm contexts on`), not the draft's dungeon default and `CalHook.Ctx`;
+  measured fight/gap blend with `Mix`. Applies Forever's low-rank rule (SixtySim method page: 5% of the
+  coefficient lost per level past the rank's max level + 12): D at the reference is 2110, not 1970.
+  Owns the PRIEST groundwork: `TREES.PRIEST`, WEAPON_OK/ARMOR_OK, `AUTO.PRIEST` (all trees ->
+  holypriest until #223/#224), the 0-talent Shadow slot, `TALENT_CHECKS.PRIEST` (Holy and Disc rows),
+  `SCHOOLS.Holy`, `prof.healNote` in TabCharacter.

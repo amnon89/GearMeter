@@ -62,7 +62,7 @@
       "split": "shield/absorb value (Improved PW:S, Twin Disciplines), Meditation raises Spirit value",
       "evidence": ["https://www.wowhead.com/forever/guide/classes/priest/discipline/talent-builds-pve-healer", "https://foreverdb.net/class/Priest/pve"],
       "notes": "Penance at 30. No healer sim exists yet; Disc-vs-Holy split rests on talent logic, not published weights." },
-    { "model": "holypriest", "class": "PRIEST", "role": "healer", "trees": ["Holy"], "detect": "most points in Holy", "status": "missing", "confidence": "high",
+    { "model": "holypriest", "class": "PRIEST", "role": "healer", "trees": ["Holy"], "detect": "most points in Holy", "status": "exists", "confidence": "high",
       "split": "direct heals, Renew (can crit), crit via Divine Fury; Spirit less valuable except Spiritual Guidance",
       "evidence": ["https://www.icy-veins.com/wow-forever/holy-priest-healer-pve-guide", "https://foreverdb.net/class/Priest/pve"],
       "notes": "Heal coefficients raised (Heal r1 0.857). Prayer of Mending, Litany of Light, Holy Binding." },

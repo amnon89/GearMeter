@@ -1,5 +1,7 @@
 # Holy Priest profile (`holypriest`): research and design
 
+> Landed in #222 (`PROFILES.holypriest`). Differences from this draft: raid at 60 / solo below as the default context (frost pattern), measured fight/gap blended with `Mix`, and Forever's low-rank rule applied (Heal rank 4 keeps 55% at 60). See `QUEUE.md`.
+
 The draft code is `docs/profile-drafts/holypriest.lua`. It contains the `PROFILES.holypriest` entry, written to drop in as is, plus the changes needed outside PROFILES, as comments.
 
 Research was done on 26 Nov 2026. Game data comes from the Forever client, build 1.60.1.71139, through ForeverDB.
