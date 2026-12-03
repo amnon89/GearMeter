@@ -3,18 +3,6 @@
   Installs the working copy of GearMeter (GearMeter.lua, GearMeter.toc and the
   icon only) into the live WoW Forever AddOns folder and verifies it by SHA-256.
 
-  Rename migration (the addon was UpgradeScout before 0.29), idempotent:
-    - AddOns\UpgradeScout, if present, is moved into the deploy history as a
-      backup (not deleted) so the old and new addon never load together;
-      tools/rollback.ps1 can restore it.
-    - Each WTF\Account\*\SavedVariables\UpgradeScout.lua(.bak) and
-      WTF\Account\*\<realm>\<char>\SavedVariables\UpgradeScout.lua(.bak) is
-      copied to GearMeter.lua(.bak) beside it, only if that file is absent;
-      the original stays. Every migrated path is reported.
-    - The default state folder %LOCALAPPDATA%\UpgradeScout moves to
-      %LOCALAPPDATA%\GearMeter once (only when -HistoryDir is not given).
-  A second run, or a run on the other machine after a WTF sync, changes nothing.
-
 .DESCRIPTION
   This is the ONLY place that writes the addon into the game folder (apart
   from tools/rollback.ps1, which restores an earlier deploy). The /deploy
@@ -35,7 +23,7 @@
   tools/rollback.ps1 restores.
 
   Every installing deploy also copies the game's SavedVariables files for the
-  addon (WTF\Account\...\SavedVariables\GearMeter.lua and UpgradeScout.lua, and their .lua.bak) into
+  addon (WTF\Account\...\SavedVariables\GearMeter.lua and its .lua.bak) into
   -SavedVarsHistoryDir BEFORE any game file is changed, even when the addon
   files are already identical. If that backup fails, nothing is overwritten.
   Restoring SavedVariables is manual (copy the files back with the game closed).
@@ -178,19 +166,6 @@ $guard = Test-DestinationGuard $Destination
 if ($guard) { Fail $guard }
 $guard = Test-HistoryGuard $HistoryDir $Destination $RepoRoot
 if ($guard) { Fail $guard }
-
-# --- rename: the default state folder moves once ----------------------------
-# Only for the default -HistoryDir (an explicit one is the caller's choice).
-# After argument checks and guards, but before the lock is read: the lock (and
-# the history a rollback needs) must be read from wherever it lives, so the
-# move has to come first, in every mode. A dry run moves nothing and reads the
-# old folder instead. Both folders existing is reported, never merged.
-$stateMoveNote = $null
-if (-not $PSBoundParameters.ContainsKey('HistoryDir')) {
-    try { $stateMoveNote = Move-LegacyStateDir -DryRun:$DryRun }
-    catch { Fail "could not move the deploy state folder to %LOCALAPPDATA%\$($Script:AddonName): $($_.Exception.Message)" }
-    if ($DryRun -and $stateMoveNote -like 'would move*') { $HistoryDir = Join-Path $env:LOCALAPPDATA "$($Script:LegacyAddonName)\deploy-history" }
-}
 
 $StateParent = Split-Path -Parent ([IO.Path]::GetFullPath($HistoryDir).TrimEnd('\', '/'))
 if ([string]::IsNullOrWhiteSpace($LockPath)) { $LockPath = Join-Path $StateParent 'validation.lock' }
@@ -346,12 +321,6 @@ if ($installedBefore) {
     $iv = if ($installedBefore.Version) { $installedBefore.Version } else { '(unknown)' }
     Write-Host "  replacing installed version: $iv"
 }
-if ($stateMoveNote) { Write-Host "  state folder: $stateMoveNote" }
-$LegacyDest = if ($addOnsDir) { Join-Path $addOnsDir $Script:LegacyAddonName } else { $null }
-# Only a folder that still holds UpgradeScout's shipped files is an install to move
-# (one without them cannot load, and would make an empty, unrestorable backup).
-$hasLegacy = $LegacyDest -and (Test-Path -LiteralPath $LegacyDest -PathType Container) -and
-    ((Get-FileSetHashes $LegacyDest $Script:LegacyAddonName).Count -gt 0)
 if ($staleNote) { Write-Host "  validation lock: $staleNote" }
 if (-not $lock) { Write-Host '  validation lock: none held' }
 elseif ($lock.Corrupt) { Write-Host "  validation lock: UNREADABLE file at $LockPath" }
@@ -380,13 +349,6 @@ if ($DryRun) {
     } else {
         Write-Host '  saved variables: WTF folder not derivable from the destination; none backed up'
     }
-    if ($WtfDir) {
-        foreach ($mg in @(Invoke-SavedVarsMigration $WtfDir -DryRun)) {
-            if ($mg.Action -eq 'exists') { Write-Host "  saved variables: $($mg.To) exists; would leave it (not migrated)" }
-            else { Write-Host "  saved variables: would migrate $($mg.From) -> $($mg.To)" }
-        }
-    }
-    if ($hasLegacy) { Write-Host "  old addon folder: would move $LegacyDest into $HistoryDir as a backup" }
     if ($needBackup) {
         Write-Host "  would back up installed version $($installedBefore.Version) to $HistoryDir"
     } elseif ($installedBefore) {
@@ -493,31 +455,6 @@ Write-Host ''
 
 if (-not $allOk) { Fail 'installed files do not match the source by SHA-256.' }
 
-# --- rename migration (only after GearMeter is installed and verified) -----
-# A failed install leaves the old addon and its data exactly as they were.
-# Before Write-InstalledRecord: Move-LegacyAddon reads installed.json for the
-# old build's provenance. SavedVariables first: copy UpgradeScout.lua(.bak) ->
-# GearMeter.lua(.bak) where absent.
-$renamed = $false
-if ($WtfDir) {
-    try { $migrated = @(Invoke-SavedVarsMigration $WtfDir) }
-    catch { Fail "installed and verified, but could not migrate the saved variables (AddOns\$($Script:LegacyAddonName) left in place): $($_.Exception.Message)" }
-    foreach ($mg in $migrated) {
-        if ($mg.Action -eq 'exists') { Write-Host "  saved variables: $($mg.To) exists; left as is (not migrated)" }
-        else { Write-Host "  saved variables: migrated $($mg.From) -> $($mg.To)"; $renamed = $true }
-        if ($mg.Warning) { Write-Host "  WARNING: $($mg.Warning)" }
-    }
-}
-# Then the old addon folder: moved into the history, never deleted outright.
-if ($hasLegacy) {
-    try { $legacyBackup = Move-LegacyAddon $LegacyDest $HistoryDir $ModeName }
-    catch { Fail "installed and verified, but could not move the old addon folder '$LegacyDest' to the deploy history; remove it before starting the game (both addons would load): $($_.Exception.Message)" }
-    Write-Host "  old addon folder: moved $LegacyDest -> $legacyBackup"
-    $renamed = $true
-} elseif ($LegacyDest -and (Test-Path -LiteralPath $LegacyDest -PathType Container)) {
-    Write-Host "  old addon folder: $LegacyDest holds no UpgradeScout addon files (cannot load); left as is"
-}
-
 # --- record provenance, prune history -------------------------------------
 $via = switch ($ModeName) { 'validation' { 'validation' } 'post-merge' { 'post-merge' } default { 'deploy' } }
 try {
@@ -540,9 +477,5 @@ if ($ModeName -eq 'post-merge' -and $lock) {
 }
 
 Write-Host "Installed GearMeter $DeployVersion and verified by SHA-256."
-if ($renamed) {
-    Write-Host 'The addon folder is new (UpgradeScout -> GearMeter): quit WoW Forever completely and start it again; /reload does not pick up a new addon folder.'
-} else {
-    Write-Host 'If WoW Forever is running, type /reload in game to load the new version.'
-}
+Write-Host 'If WoW Forever is running, type /reload in game to load the new version.'
 exit 0

@@ -83,7 +83,7 @@
       "evidence": ["https://foreverdb.net/class/Shaman", "https://mmonster.co/wow-forever/guides/shaman"],
       "notes": "Riptide is now a HoT only; Mindfulness 50% regen while casting." },
 
-    { "model": "arcane", "class": "MAGE", "role": "caster dps", "trees": ["Arcane"], "detect": "most points in Arcane", "status": "missing", "confidence": "high",
+    { "model": "arcane", "class": "MAGE", "role": "caster dps", "trees": ["Arcane"], "detect": "most points in Arcane", "status": "exists", "existingKey": "arcane", "confidence": "high",
       "split": "Arcane Mind +100% Arcane crit damage; Arcane Blast turns 12% Int per stack into spell damage (up to 48%); Int, haste and mana matter more",
       "evidence": ["https://www.wowhead.com/forever/guide/classes/mage/arcane/overview-pve-dps", "https://www.icy-veins.com/wow-forever/arcane-mage-ranged-dps-pve-guide"],
       "notes": "Usually Arcane with a Fire sub-spec (Heating Up, Pyroblast)." },

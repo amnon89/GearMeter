@@ -12,7 +12,7 @@ Gear comparison for **WoW Forever**. Hover any item and GearMeter tells you whet
 **Score** turns every stat into one number so different stats can be added up: 1 score = 1 Attack Power for melee specs, 1 spell power for casters. Hold **Shift** while hovering to see what each stat difference is worth.
 
 ## Supported specs
-Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery Hunter, Protection Warrior, Fire and Frost Mage, Enhancement tank, shaman Healing.
+Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery Hunter, Protection Warrior, Arcane, Fire and Frost Mage, Enhancement tank, shaman Healing.
 Racial passives that change stat values are counted automatically (Dwarf hit, Human Spirit, Gnome mana, Orc pet damage).
 The profile is picked automatically from your class and the talent tree with the most points. Change it with `/gm profile <name>`.
 
@@ -88,7 +88,14 @@ Checked against the wowsims-based stat weights (Pre-BiS, defense cap, 5/15/31) a
 - Arms and Fury have no profile yet.
 
 ## Fire Mage
-Chosen automatically with most points in Fire. Checked against MythicSim (16/32/3) and SixtySim at level 60. Per 1 spell damage: 1% hit about 14.7 (cap 17% vs raid bosses, Precision counted), 1% crit about 10.6 (a Fire crit plus Ignite is about 2.1 hits), 1% haste about 8, Intellect 0.38, Fire damage 0.92, spell piercing 2.1. Arcane has no profile yet.
+Chosen automatically with most points in Fire. Checked against MythicSim (16/32/3) and SixtySim at level 60. Per 1 spell damage: 1% hit about 14.7 (cap 17% vs raid bosses, Precision counted), 1% crit about 10.6 (a Fire crit plus Ignite is about 2.1 hits), 1% haste about 8, Intellect 0.38, Fire damage 0.92, spell piercing 2.1. With more points in Arcane than in Fire, the Arcane profile is used instead.
+
+## Arcane Mage
+Chosen automatically with most points in Arcane (the usual 32/16/3 Arcane-Fire build lands here). Checked against SixtySim (33/15/3, 32/16/3) and MythicSim (32/16/3) at level 60 against a raid boss. Per 1 spell damage: 1% hit about 15.4 (cap 17%, Precision counted), 1% haste about 12.3 at `/gm mana low`, 1% crit about 10.3 (Arcane Mind makes an Arcane crit 200%), Intellect about 0.9 (Arcane Blast turns 12% of it into spell damage a stack), Arcane damage 0.88 (Pyroblast and Fireball are the rest), spell piercing 2.6.
+
+- With no measurements the weights are for a raid boss at 60 (2.5 min fights, Arcane Blast stacks kept up) and for one mob your level below 60 (25 sec fights, 20 sec between them, a few stacks). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight instead; a dungeon pull counts Arcane Explosion and Flamestrike on trash.
+- Intellect, Spirit and mp5 are priced over how long one mana bar lasts in those fights. Once the Combat tab has 5 minutes of yours, your own fight length, downtime, spell mix and Arcane Blast uptime take over.
+- Intellect is worth less away from raids: fewer Arcane Blast stacks are up.
 
 ## Frost Mage
 Chosen automatically with most points in Frost. Checked against SixtySim (17/0/34) and MythicSim (14/5/32) at level 60 against a raid boss. Per 1 spell damage: 1% hit about 16 (cap 17%, Precision counted; a miss also loses its Winter's Chill stack and proc chances), 1% haste about 11.7 at `/gm mana low`, 1% crit about 8.9 (Ice Shards makes a Frost crit 200%), Frost damage 0.86 (Arcane Missiles from Missile Barrage are the rest), spell piercing 2.3.
