@@ -45,6 +45,9 @@ def toc():
     return meta, files
 
 
+MINIMAP_ICON = "Media/GearMeter-minimap.tga"
+
+
 def icon_file(meta):
     """Repo path of the file `## IconTexture:` names when it is ours (Interface, AddOns, GearMeter, ...)."""
     m = re.match(r"(?i)^Interface[\\/]AddOns[\\/]GearMeter[\\/](.+)$", meta.get("IconTexture", ""))
@@ -81,6 +84,7 @@ def package(outdir=None):
         icon = icon_file(meta)
         if icon:
             zf.write(os.path.join(ROOT, icon), f"GearMeter/{icon}")
+        zf.write(os.path.join(ROOT, MINIMAP_ICON), f"GearMeter/{MINIMAP_ICON}")  # the minimap button's own art (#178)
     print(z)
     return 0
 

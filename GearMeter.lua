@@ -12,7 +12,7 @@ local PREFIX = "|cffe6c36aGearMeter|r"
 ------------------------------------------------------------------------
 local DB
 local InitDB
-do -- scoped: only InitDB reads these (main chunk's 200-local cap, see CLAUDE.md)
+do -- scoped: only InitDB reads these (main chunk's 200-local cap, see docs/engineering.md)
   local DEFAULTS = {
     enabled   = true,
     manaCare  = 0.03,   -- score per point of mana: 0.005 low, 0.015 med, 0.03 high
@@ -72,7 +72,7 @@ local function ItemStringNoEnchant(link)
 end
 
 local ParseItem
-do -- scoped: only ParseItem reads these (main chunk's 200-local cap, see CLAUDE.md)
+do -- scoped: only ParseItem reads these (main chunk's 200-local cap, see docs/engineering.md)
   local scan = CreateFrame("GameTooltip", "GearMeterScanTip", nil, "GameTooltipTemplate")
   scan:SetOwner(WorldFrame, "ANCHOR_NONE")
 
@@ -357,7 +357,7 @@ local ADDON_VERSION = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAd
 local talentFactor = {}   -- name -> live / expected (only when the change is certain)
 local talentCheck = {}    -- list of { name, status = "ok"|"changed"|"unverified", live, expected }
 local CheckTalents
-do -- scoped: only CheckTalents reads these (main chunk's 200-local cap, see CLAUDE.md)
+do -- scoped: only CheckTalents reads these (main chunk's 200-local cap, see docs/engineering.md)
   -- Talent values the math relies on, at max rank, as of this version (WoW Forever,
   -- after the Nov 10, 2026 hotfixes). The addon reads the live tooltip of each talent
   -- and warns if the number changed.
@@ -532,7 +532,7 @@ local function TalentRankAdj(name)
 end
 
 local TreePoints
-do -- scoped: only TreePoints reads these (main chunk's 200-local cap, see CLAUDE.md)
+do -- scoped: only TreePoints reads these (main chunk's 200-local cap, see docs/engineering.md)
   -- Talent names per tree, from ForeverTalents' data (CC BY 4.0, Talents Forever).
   local TREES = {
     MAGE = {
@@ -827,7 +827,7 @@ local TANK = {
 }
 
 local TankThreat
-do -- scoped: only TankThreat reads these (main chunk's 200-local cap, see CLAUDE.md)
+do -- scoped: only TankThreat reads these (main chunk's 200-local cap, see docs/engineering.md)
   -- Highest learned rank's base value at your level: { learn level, value }.
   -- Values are Forever's level-60 tooltip numbers (Wowhead Forever data).
   local function RankValue(tbl, L)
@@ -1729,7 +1729,7 @@ PROFILES.elemental = {
 -- healing power. A spell's share is its cast time / 3.5, so Healing Wave's is
 -- about 0.86 (Forever keeps the Classic formula).
 local HealParts
-do -- scoped: only HealParts reads these (main chunk's 200-local cap, see CLAUDE.md)
+do -- scoped: only HealParts reads these (main chunk's 200-local cap, see docs/engineering.md)
   -- { level learned, base healing, share of healing power, mana }
   local HEAL_WAVE = { {1,42,0.429,25}, {6,76,0.571,45}, {12,139,0.714,80}, {18,268,0.857,155},
     {24,356,0.857,200}, {32,501,0.857,265}, {40,705,0.857,340}, {48,996,0.857,440},
@@ -5880,7 +5880,7 @@ local function ShieldEquipped()
 end
 
 local ActiveProfile
-do -- scoped: only ActiveProfile reads these (main chunk's 200-local cap, see CLAUDE.md)
+do -- scoped: only ActiveProfile reads these (main chunk's 200-local cap, see docs/engineering.md)
   -- class -> tree index -> profile key (most points decides)
   local AUTO = {
     SHAMAN  = { "elemental", "enhancement", "healing" },
@@ -6305,7 +6305,7 @@ local function GetChar(prof, gear)
 end
 
 local Weights
-do -- scoped: only Weights reads these (main chunk's 200-local cap, see CLAUDE.md)
+do -- scoped: only Weights reads these (main chunk's 200-local cap, see docs/engineering.md)
   local MAGIC = { "Nature", "Fire", "Frost", "Shadow", "Arcane" }
   function Weights(key, prof, c)
     local cal = c.cal
@@ -6559,7 +6559,7 @@ local function color(d)
 end
 
 local IconOf
-do -- scoped: only IconOf reads these (main chunk's 200-local cap, see CLAUDE.md)
+do -- scoped: only IconOf reads these (main chunk's 200-local cap, see docs/engineering.md)
   -- Talent-tree icons, as shown at the top of each tree in the talent window
   -- (verified against the WoW Forever talent calculator).
   local function TreeIcon(prof) return "Interface\\Icons\\" .. prof.icon end
@@ -8451,7 +8451,7 @@ end
 local COL = { gold = "e6c36a", green = "4fbf5f", orange = "e08a3a", blue = "4a9eff", red = "c0473a", gray = "7a715f", teal = "3fb8a8", purple = "9b7fd4" }
 local function Pct(x) return math.floor(x * 100 + 0.5) end
 local TabCharacter
-do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLAUDE.md)
+do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see docs/engineering.md)
   -- measured: lines from Cal.DamageSplit (Cal is declared below this block, so the caller passes them)
   function TabCharacter(key, prof, manual, c, D, hitCap, expCap, measured, w)
     local _, class = UnitClass("player")
@@ -10469,7 +10469,7 @@ local MANA = { low = 0.005, med = 0.015, medium = 0.015, high = 0.03 }
 -- Minimap button (uses LibDBIcon when another addon provides it, so minimap
 -- button collectors can gather it; otherwise draws its own)
 ------------------------------------------------------------------------
-local MINIMAP_ICON = "Interface\\AddOns\\GearMeter\\Media\\GearMeter-icon"
+local MINIMAP_ICON = "Interface\\AddOns\\GearMeter\\Media\\GearMeter-minimap"
 local minimapBtn, minimapLib
 
 local function MinimapTooltip(tt)

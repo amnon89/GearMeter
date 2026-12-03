@@ -27,3 +27,14 @@ __pycache__/
 .claude/handoff.used.md
 .claude/tmp/
 .claude/worktrees/
+
+# Internal process docs live in the private GearMeter-internal repo, never here.
+# The local CLAUDE.md is an untracked one-line import of that repo's copy.
+/CLAUDE.md
+/SDLC-PLAN.md
+/AGENTS.md
+/opencode.json
+/.opencode/
+/docs/*
+!/docs/engineering.md
+!/docs/curseforge-description.md

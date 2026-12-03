@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Draws the addon icon (#178): one bold glyph, a gauge dial with a needle, built to read at the 20px
-the minimap button uses. Pure Python, no dependencies. Writes:
-  Media/GearMeter-icon.tga            128x128 uncompressed 32-bit TGA, top-left origin (the WoW client
+"""Draws the minimap button icon (#178): one bold glyph, a gauge dial with a needle, built to read at the
+20px the minimap button uses. The addon icon (Media/GearMeter-icon.tga) is separate art and is not touched
+here. Pure Python, no dependencies. Writes:
+  Media/GearMeter-minimap.tga         128x128 uncompressed 32-bit TGA, top-left origin (the WoW client
                                       loads only BLP/TGA)
-  art/GearMeter-icon-simple-1024.png  1024x1024 master
+  art/GearMeter-minimap-1024.png  1024x1024 master
 Run from anywhere: python tools/make_icon.py"""
 import math
 import os
@@ -76,7 +77,7 @@ def write_png(path, rows):
 
 
 if __name__ == "__main__":
-    write_tga(os.path.join(ROOT, "Media", "GearMeter-icon.tga"), render(128))
+    write_tga(os.path.join(ROOT, "Media", "GearMeter-minimap.tga"), render(128))
     SS = 2
-    write_png(os.path.join(ROOT, "art", "GearMeter-icon-simple-1024.png"), render(1024))
-    print("wrote Media/GearMeter-icon.tga and art/GearMeter-icon-simple-1024.png")
+    write_png(os.path.join(ROOT, "art", "GearMeter-minimap-1024.png"), render(1024))
+    print("wrote Media/GearMeter-minimap.tga and art/GearMeter-minimap-1024.png")
