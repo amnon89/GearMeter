@@ -191,9 +191,12 @@ do -- scoped: only ParseItem reads these (main chunk's 200-local cap, see CLAUDE
         raw[#raw + 1] = t
         local dps = t:match("%(([%d%.]+) damage per second%)")
         local req = t:match("^Requires Level (%d+)")
+        local classes = t:match("^Classes: (.+)$")
         local keptBefore = kept
         if req then
           st._req = tonumber(req)
+        elseif classes then
+          st._classes = classes -- "Paladin, Priest": CompareItem won't score it for anyone else (#183)
         elseif dps then
           st.wdps = tonumber(dps)
         elseif t:match("[Cc]hance on hit") or t:match("[Cc]hance on [%a ]*strike") or t:match("^Equip: When ") then
@@ -3065,7 +3068,7 @@ end
 ------------------------------------------------------------------------
 -- Valuing an item in a slot
 ------------------------------------------------------------------------
-local SKIP = { _proc = true, _raw = true, _req = true, _cond = true, hitp = true, hitr = true, expp = true, expr = true }
+local SKIP = { _proc = true, _raw = true, _req = true, _cond = true, _classes = true, hitp = true, hitr = true, expp = true, expr = true }
 
 local function CappedGain(itemPct, wornPct, nowPct, cap)
   local rest = nowPct - wornPct
@@ -3411,7 +3414,7 @@ local function BuildBreakdown()
         end
         if r and r.best then
           bd:AddDoubleLine(IconOf(pr) .. " " .. pr.name
-            .. (r.set and (" |cff999999vs " .. r.set.name .. "|r") or ""),
+            .. ((r.set and not r.onYou) and (" |cff999999vs " .. r.set.name .. "|r") or ""),
             string.format("%s%+.1f%%|r", color(r.best), r.pct), .9, .9, .9)
         else
           bd:AddDoubleLine(IconOf(pr) .. " " .. pr.name, "|cff999999not usable here|r", .9, .9, .9)
@@ -3635,31 +3638,57 @@ local function CompareItem(link, forceKey)
   local slots, equipLoc, wearNote = CheckItem(link, prof)
   if not slots then
     if wearNote == "this item is already equipped" then return nil, "equipped", prof end
+    -- armor or a weapon your class can't use: say so rather than nothing (#183)
+    if wearNote and wearNote:find("^your class can't") then return nil, wearNote, prof end
     return nil, equipLoc or "silent", prof
   end
   local cand = ParseItem(link)
   if not cand then return nil, "notloaded" end
+  -- "Classes: Paladin, Priest" and you are neither: no score, a note instead (#183)
+  if cand._classes then
+    local me, listed = (UnitClass("player") or ""):lower(), false
+    for nm in cand._classes:gmatch("[^,]+") do
+      if nm:match("^%s*(.-)%s*$"):lower() == me then listed = true end
+    end
+    if not listed then return nil, "your class can't use this item", prof end
+  end
   local c, w, D, hitCap, expCap, usedSet = CharFor(key, prof)
   local gear = c.gear
 
-  local best, bestParts, bestWornParts, bestWornLink, bestWorn, bestSlot
+  local best, bestParts, bestWornParts, bestWornLink, bestWorn, bestSlot, bestOnYou
+  local candKey = ItemStringNoEnchant(link)
   for _, slot in ipairs(slots) do
     local wornLink = Sets.Link(slot, gear)
+    local cs, onYou = c, nil
+    -- The hovered item IS the set's item for this slot (it waits in your bags while
+    -- something else is worn): against itself it always reads 0%, so judge it against what
+    -- you have on. The set's hit/expertise/defense include this item, so rebase them to the
+    -- set with the worn item in its place (#182).
+    if gear and gear[slot] and ItemStringNoEnchant(gear[slot]) == candKey then
+      wornLink, onYou = GetInventoryItemLink("player", slot), true
+    end
     local worn = (wornLink and ParseItem(wornLink)) or {}
-    local vNew, pNew = ItemValue(cand, worn, c, w, prof, slot, hitCap, expCap)
-    local vOld, pOld = ItemValue(worn, worn, c, w, prof, slot, hitCap, expCap)
+    if onYou then
+      cs = setmetatable({
+        hitNow = c.hitNow - ItemHitPct(cand, c.level) + ItemHitPct(worn, c.level),
+        expNow = c.expNow - ItemExpPct(cand, c.level) + ItemExpPct(worn, c.level),
+        defense = (c.defense or 0) - ItemDef(cand) + ItemDef(worn),
+      }, { __index = c })
+    end
+    local vNew, pNew = ItemValue(cand, worn, cs, w, prof, slot, hitCap, expCap)
+    local vOld, pOld = ItemValue(worn, worn, cs, w, prof, slot, hitCap, expCap)
     if slot == 16 and WEAPON_KIND[equipLoc] == "2h" then -- 2H replaces both hands
       local oh = Sets.Link(17, gear)
       local ohSt = oh and ParseItem(oh)
       if ohSt then
-        local v2, p2 = ItemValue(ohSt, ohSt, c, w, prof, 17, hitCap, expCap)
+        local v2, p2 = ItemValue(ohSt, ohSt, cs, w, prof, 17, hitCap, expCap)
         vOld = vOld + v2
         for k, v in pairs(p2) do pOld[k] = (pOld[k] or 0) + v end
       end
     end
     local d = vNew - vOld
     if not best or d > best then
-      best, bestParts, bestWornParts, bestWornLink, bestWorn, bestSlot = d, pNew, pOld, wornLink, worn, slot
+      best, bestParts, bestWornParts, bestWornLink, bestWorn, bestSlot, bestOnYou = d, pNew, pOld, wornLink, worn, slot, onYou
     end
   end
   -- Layout comparison. Taking a one-hander or an off-hand while a two-hander is in your
@@ -3694,7 +3723,7 @@ local function CompareItem(link, forceKey)
       -- no weapon. It is the fallback only when nothing can partner the item.
       local aloneNew = Pair.Stats((kind == "oh") and nil or cand, (kind == "oh") and cand or nil)
       local aN, aParts = ItemValue(aloneNew, oldC, c, w, prof, 16, hitCap, expCap)
-      best, bestParts, bestWornParts, bestWornLink, bestWorn = aN - vOld, aParts, pOldL, mhLink, mhSt
+      best, bestParts, bestWornParts, bestWornLink, bestWorn, bestOnYou = aN - vOld, aParts, pOldL, mhLink, mhSt, nil
       -- the breakdown lines describe the whole layout against the whole layout; comparing
       -- the hovered item alone would label a -8.4 weapon DPS change as -23.7
       descCand, bestWorn = aloneNew, oldC
@@ -3714,7 +3743,7 @@ local function CompareItem(link, forceKey)
     best = best, pct = best / D * 100, D = D, parts = bestParts, wornParts = bestWornParts,
     wornLink = bestWornLink, worn = bestWorn, cand = cand, c = c, prof = prof,
     wearNote = wearNote, tooLow = tooLow, slot = bestSlot, set = usedSet, pair = pairInfo,
-    descCand = descCand,
+    descCand = descCand, onYou = bestOnYou,
   }
 end
 
@@ -3766,7 +3795,8 @@ local function AddCompare(tt, link)
   -- wrong item rather than comparing against the set this profile is judged on.
   if bestWornLink then
     tt:AddLine("  |cff999999vs " .. bestWornLink
-      .. (r.set and ("|cff7a715f  your " .. r.set.name .. " set|r") or "") .. "|r")
+      .. ((r.onYou and "|cff7a715f  what you have on|r")
+        or (r.set and ("|cff7a715f  your " .. r.set.name .. " set|r")) or "") .. "|r")
     local onYou = GetInventoryItemLink("player", r.slot or 0)
     if r.set and onYou and ItemStringNoEnchant(onYou) ~= ItemStringNoEnchant(bestWornLink) then
       tt:AddLine("  |cff7a715f   (you have " .. onYou .. "|cff7a715f on right now)|r")
@@ -4563,7 +4593,8 @@ function Doll.Refresh()
           f.hex = false; f.pct:SetText("") -- empty slots never get a coloured border
         else
           f.hex = (up and "4fbf5f") or (not r.weapon and TIER_COL[r.tier]) or false
-          f.pct:SetText(string.format("%+.1f%%", r.pct))
+          -- what this item is worth, not a change: no "+" (a negative keeps its "-") (#181)
+          f.pct:SetText(string.format("%.1f%%", r.pct))
           f.pct:SetTextColor(1, 1, 1)
         end
         f.glow:SetShown(up ~= nil)
