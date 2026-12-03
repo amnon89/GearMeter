@@ -58,7 +58,7 @@
       "evidence": ["https://forever-hub.com/en/guides/rogue-guide", "https://news.blizzard.com/en-us/article/24310968/world-of-warcraft-forever-class-deep-dives-rogue-and-warlock"],
       "notes": "Raid confidence low-medium (mainly a PvP spec, S in PvP)." },
 
-    { "model": "discipline", "class": "PRIEST", "role": "healer", "trees": ["Discipline"], "detect": "most points in Discipline", "status": "missing", "confidence": "high",
+    { "model": "discipline", "class": "PRIEST", "role": "healer", "trees": ["Discipline"], "detect": "most points in Discipline", "status": "exists", "confidence": "high",
       "split": "shield/absorb value (Improved PW:S, Twin Disciplines), Meditation raises Spirit value",
       "evidence": ["https://www.wowhead.com/forever/guide/classes/priest/discipline/talent-builds-pve-healer", "https://foreverdb.net/class/Priest/pve"],
       "notes": "Penance at 30. No healer sim exists yet; Disc-vs-Holy split rests on talent logic, not published weights." },
