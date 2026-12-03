@@ -19,23 +19,13 @@
   Never touches the source repo or the SavedVariables. Unrelated to wowsync /
   wow-forever-sync.
 
-  Across the 0.29 rename (UpgradeScout -> GearMeter): a backup belongs to the
-  addon folder it came from (manifest.addon, or UpgradeScout for backups whose
-  files are UpgradeScout.*). Restoring a pre-rename backup writes
-  AddOns\UpgradeScout and then removes AddOns\GearMeter (after backing it up);
-  restoring a GearMeter backup while AddOns\UpgradeScout exists does the
-  reverse. The two addons are never left installed together.
-  SavedVariables are not carried back: after a rollback to UpgradeScout it
-  reads its own UpgradeScout.lua again, so settings changed under GearMeter
-  are not there (they stay in GearMeter.lua for the next deploy).
-
   Exit codes: 0 = restored and verified, nothing to do, -List, or dry run
               1 = anything else (no history, unknown -To, corrupt backup,
                   write failure, hash mismatch).
 
 .PARAMETER Destination
   Installed GearMeter folder (AddOns\GearMeter). Defaults to the live WoW
-  Forever install. The pre-rename folder is its sibling AddOns\UpgradeScout.
+  Forever install.
 
 .PARAMETER HistoryDir
   Deploy history folder. Defaults to %LOCALAPPDATA%\GearMeter\deploy-history.
@@ -73,35 +63,21 @@ function Fail([string]$Message) {
 $guard = Test-DestinationGuard $Destination
 if ($guard) { Fail $guard }
 
-# Rename: the default state folder moves once (see deploy.ps1). A dry run or
-# -List reads the old one instead of moving it.
-$stateMoveNote = $null
-if (-not $PSBoundParameters.ContainsKey('HistoryDir')) {
-    try { $stateMoveNote = Move-LegacyStateDir -DryRun:($DryRun -or $List) }
-    catch { Fail "could not move the deploy state folder to %LOCALAPPDATA%\$($Script:AddonName): $($_.Exception.Message)" }
-    if (($DryRun -or $List) -and $stateMoveNote -like 'would move*') { $HistoryDir = Join-Path $env:LOCALAPPDATA "$($Script:LegacyAddonName)\deploy-history" }
-}
-
 $guard = Test-HistoryGuard $HistoryDir $Destination $RepoRoot
 if ($guard) { Fail $guard }
 
 $AddOnsDir = Split-Path -Parent $Destination
-function Get-AddonDest([string]$Addon) { if ($Addon -eq $Script:AddonName) { $Destination } else { Join-Path $AddOnsDir $Addon } }
-function Get-OtherAddon([string]$Addon) { if ($Addon -eq $Script:AddonName) { $Script:LegacyAddonName } else { $Script:AddonName } }
-
-# What is installed now, per addon folder (GearMeter, and the pre-rename UpgradeScout).
-$Cur = @{}
-foreach ($a in @($Script:AddonName, $Script:LegacyAddonName)) { $Cur[$a] = Get-FileSetHashes (Get-AddonDest $a) $a }
-$curAddon = if ($Cur[$Script:AddonName].Count -or -not $Cur[$Script:LegacyAddonName].Count) { $Script:AddonName } else { $Script:LegacyAddonName }
-$installedVersion = Get-TocVersion (Join-Path (Get-AddonDest $curAddon) "$curAddon.toc")
+# What is installed now.
+$Cur = @{ $Script:AddonName = (Get-FileSetHashes $Destination $Script:AddonName) }
+$curAddon = $Script:AddonName
+$installedVersion = Get-TocVersion (Join-Path $Destination "$curAddon.toc")
 if (-not $installedVersion) { $installedVersion = $(if ($Cur[$curAddon].Count) { '(unknown)' } else { '(nothing installed)' }) }
-if ($curAddon -ne $Script:AddonName) { $installedVersion = "$installedVersion ($curAddon)" }
 
-# A backup "is installed" when its addon folder holds exactly its files and the other addon is not installed.
+# A backup "is installed" when the addon folder holds exactly its files.
 function Test-IsInstalled($Backup) {
     $a = Get-ManifestAddon $Backup.Manifest
     $h = $Cur[$a]
-    $h.Count -and (Test-SameFileSet $h $Backup.Manifest.files $a) -and -not $Cur[(Get-OtherAddon $a)].Count
+    $h -and $h.Count -and (Test-SameFileSet $h $Backup.Manifest.files $a)
 }
 
 $backups = @(Get-Backups $HistoryDir)
@@ -109,7 +85,6 @@ $backups = @(Get-Backups $HistoryDir)
 # --- list -----------------------------------------------------------------
 if ($List) {
     Write-Host "GearMeter deploy history -- $HistoryDir"
-    if ($stateMoveNote) { Write-Host "  state folder: $stateMoveNote" }
     Write-Host "  installed now: $installedVersion"
     Write-Host ''
     if ($backups.Count -eq 0) {
@@ -150,14 +125,11 @@ if ($To) {
 }
 $m = $target.Manifest
 $tAddon = Get-ManifestAddon $m
-if ($tAddon -ne $Script:AddonName -and $tAddon -ne $Script:LegacyAddonName) {
+if ($tAddon -ne $Script:AddonName) {
     Fail "backup '$($target.Name)' is for an unknown addon '$tAddon'. Nothing was changed."
 }
-$tDest = Get-AddonDest $tAddon
-$oAddon = Get-OtherAddon $tAddon
-$oDest = Get-AddonDest $oAddon
+$tDest = $Destination
 $tInstalled = $Cur[$tAddon]
-$oInstalled = $Cur[$oAddon]
 
 # Backups from before a file was shipped (the icon) lack it: restore only what they recorded.
 $must = @("$tAddon.lua", "$tAddon.toc")
@@ -175,9 +147,8 @@ $mode = if ($DryRun) { 'DRY RUN (nothing will be written)' } else { 'RESTORE' }
 Write-Host "GearMeter rollback -- $mode"
 Write-Host "  destination: $tDest"
 Write-Host "  history:     $HistoryDir"
-if ($stateMoveNote) { Write-Host "  state folder: $stateMoveNote" }
 Write-Host "  replacing installed version: $installedVersion"
-Write-Host "  restoring version:           $($m.version)$(if ($tAddon -ne $Script:AddonName) { " ($tAddon)" })  (backup $($target.Name))"
+Write-Host "  restoring version:           $($m.version)  (backup $($target.Name))"
 Write-Host "  restored build's commit:     $(Format-Commit $m)"
 if ($m.commit) { Write-Host "  restored build's full commit: $($m.commit)" }
 Write-Host ''
@@ -185,12 +156,6 @@ Write-Host ''
 if (Test-IsInstalled $target) {
     Write-Host "Installed files are already identical to backup '$($target.Name)'. Nothing to do; nothing was written."
     exit 0
-}
-
-$removeOther = Test-Path -LiteralPath $oDest -PathType Container
-if ($removeOther -and -not $oInstalled.Count) {
-    # Not an install this script made, so there is nothing to back it up as: refuse rather than delete it.
-    Fail "'$oDest' exists but holds none of the $oAddon addon files; move or delete it by hand, then run again. Nothing was changed."
 }
 
 # --- dry run --------------------------------------------------------------
@@ -207,9 +172,6 @@ if ($DryRun) {
         Write-Host "    restore sha256:   $($m.files.$f)"
         Write-Host ("    -> " + $(if ($cur -eq $m.files.$f) { 'identical' } else { 'would be replaced' }))
     }
-    if ($removeOther) {
-        Write-Host "  would $(if ($oInstalled.Count) { 'back up and ' })remove $oDest (the $oAddon addon must not load alongside $tAddon)"
-    }
     Write-Host ''
     Write-Host 'Dry run complete. No files were written.'
     exit 0
@@ -224,15 +186,6 @@ if ($tInstalled.Count) {
     }
     Write-Host "  backed up installed $tAddon to $backupDir"
 }
-if ($removeOther -and $oInstalled.Count) {
-    try {
-        $obackupDir = Backup-Installed $oDest $HistoryDir 'rollback' $oAddon
-    } catch {
-        Fail "could not back up '$oDest' to '$HistoryDir' (nothing was overwritten): $($_.Exception.Message)"
-    }
-    Write-Host "  backed up installed $oAddon to $obackupDir"
-}
-
 # --- restore --------------------------------------------------------------
 try {
     if (-not (Test-Path -LiteralPath $tDest -PathType Container)) {
@@ -261,13 +214,6 @@ Write-Host ''
 
 if (-not $allOk) { Fail 'restored files do not match the backup manifest by SHA-256.' }
 
-# --- the other addon folder goes only after the restore is verified -------
-if ($removeOther) {
-    try { Remove-Item -LiteralPath $oDest -Recurse -Force }
-    catch { Fail "restored and verified, but could not remove '$oDest' (both addons would load): $($_.Exception.Message)" }
-    Write-Host "  removed $oDest"
-}
-
 try {
     Write-InstalledRecord $HistoryDir (Get-FileSetHashes $tDest $tAddon) $m.version `
         $m.commit $m.dirty $m.shippedFilesDirty 'rollback' $target.Name
@@ -277,9 +223,5 @@ try {
 }
 
 Write-Host "Rolled back $installedVersion -> $tAddon $($m.version) and verified by SHA-256."
-if ($removeOther) {
-    Write-Host "The addon folder changed ($oAddon -> $tAddon): quit WoW Forever completely and start it again; /reload does not pick up a new addon folder."
-} else {
-    Write-Host 'If WoW Forever is running, type /reload in game to load the restored version.'
-}
+Write-Host 'If WoW Forever is running, type /reload in game to load the restored version.'
 exit 0
