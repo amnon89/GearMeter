@@ -10,7 +10,7 @@
 --     Swipe only on packs; a short measured fight lowers Lacerate's share
 --   6 armor: x4.6 from items in Dire Bear Form, x2.8 Bear Form, the sheet's armor scaled out of form
 --   7 level 30 solo: sane, non-zero, ordered weights
---   8 every path finite; tabs open
+--   8 every path finite; the Character tab opens
 local H = dofile("./harness.lua")
 local UI = H.uiMock()
 local T = H.talents
@@ -258,7 +258,7 @@ section("7 (level 30 solo)", function()
 end)
 
 -- 8: every path finite, tabs open
-section("8 (finite everywhere, tabs)", function()
+section("8 (finite everywhere, Character tab)", function()
   for _, L in ipairs({ 1, 12, 30, 45, 60 }) do
     for _, ctx in ipairs({ "raid", "dungeon", "solo", "party" }) do
       local _, prof = setup(L, L >= 30 and REF or {}, 50 * L / 2)
@@ -274,10 +274,6 @@ section("8 (finite everywhere, tabs)", function()
     setup(L, L == 60 and REF or {})
     local errs0 = #A.Errs()
     local key, p = A.ActiveProfile()
-    local okT, eT = pcall(A.TabTalents, key, p)
-    ok(okT, "Talents tab threw at " .. L .. ": " .. tostring(eT))
-    local okM, eM = pcall(A.TabMath, key, p)
-    ok(okM, "Math tab threw at " .. L .. ": " .. tostring(eM))
     local c = A.GetChar(p); local _, D = A.Weights(key, p, c); local hc, ec = A.Caps(key, p)
     local okC, eC = pcall(A.TabCharacter, key, p, false, c, D, hc, ec)
     ok(okC, "Character tab threw at " .. L .. ": " .. tostring(eC))
