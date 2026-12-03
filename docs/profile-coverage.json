@@ -7,11 +7,11 @@
     "medium": "Forever guide OR sim/tier-list support, with some community discussion",
     "low": "community anecdotes only, or only vanilla/SoD sources"
   },
-  "counts": { "models": 29, "exists": 20, "missing": 9, "missing_excluding_low_confidence": 8 },
+  "counts": { "models": 29, "exists": 26, "missing": 3, "missing_excluding_low_confidence": 3 },
 
   "models": [
-    { "model": "arms", "class": "WARRIOR", "role": "melee dps", "trees": ["Arms"], "detect": "most points in Arms", "status": "missing", "confidence": "medium",
-      "split": "slow two-hander + Mortal Strike vs Fury's dual-wield + Flurry; no published Arms weights",
+    { "model": "arms", "class": "WARRIOR", "role": "melee dps", "trees": ["Arms"], "detect": "most points in Arms", "status": "exists", "existingKey": "arms", "confidence": "medium",
+      "split": "slow two-hander + Mortal Strike vs Fury's dual-wield + Flurry; MythicSim, SixtySim and ForeverDB publish Arms weights (they disagree)",
       "evidence": ["https://www.icy-veins.com/wow-forever/arms-warrior-melee-dps-pve-guide", "https://forever-hub.com/en/guides/warrior-guide"],
       "notes": "Mostly seen as a leveling/PvP spec; raid tier B-A. Weaponmaster replaces weapon specs (not race-bound)." },
     { "model": "fury", "class": "WARRIOR", "role": "melee dps", "trees": ["Fury"], "detect": "most points in Fury", "status": "exists", "existingKey": "fury", "confidence": "high",
@@ -46,7 +46,7 @@
       "evidence": ["https://www.icy-veins.com/wow-forever/survival-hunter-melee-dps-pve-guide", "https://www.icy-veins.com/wow-forever/survival-hunter-melee-dps-pve-stat-priority"],
       "notes": "Survival weave (0/20/31) is S-tier in Wowhead and MythicSim; it mixes ranged and melee, so the model needs both weapon sets. Mongoose Bite uses weapon damage; Predator's Edge +30% melee crit dmg, +50% off-hand." },
 
-    { "model": "assassination", "class": "ROGUE", "role": "melee dps", "trees": ["Assassination"], "detect": "most points in Assassination", "status": "missing", "confidence": "medium",
+    { "model": "assassination", "class": "ROGUE", "role": "melee dps", "trees": ["Assassination"], "detect": "most points in Assassination", "status": "exists", "existingKey": "assassination", "confidence": "medium",
       "split": "daggers only (Mutilate); poisons ~half the damage and scale with AP and crit; crit > hit in sim",
       "evidence": ["https://www.wowhead.com/forever/guide/classes/rogue/assassination/overview-pve-dps", "https://forever-hub.com/en/guides/rogue-guide"],
       "notes": "Venom (Shank-triggered) +30% poison damage; poisons can crit and stack with weapon enchants." },
@@ -116,7 +116,7 @@
       "split": "shares Cat's DPS/threat priority but adds a mitigation layer: Armor (75% cap at 17,265 vs level 63) > Defense (440?) > Sta > Agi > Dodge; expertise up to 14% when tanking",
       "evidence": ["https://www.icy-veins.com/wow-forever/feral-druid-melee-dps-and-tank-pve-guide", "https://www.icy-veins.com/wow-forever/pve-tier-list-tank-specs"],
       "notes": "No block or parry; Primal Bite, Lacerate. 2.5s attack speed in Bear. Tier lists B/A/C." },
-    { "model": "restodruid", "class": "DRUID", "role": "healer", "trees": ["Restoration"], "detect": "most points in Restoration", "status": "missing", "confidence": "medium",
+    { "model": "restodruid", "class": "DRUID", "role": "healer", "trees": ["Restoration"], "detect": "most points in Restoration", "status": "exists", "existingKey": "restodruid", "confidence": "medium",
       "evidence": ["https://www.icy-veins.com/wow-forever/restoration-druid-healer-pve-guide", "https://www.warcrafttavern.com/forever/guides/restoration-druid/"],
       "notes": "Rated medium-high: dedicated guide but no sim. HoTs stack and crit; Wild Growth, Bloom, Living Spirit. Late talent removals; more changes expected." }
   ],
