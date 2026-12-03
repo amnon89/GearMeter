@@ -6454,9 +6454,6 @@ local function RefreshWindow()
     elseif i == currentTab then b:LockHighlight() else b:UnlockHighlight() end
   end
   if type(win.pageTitle) == "table" then win.pageTitle:SetText(TABS[currentTab] or "") end
-  if win.profileLabel then
-    win.profileLabel:SetText(prof and (IconOf(prof) .. " " .. prof.name) or "")
-  end
 end
 
 -- WoW Forever's control art, as Questie's options draw it (Modules/Options/QuestieOptionsControls.lua): the red
@@ -6576,8 +6573,6 @@ local function BuildWindow()
     title:SetPoint("TOP", 0, -6)
     title:SetText("GearMeter")
   end
-  f.profileLabel = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  f.profileLabel:SetPoint("BOTTOMLEFT", 14, 14)
 
   local sideTabs = f.usForever == true and known("LargeSideTabButtonTemplate")
   local topTabs = not sideTabs and f.usForever == true and known("PanelTopTabButtonTemplate") and type(PanelTemplates_TabResize) == "function"
@@ -6760,9 +6755,9 @@ local function BuildWindow()
     fs:SetJustifyH("LEFT"); fs:SetWidth(width or (WIDTH - 8)); fs:SetText(text)
     return fs
   end
-  local function Btn(parent, name, text, w, fn)
+  local function Btn(parent, name, text, w, fn, h)
     local b = CreateFrame("Button", name, parent, "UIPanelButtonTemplate")
-    b:SetSize(w, 22); b:SetText(text); b:SetScript("OnClick", fn)
+    b:SetSize(w, h or 22); b:SetText(text); b:SetScript("OnClick", fn)
     Doll.ForeverButton(b)
     return b
   end
@@ -6799,10 +6794,19 @@ local function BuildWindow()
   s:SetSize(WIDTH, 400); s:Hide()
   f.settings = s
 
-  local function Check(name, text, get, fn)
+  local function Check(name, text, get, fn, tip)
     local cb = CreateFrame("CheckButton", name, s, "UICheckButtonTemplate")
     cb:SetSize(24, 24); Doll.ForeverCheck(cb)
     cb:SetScript("OnClick", function(self) fn(self:GetChecked() and true or false) end)
+    cb.tip = tip
+    cb:SetScript("OnEnter", function(self)
+      if not self.tip then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText(text, 1, 1, 1)
+      GameTooltip:AddLine(self.tip, nil, nil, nil, true)
+      GameTooltip:Show()
+    end)
+    cb:SetScript("OnLeave", function() GameTooltip:Hide() end)
     local l = Lbl(s, text, nil, 230)
     l:SetPoint("LEFT", cb, "RIGHT", 2, 0)
     cb.get = get; cb.lbl = l
@@ -6810,29 +6814,46 @@ local function BuildWindow()
   end
   local function OnOff(v) return v and "on" or "off" end
   local checks = {
-    Check("GearMeterOptEnabled", "GearMeter enabled", function() return DB.enabled end, function(v) f.Run(OnOff(v)) end),
-    Check("GearMeterOptBags", "Upgrade marks on bag items", function() return DB.bags end, function(v) f.Run("bags " .. OnOff(v)) end),
-    Check("GearMeterOptDoll", "Numbers on the character pane", function() return DB.doll end, function(v) f.Run("doll " .. OnOff(v)) end),
-    Check("GearMeterOptMinimap", "Minimap button", function() return DB.minimap ~= false end, function(v) f.Run("minimap " .. OnOff(v)) end),
-    Check("GearMeterOptScale", "Ratings worth more below 60", function() return DB.scale end, function(v) f.Run("scale " .. OnOff(v)) end),
-    Check("GearMeterOptCalApply", "Adjust weights to measurements", function() return DB.calApply ~= false end, function(v) f.Run("log apply " .. OnOff(v)) end),
-    Check("GearMeterOptEmote", "Emote upgrades", function() return DB.upgradeEmote ~= false end, function(v) f.Run("emote " .. OnOff(v)) end),
-    Check("GearMeterOptToast", "Gear-swap toast", function() return DB.equipDiff ~= false end, function(v) f.Run("toast " .. OnOff(v)) end),
-    Check("GearMeterOptToastLock", "Unlock the toast to move it", function() return DB.equipDiffLock == false end, function(v) f.Run(v and "toast unlock" or "toast lock") end),
+    Check("GearMeterOptEnabled", "GearMeter enabled", function() return DB.enabled end, function(v) f.Run(OnOff(v)) end, "Turns every GearMeter tooltip line, mark and number on or off. Same as /gm on and /gm off."),
+    Check("GearMeterOptBags", "Upgrade marks on bag items", function() return DB.bags end, function(v) f.Run("bags " .. OnOff(v)) end, "Marks items in your bags that would be an upgrade for your spec, with the percentage."),
+    Check("GearMeterOptDoll", "Numbers on the character pane", function() return DB.doll end, function(v) f.Run("doll " .. OnOff(v)) end, "Shows each equipped item's score next to its slot on the character pane."),
+    Check("GearMeterOptMinimap", "Minimap button", function() return DB.minimap ~= false end, function(v) f.Run("minimap " .. OnOff(v)) end, "Shows the GearMeter button on the minimap. Click it to open this window."),
+    Check("GearMeterOptScale", "Ratings worth more below 60", function() return DB.scale end, function(v) f.Run("scale " .. OnOff(v)) end, "Ratings like crit and hit are worth more at lower levels. On, GearMeter scales their value by your level; at level 60 it changes nothing."),
+    Check("GearMeterOptCalApply", "Adjust weights to measurements", function() return DB.calApply ~= false end, function(v) f.Run("log apply " .. OnOff(v)) end, "Lets GearMeter nudge your stat weights toward what it measured in your own fights. Off, weights stay at the model's values; the measurements are still recorded."),
+    Check("GearMeterOptEmote", "Emote upgrades", function() return DB.upgradeEmote ~= false end, function(v) f.Run("emote " .. OnOff(v)) end, "Sends a public emote when you loot or first equip a real upgrade. At most one every 10 minutes, never in combat."),
+    Check("GearMeterOptToast", "Gear-swap toast", function() return DB.equipDiff ~= false end, function(v) f.Run("toast " .. OnOff(v)) end, "Pops up a small card with the score change when you swap a piece of gear."),
+    Check("GearMeterOptToastLock", "Unlock the toast to move it", function() return DB.equipDiffLock == false end, function(v) f.Run(v and "toast unlock" or "toast lock") end, "Unlocks the gear-swap toast so you can drag it where you want it. Untick to lock it in place."),
     -- the solo/dungeon/raid split (DB.contexts, default off) is hidden on purpose: no box here,
     -- not in /gm help or the README. /gm contexts on brings it back.
   }
-  local dollReset = Btn(s, "GearMeterOptDollReset", "Reset character pane position", 220, function() f.Run("doll reset") end)
+  local dollReset = Btn(s, "GearMeterOptDollReset", "Reset character pane position", 220, function() f.Run("doll reset") end, 30)
 
   local function Row(label, name, w, scoring, get, commit)
     return { lbl = Lbl(s, label, nil, 290), box = Box(s, name, w, get, commit), scoring = scoring }
   end
+  -- a slider row: the same shape as a box row (lbl, scoring, get) with the slider in r.box and its value beside it
+  local function SliderRow(label, name, scoring, lo, hi, step, get, cmd)
+    local sl = CreateFrame("Slider", name, s, "OptionsSliderTemplate")
+    sl:SetSize(150, 16); sl:SetMinMaxValues(lo, hi); sl:SetValueStep(step)
+    if sl.SetObeyStepOnDrag then sl:SetObeyStepOnDrag(true) end
+    for _, k in ipairs({ "Low", "High", "Text" }) do
+      local fs = _G[name .. k]; if fs and fs.Hide then fs:Hide() end
+    end
+    local val = Lbl(s, "", "GameFontNormalSmall", 50)
+    sl.get, sl.val = get, val
+    sl:SetScript("OnValueChanged", function(self, v)
+      v = math.floor(v / step + 0.5) * step
+      val:SetText(Fmt(v))
+      if not self.syncing then f.Run(cmd .. " " .. Fmt(v)) end
+    end)
+    return { lbl = Lbl(s, label, nil, 290), box = sl, scoring = scoring, slider = true }
+  end
   local setRow
   local rows = {
-    Row("Mark bag upgrades of at least (% of score)", "GearMeterOptThreshold", 70, false,
-      function() return Fmt(DB.bagThreshold or 1) end, NumCommit("threshold")),
-    Row("Tank score: % survival (rest is threat)", "GearMeterOptTank", 70, true,
-      function() local _, p = ActiveProfile(); return p and Fmt(DB.tankSurvival or p.mix or 50) or "" end, NumCommit("tank")),
+    SliderRow("Mark bag upgrades of at least (% of score)", "GearMeterOptThreshold", false, 0, 20, 0.5,
+      function() return DB.bagThreshold or 1 end, "threshold"),
+    SliderRow("Tank score: % survival (rest is threat)", "GearMeterOptTank", true, 0, 100, 5,
+      function() local _, p = ActiveProfile(); return p and (DB.tankSurvival or p.mix or 50) or 0 end, "tank"),
   }
   -- the box shows your own choice, else the set picked by name; leaving the picked name
   -- as it is must not turn it into a manual choice
@@ -6871,15 +6892,41 @@ local function BuildWindow()
     end
     return g
   end
+  -- a dropdown: a button showing the current choice, a menu of option buttons under it. Each option runs
+  -- its command and closes the menu (f.Run refreshes the window, which redraws the button text).
+  f.dropAll = {}
+  local function Drop(label, name, scoring, w, specs)
+    local d = { lbl = Lbl(s, label, nil, 290), scoring = scoring, w = w, opts = {}, open = false, all = f.dropAll }
+    f.dropAll[#f.dropAll + 1] = d
+    d.btn = Btn(s, name, "", w, function()
+      local was = d.open
+      for _, o in ipairs(d.all) do o.open = false end -- one menu at a time
+      d.open = not was; SafeCall("window", RefreshWindow)
+    end, 24)
+    d.menu = CreateFrame("Frame", nil, s, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    d.menu:SetFrameStrata("DIALOG"); d.menu:SetSize(w + 8, #specs * 24 + 8)
+    if d.menu.SetBackdrop then d.menu:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+      edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+      d.menu:SetBackdropColor(0, 0, 0, 1)
+    end
+    d.menu:Hide()
+    for i, sp in ipairs(specs) do
+      local b = Btn(d.menu, sp[1], sp[2], w, function() d.open = false; f.Run(sp[3]) end, 22)
+      b:SetPoint("TOPLEFT", d.menu, "TOPLEFT", 4, -4 - (i - 1) * 24)
+      b.opt, b.label = sp[4], sp[2]
+      d.opts[i] = b
+    end
+    return d
+  end
   local profSpecs = { { "GearMeterOptProfile_auto", "Auto", "profile auto", "auto" } }
   for _, k in ipairs(ClassProfiles()) do
     profSpecs[#profSpecs + 1] = { "GearMeterOptProfile_" .. k, PROFILES[k].name, "profile " .. k, k }
   end
-  local gProf = Group("Profile (which spec scores your gear)", true, 176, 3, profSpecs)
+  local gProf = Drop("Profile (which spec scores your gear)", "GearMeterOptProfile", true, 200, profSpecs)
   local gGear = Group("Score items for", true, 130, 4, {
     { "GearMeterOptGear_auto", "Auto", "gear auto", "auto" }, { "GearMeterOptGear_solo", "Solo", "gear solo", "solo" },
     { "GearMeterOptGear_dungeon", "Dungeons", "gear dungeon", "dungeon" }, { "GearMeterOptGear_raid", "Raids", "gear raid", "raid" } })
-  local gMana = Group("How much mana matters", false, 130, 4, {
+  local gMana = Drop("How much mana matters", "GearMeterOptMana", false, 200, {
     { "GearMeterOptMana_auto", "Auto", "mana auto", "auto" }, { "GearMeterOptMana_low", "Low", "mana low", "low" },
     { "GearMeterOptMana_med", "Medium", "mana med", "med" }, { "GearMeterOptMana_high", "High", "mana high", "high" } })
   -- vertical rhythm of the Settings tab: a row of checkboxes or boxes, a row of buttons, and the
@@ -6895,6 +6942,19 @@ local function BuildWindow()
       Pos(s, b, 4 + ((i - 1) % g.per) * (g.w + 4), y - math.floor((i - 1) / g.per) * SP.button)
     end
     return y - math.ceil(#g.btns / g.per) * SP.button
+  end
+  -- lays a dropdown row out: heading on the left, the button at x=300, the open menu under it
+  local function PlaceDrop(d, show, y)
+    d.lbl:SetShown(show); d.btn:SetShown(show)
+    d.menu:SetShown(show and d.open)
+    if not show then return y end
+    y = y - SP.section
+    Pos(s, d.lbl, 4, y - 4); Pos(s, d.btn, 300, y)
+    if d.open then
+      Pos(s, d.menu, 296, y - 26)
+      f.menuBottom = -(y - 26) + #d.opts * 24 + 8
+    end
+    return y - SP.row
   end
   local function Light(b, on) if on then b:LockHighlight() else b:UnlockHighlight() end end
 
@@ -6916,13 +6976,13 @@ local function BuildWindow()
   bagHelp:SetScript("OnLeave", function() GameTooltip:Hide() end)
   local note = Lbl(s, GRAY .. "Type /gm help for all commands.|r")
 
-  -- danger zone: each button only asks; the command runs when the player accepts
-  local RED = "|cffe3725f"
+  -- danger zone: a checkbox (off every time the window opens, never saved) reveals the buttons;
+  -- each button only asks, and the command runs when the player accepts
   f.dangerOpen = false
-  local dangerToggle = Btn(s, "GearMeterOptDangerToggle", "", 200, function()
-    f.dangerOpen = not f.dangerOpen
+  local dangerCheck = Check("GearMeterOptDanger", "Danger Zone", function() return f.dangerOpen end, function(v)
+    f.dangerOpen = v
     SafeCall("window", RefreshWindow)
-  end)
+  end, "Shows the buttons that delete data: your combat measurements and your manual stat weights. Each one asks you to confirm first.")
   local function ProfName() local _, p = ActiveProfile(); return p and p.name or "this profile" end
   local dangers = {
     { "GearMeterOptDangerCalChar", "Clear this character's measurements", "log reset", function()
@@ -6934,9 +6994,9 @@ local function BuildWindow()
   }
   local dangerBtns = {}
   for i, d in ipairs(dangers) do
-    dangerBtns[i] = Btn(s, d[1], RED .. d[2] .. "|r", 300, function()
+    dangerBtns[i] = Btn(s, d[1], d[2], 300, function()
       Confirm(d[4](), function() f.Run(d[3]) end)
-    end)
+    end, 30)
   end
 
   f.SyncSettings = function(key, prof)
@@ -6960,20 +7020,28 @@ local function BuildWindow()
     for _, r in ipairs(rows) do
       local show = prof ~= nil or not r.scoring
       r.lbl:SetShown(show); r.box:SetShown(show)
+      if r.slider and not show then r.box.val:Hide() end
       if show then
         -- a label that wraps (the equipment-set one) gets the room it needs
         local lh = r.lbl:GetStringHeight() or 12
         Pos(s, r.lbl, 4, y - 4); Pos(s, r.box, 300, y)
-        if not r.box:HasFocus() then r.box:SetText(r.box.get()) end
+        if r.slider then
+          r.box.syncing = true; r.box:SetValue(tonumber(r.box.get()) or 0); r.box.syncing = nil
+          r.box.val:SetText(Fmt(tonumber(r.box.get()) or 0)); r.box.val:SetShown(show)
+          Pos(s, r.box.val, 456, y - 2)
+        elseif not r.box:HasFocus() then r.box:SetText(r.box.get()) end
         y = y - math.max(SP.row, lh + 14)
       end
     end
-    y = PlaceGroup(gProf, prof ~= nil, y)
+    f.menuBottom = 0
+    y = PlaceDrop(gProf, prof ~= nil, y)
     if prof then
       local forced = DB.profiles[CharKey()]
-      for _, b in ipairs(gProf.btns) do
+      gProf.btn:SetText(prof.name)
+      for _, b in ipairs(gProf.opts) do
         b:SetText((b.opt == "auto" and not forced) and ("Auto: " .. prof.name) or b.label)
         Light(b, (b.opt == "auto" and not forced) or b.opt == forced)
+        if b.opt == (forced or "auto") then gProf.btn:SetText(b:GetText()) end
       end
     end
     y = PlaceGroup(gGear, prof ~= nil and DB.contexts and true or false, y)
@@ -6984,24 +7052,26 @@ local function BuildWindow()
         Light(b, (auto and b.opt == "auto") or (not auto and b.opt == g))
       end
     end
-    y = PlaceGroup(gMana, true, y)
+    y = PlaceDrop(gMana, true, y)
     local mc = DB.manaCare or 0.03
     local auto = DB.manaAuto ~= false
-    for _, b in ipairs(gMana.btns) do
-      Light(b, (b.opt == "auto" and auto) or (not auto and ((b.opt == "low" and mc <= 0.005)
-        or (b.opt == "med" and mc > 0.005 and mc <= 0.015) or (b.opt == "high" and mc > 0.015))))
+    for _, b in ipairs(gMana.opts) do
+      local on = (b.opt == "auto" and auto) or (not auto and ((b.opt == "low" and mc <= 0.005)
+        or (b.opt == "med" and mc > 0.005 and mc <= 0.015) or (b.opt == "high" and mc > 0.015)))
+      Light(b, on)
+      if on then gMana.btn:SetText(b.label) end
     end
     y = y - SP.section
-    Pos(s, dollReset, 4, y); y = y - 22 - SP.section
+    Pos(s, dollReset, 4, y); y = y - 30 - SP.section
     Pos(s, note, 4, y); y = y - note:GetStringHeight() - 10
-    Pos(s, dangerToggle, 4, y)
-    dangerToggle:SetText(RED .. (f.dangerOpen and "Danger zone (hide)" or "Danger zone (show)") .. "|r")
-    y = y - SP.button
+    Pos(s, dangerCheck, 0, y)
+    dangerCheck:SetChecked(f.dangerOpen and true or false)
+    y = y - SP.check
     for i, b in ipairs(dangerBtns) do
       b:SetShown(f.dangerOpen)
-      if f.dangerOpen then Pos(s, b, 20, y); y = y - SP.button end
+      if f.dangerOpen then Pos(s, b, 20, y); y = y - 34 end
     end
-    f.settingsH = -y + 4
+    f.settingsH = math.max(-y + 4, f.menuBottom + 4)
     s:SetHeight(f.settingsH)
   end
 
@@ -7082,7 +7152,7 @@ local function BuildWindow()
 
   f:Hide() -- new frames start visible; start hidden so the first /gm opens it
   f:SetScript("OnShow", function()
-    f.dangerOpen = false; f.weightsUnlocked = false -- risky controls start closed every time
+    f.dangerOpen = false; gProf.open, gMana.open = false, false; f.weightsUnlocked = false -- risky controls start closed every time
     SafeCall("window", RefreshWindow)
   end)
   win = f
