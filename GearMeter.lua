@@ -8450,13 +8450,6 @@ local function TalentValue(name, v)
 end
 local COL = { gold = "e6c36a", green = "4fbf5f", orange = "e08a3a", blue = "4a9eff", red = "c0473a", gray = "7a715f", teal = "3fb8a8", purple = "9b7fd4" }
 local function Pct(x) return math.floor(x * 100 + 0.5) end
-local function CapBar(label, now, cap)
-  if cap <= 0 then return nil end
-  local done = now >= cap - 0.005
-  return string.format("@@bar~%s~%.3f~%s~%s", label, now / cap, done and COL.green or COL.blue,
-    done and string.format("|cff7fe08acapped|r (%.1f%%)", cap) or string.format("%.1f / %.1f%%", now, cap))
-end
-
 local TabCharacter
 do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLAUDE.md)
   -- measured: lines from Cal.DamageSplit (Cal is declared below this block, so the caller passes them)
