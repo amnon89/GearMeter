@@ -40,7 +40,7 @@ def section(body, heading):
     or a plain line 'X' / 'X:', any case, with an optional '(hint)' and ':' after it. The section
     ends at the next heading of any of those forms, or at a blank line followed by non-list text."""
     h = re.escape(heading)
-    start = re.compile(r"^\s*(?:\*\*" + h + r"\*\*|#{1,6}[ \t]*\*{0,2}" + h + r"\*{0,2}(?=[ \t(:]|$)|" + h +
+    start = re.compile(r"^\s*(?:\*\*" + h + r":?\*\*|#{1,6}[ \t]*\*{0,2}" + h + r"\*{0,2}(?=[ \t(:]|$)|" + h +
                        r"(?=[ \t]*[(:]|[ \t]*$))[ \t]*(?:\([^)\n]*\))?[ \t]*:?(.*)$", re.I)
     out, found, gap = [], False, False
     for line in (body or "").splitlines():
