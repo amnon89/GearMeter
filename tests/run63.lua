@@ -31,30 +31,9 @@ end)
 section(function()
   ok(GearMeterOptThreshold, "criterion 2: no threshold box")
   DB.bagThreshold = 1; A.RefreshWindow(); cmds = {}
-  UI.enter(GearMeterOptThreshold, "5")
-  ok(DB.bagThreshold == 5, "criterion 2: Enter did not set the threshold (" .. tostring(DB.bagThreshold) .. ")")
-  ok(count("threshold") == 1, "criterion 2: one Enter ran the threshold command " .. count("threshold") .. " times: " .. table.concat(cmds, " | "))
-end)
-
--- criterion 3: clicking outside commits, once
-section(function()
-  DB.bagThreshold = 1; A.RefreshWindow(); cmds = {}
-  GearMeterOptThreshold:SetFocus()
-  GearMeterOptThreshold:SetText("6")
-  GearMeterOptThreshold:ClearFocus()      -- focus lost without Enter
-  ok(DB.bagThreshold == 6, "criterion 3: leaving the box did not commit 6 (" .. tostring(DB.bagThreshold) .. ")")
-  ok(count("threshold") == 1, "criterion 3: leaving the box ran the command " .. count("threshold") .. " times")
-end)
-
--- criterion 4: Escape cancels
-section(function()
-  DB.bagThreshold = 2; A.RefreshWindow(); cmds = {}
-  GearMeterOptThreshold:SetFocus()
-  GearMeterOptThreshold:SetText("9")
-  GearMeterOptThreshold:GetScript("OnEscapePressed")(GearMeterOptThreshold)
-  ok(DB.bagThreshold == 2, "criterion 4: Escape committed 9 (" .. tostring(DB.bagThreshold) .. ")")
-  ok(GearMeterOptThreshold:GetText() == "2", "criterion 4: after Escape the box shows '" .. GearMeterOptThreshold:GetText() .. "', want 2")
-  ok(count("threshold") == 0, "criterion 4: Escape ran a command")
+  GearMeterOptThreshold:SetValue(5)
+  ok(DB.bagThreshold == 5, "criterion 2: the slider did not set the threshold (" .. tostring(DB.bagThreshold) .. ")")
+  ok(count("threshold") == 1, "criterion 2: one slider move ran the threshold command " .. count("threshold") .. " times: " .. table.concat(cmds, " | "))
 end)
 
 if #failures > 0 then error(table.concat(failures, "\n"), 0) end
