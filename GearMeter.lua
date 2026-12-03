@@ -2472,12 +2472,20 @@ PROFILES.bear = {
       if ok and type(v) == "number" and v > 0 then hpPerSta = v end
     end
     local staHP = hpPerSta * (1 + K.hotw * c.t("Heart of the Wild")) * (c.race == "Tauren" and 1.05 or 1)
-    local hp = math.max(c.hp or 0, 100)
-    local mob = L + (L >= 60 and 3 or 2)
     local mul = P.formMul(L)
-    -- out of form the sheet's armor is the caster's: scale it to what Bear Form would show
+    -- Known to be out of form (caster, Cat): the sheet is the caster's, so scale armor and health
+    -- to what Bear Form would show (Heart of the Wild's Stamina is most of the health it adds).
+    -- A form the game won't tell is taken as the sheet as it is.
+    local f = P.Form()
+    local out = (f == "cat" or f == "other") and mul > 1
+    local hp = math.max(c.hp or 0, 100) * (out and (1 + K.hotw * c.t("Heart of the Wild")) or 1)
+    local mob = L + (L >= 60 and 3 or 2)
     local armor = math.max(c.armor or 0, 0)
-    if P.Form() ~= "bear" then armor = armor * mul end
+    if out then
+      armor = armor * mul
+    elseif c.gear and c.gearDelta and mul > 1 then
+      armor = math.max(0, armor + (mul - 1) * (c.gearDelta.armor or 0))   -- a set's item armor, in form
+    end
     local dr0, dr1 = ArmorDR(armor, mob), ArmorDR(armor + 100, mob)
     local phys = 0.9
     local armorW = phys * (dr1 - dr0) / 100 / (1 - dr0)
