@@ -312,6 +312,12 @@ section("9 (no talents, level 10; tabs)", function()
   local okC, tab = pcall(A.TabCharacter, k60, p60, false, c60, D60, hc, ec)
   ok(okC and type(tab) == "string" and tab:find("Melee:", 1, true) and tab:find("Your shots:", 1, true),
     "Character tab should show the shots/melee split: " .. tostring(tab))
+  ok(tab:find("Ranged AP=", 1, true), "Character tab chips should show ranged AP")
+  ok(A.Why("agi", p60, c60):find("2 ranged AP", 1, true), "Agility reason should say it gives 2 ranged AP: " .. A.Why("agi", p60, c60))
+  local da = A.Describe("agi", { agi = 10 }, {}, c60, p60)
+  local di = A.Describe("int", { int = 10 }, {}, c60, p60)
+  ok(da:find("+20 ranged AP", 1, true) and di:find("melee and ranged AP", 1, true),
+    "breakdown should give Agility's ranged AP and Careful Aim's both APs: " .. da .. " / " .. di)
   ok(#A.Errs() == errs0, "errors were logged: " .. tostring(A.Errs()[#A.Errs()]))
 end)
 
