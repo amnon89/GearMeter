@@ -3656,7 +3656,7 @@ local function CompareItem(link, forceKey)
   local c, w, D, hitCap, expCap, usedSet = CharFor(key, prof)
   local gear = c.gear
 
-  local best, bestParts, bestWornParts, bestWornLink, bestWorn, bestSlot, bestOnYou
+  local best, bestParts, bestWornParts, bestWornLink, bestWorn, bestSlot, bestOnYou, bestC
   local candKey = ItemStringNoEnchant(link)
   -- a ring, trinket or one-hander that is the set's item for one slot only ever replaces
   -- what is in that slot: in the other one the set already counts it
@@ -3697,7 +3697,7 @@ local function CompareItem(link, forceKey)
     end
     local d = vNew - vOld
     if not best or d > best then
-      best, bestParts, bestWornParts, bestWornLink, bestWorn, bestSlot, bestOnYou = d, pNew, pOld, wornLink, worn, slot, onYou
+      best, bestParts, bestWornParts, bestWornLink, bestWorn, bestSlot, bestOnYou, bestC = d, pNew, pOld, wornLink, worn, slot, onYou, cs
     end
   end
   -- Layout comparison. Taking a one-hander or an off-hand while a two-hander is in your
@@ -3732,7 +3732,7 @@ local function CompareItem(link, forceKey)
       -- no weapon. It is the fallback only when nothing can partner the item.
       local aloneNew = Pair.Stats((kind == "oh") and nil or cand, (kind == "oh") and cand or nil)
       local aN, aParts = ItemValue(aloneNew, oldC, c, w, prof, 16, hitCap, expCap)
-      best, bestParts, bestWornParts, bestWornLink, bestWorn, bestOnYou = aN - vOld, aParts, pOldL, mhLink, mhSt, nil
+      best, bestParts, bestWornParts, bestWornLink, bestWorn, bestOnYou, bestC = aN - vOld, aParts, pOldL, mhLink, mhSt, nil, c
       -- the breakdown lines describe the whole layout against the whole layout; comparing
       -- the hovered item alone would label a -8.4 weapon DPS change as -23.7
       descCand, bestWorn = aloneNew, oldC
@@ -3750,7 +3750,9 @@ local function CompareItem(link, forceKey)
   local tooLow = cand._req and cand._req > c.level
   return {
     best = best, pct = best / D * 100, D = D, parts = bestParts, wornParts = bestWornParts,
-    wornLink = bestWornLink, worn = bestWorn, cand = cand, c = c, prof = prof,
+    -- c is the character the score was taken against (rebased for onYou), so the breakdown's
+    -- "x% of your cap" lines match the number above them
+    wornLink = bestWornLink, worn = bestWorn, cand = cand, c = bestC or c, prof = prof,
     wearNote = wearNote, tooLow = tooLow, slot = bestSlot, set = usedSet, pair = pairInfo,
     descCand = descCand, onYou = bestOnYou,
   }
