@@ -6061,7 +6061,7 @@ do
 end
 
 ------------------------------------------------------------------------
--- Upgrade emote (#135): a public /e when you loot, or equip for the first time, an item
+-- Upgrade emote (#135): a public /e when you loot (or take from the mailbox, #156), or equip for the first time, an item
 -- that beats the equipped one by at least DB.upgradeEmoteMin %. The pct is the tooltip's
 -- (CompareItem for loot, the equip diff's entry for an equip, both on the active profile).
 -- SendChatMessage "EMOTE" is not hardware-protected (only SAY/YELL/CHANNEL are, outdoors),
@@ -6153,17 +6153,16 @@ do
     end
   end
 
+  -- shared by loot lines and mail: score `link` against what's worn and emote an upgrade.
   -- retried: an item the client hasn't loaded yet gets one second try
-  function Equip.EmoteLoot(msg, retried)
-    if not DB or DB.upgradeEmote == false then return end
-    local link = Equip.LootLink(msg)
-    if not link then return end
+  function Equip.EmoteItem(link, retried)
+    if not DB or DB.upgradeEmote == false or not link then return end
     local r, why = CompareItem(link)
     if not r then
       -- an uncached item fails CheckItem's GetItemInfo first and comes back "silent"
       local okI, info = pcall((C_Item and C_Item.GetItemInfo) or GetItemInfo, link)
       if (why == "notloaded" or not okI or not info) and not retried and C_Timer and C_Timer.After then
-        C_Timer.After(1, function() SafeCall("emote", Equip.EmoteLoot, msg, true) end)
+        C_Timer.After(1, function() SafeCall("emote", Equip.EmoteItem, link, true) end)
       end
       return
     end
@@ -6172,6 +6171,55 @@ do
     -- the drop already had its emote: putting it on later is not news
     if sent then local id = tonumber(link:match("item:(%d+)")); if id then Equip.Seen()[id] = true end end
     return sent
+  end
+
+  function Equip.EmoteLoot(msg)
+    if not DB or DB.upgradeEmote == false then return end
+    return Equip.EmoteItem(Equip.LootLink(msg))
+  end
+
+  -- Mail (#156): taking an attachment fires no loot line. Capture the link before the item
+  -- leaves the mail, then score it once it is in the bags. A bag count that did not rise
+  -- (declined COD, full bags) means it was never taken.
+  local function itemCount(link)
+    return GetItemCount and GetItemCount(link) or nil
+  end
+  function Equip.MailTake(index, attach, all)
+    if not DB or DB.upgradeEmote == false or not GetInboxItemLink or not (C_Timer and C_Timer.After) then return end
+    Equip.mailPending = Equip.mailPending or {}
+    local first, last = attach or 1, attach or 1
+    if all then first, last = 1, 12 end
+    for a = first, last do
+      local link = GetInboxItemLink(index, a)
+      if link and link:find("item:", 1, true) then
+        local id = tonumber(link:match("item:(%d+)"))
+        if id and not Equip.mailPending[id] then
+          Equip.mailPending[id] = true
+          local before = itemCount(link)
+          -- the server may take a few seconds to deliver: look up to 3 times, 1.5 s apart
+          local tries = 0
+          local function look()
+            tries = tries + 1
+            local now = itemCount(link)
+            if before and now and now <= before then
+              if tries < 3 then C_Timer.After(1.5, look) else Equip.mailPending[id] = nil end
+              return
+            end
+            Equip.mailPending[id] = nil
+            SafeCall("emote", Equip.EmoteItem, link)
+          end
+          C_Timer.After(1.5, look)
+        end
+      end
+    end
+  end
+  if hooksecurefunc then
+    if TakeInboxItem then
+      hooksecurefunc("TakeInboxItem", function(i, a) SafeCall("emote", Equip.MailTake, i, a) end)
+    end
+    if AutoLootMailItem then
+      hooksecurefunc("AutoLootMailItem", function(i) SafeCall("emote", Equip.MailTake, i, nil, true) end)
+    end
   end
 
   local function idOf(link) return link and tonumber(link:match("item:(%d+)")) end
