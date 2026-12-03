@@ -12,6 +12,7 @@
         GearMeter.lua
         GearMeter.toc
         Media\GearMeter-icon.tga
+        Media\GearMeter-minimap.tga
         manifest.json                      addon = the folder it came from
 
   A backup records which addon folder it belongs to (manifest.addon; older
@@ -29,7 +30,7 @@
 #>
 
 $Script:AddonName       = 'GearMeter'
-$Script:ShippedFiles = @('GearMeter.lua', 'GearMeter.toc', 'Media/GearMeter-icon.tga')
+$Script:ShippedFiles = @('GearMeter.lua', 'GearMeter.toc', 'Media/GearMeter-icon.tga', 'Media/GearMeter-minimap.tga')
 
 # Shipped files for an addon folder name.
 function Get-ShippedFilesFor([string]$Addon) {

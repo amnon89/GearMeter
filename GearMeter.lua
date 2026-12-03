@@ -10521,7 +10521,7 @@ local MANA = { low = 0.005, med = 0.015, medium = 0.015, high = 0.03 }
 -- Minimap button (uses LibDBIcon when another addon provides it, so minimap
 -- button collectors can gather it; otherwise draws its own)
 ------------------------------------------------------------------------
-local MINIMAP_ICON = "Interface\\AddOns\\GearMeter\\Media\\GearMeter-icon"
+local MINIMAP_ICON = "Interface\\AddOns\\GearMeter\\Media\\GearMeter-minimap"
 local minimapBtn, minimapLib
 
 local function MinimapTooltip(tt)
