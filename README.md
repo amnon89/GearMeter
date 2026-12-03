@@ -12,7 +12,7 @@ Gear comparison for **WoW Forever**. Hover any item and GearMeter tells you whet
 **Score** turns every stat into one number so different stats can be added up: 1 score = 1 Attack Power for melee specs, 1 spell power for casters. The % shown is the item's share of your total score. Hold **Shift** while hovering to see what each stat difference is worth.
 
 ## Supported specs
-Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery and Survival Hunter, Fury and Protection Warrior, Arcane, Fire and Frost Mage, Discipline, Holy and Shadow Priest, Holy and Retribution Paladin, Enhancement tank, shaman Healing.
+Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery and Survival Hunter, Fury and Protection Warrior, Arcane, Fire and Frost Mage, Discipline, Holy and Shadow Priest, Holy and Retribution Paladin, Restoration Druid, Enhancement tank, shaman Healing.
 Racial passives that change stat values are counted automatically (Dwarf hit, Human Spirit, Gnome mana, Orc pet damage).
 The profile is picked automatically from your class and the talent tree with the most points. Change it with `/gm profile <name>`.
 
@@ -190,6 +190,13 @@ Chosen automatically with most points in Retribution (12/8/31 and the like) or w
 - Crit: seals, Judgement and swings crit for 200%. Vengeance makes crit worth more while its stacks build: short fights and low crit.
 - Intellect, Spirit and mp5 are priced over how long one mana bar lasts (a 3 minute boss at 60, a few short fights below it).
 - Not modeled: Blessing of Kings (Strength reads 2.2 Attack Power, not 2.4), armor penetration, Seal of the Crusader.
+
+## Restoration Druid
+Chosen automatically with most points in Restoration (11/0/40, 18/0/33 and the like), or `/gm profile restodruid`. 10 points = 1% of your score; heals never miss, so hit and expertise score 0, and spell damage on its own scores nothing. Checked against SixtySim's Restoration weights (1 boss, 3 min): with SixtySim's own mana pressure and no overhealing, Spirit, Intellect and crit land within 15% in the same order (mp5 > Spirit > Intellect > healing power > crit).
+- Your heals: Healing Touch (rank 10 on a raid boss), Regrowth, Swiftmend and Rejuvenation, about 58/17/13/12 on a raid boss (SixtySim's mix); in a dungeon Rejuvenation on the group, Wild Growth and some Tranquility join in. Heal-over-time ticks crit in Forever. Once the game's meter has seen your heals, your own mix takes over.
+- Spirit is your best mana stat: Bloom heals for your Spirit whenever a Rejuvenation or Regrowth runs out, Living Spirit adds 15%, Reflection keeps half its regen while you cast, and Innervate is 5x Spirit regen for 20 sec.
+- Intellect, Spirit and mp5 are priced over how long one mana bar lasts: a 3 minute boss at 60, a few short fights below it (`/gm contexts on` and `/gm gear solo|dungeon|raid` pick the fight).
+- At 60 against a raid boss, per point of healing power at `/gm mana high`: mp5 about 1.1, Spirit 0.9, haste rating 0.65, Intellect 0.6, crit rating 0.5, Stamina 0.3.
 
 ## Picking a profile, and seeing all of them at once
 - **Shift-click the minimap button** for a menu of every profile your class has, plus Auto. The icon's tooltip lists all its clicks.
