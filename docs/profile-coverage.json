@@ -116,7 +116,7 @@
       "split": "shares Cat's DPS/threat priority but adds a mitigation layer: Armor (75% cap at 17,265 vs level 63) > Defense (440?) > Sta > Agi > Dodge; expertise up to 14% when tanking",
       "evidence": ["https://www.icy-veins.com/wow-forever/feral-druid-melee-dps-and-tank-pve-guide", "https://www.icy-veins.com/wow-forever/pve-tier-list-tank-specs"],
       "notes": "No block or parry; Primal Bite, Lacerate. 2.5s attack speed in Bear. Tier lists B/A/C." },
-    { "model": "restodruid", "class": "DRUID", "role": "healer", "trees": ["Restoration"], "detect": "most points in Restoration", "status": "missing", "confidence": "medium",
+    { "model": "restodruid", "class": "DRUID", "role": "healer", "trees": ["Restoration"], "detect": "most points in Restoration", "status": "exists", "existingKey": "restodruid", "confidence": "medium",
       "evidence": ["https://www.icy-veins.com/wow-forever/restoration-druid-healer-pve-guide", "https://www.warcrafttavern.com/forever/guides/restoration-druid/"],
       "notes": "Rated medium-high: dedicated guide but no sim. HoTs stack and crit; Wild Growth, Bloom, Living Spirit. Late talent removals; more changes expected." }
   ],
