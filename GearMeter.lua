@@ -3224,13 +3224,14 @@ PROFILES.retribution = {
     exo   = { w = 0,    crit = 0.5, tbl = "s", L = 20, B = 1245 },
     shock = { w = 0,    crit = 0.5, tbl = "s", L = 1,  B = 700 },
   },
-  -- the game meter's spell names -> parts; anything else (trinkets, oils, Windfury) is "other"
+  -- the game meter's spell names -> parts; anything else (trinkets, oils) is "other"
   NAMES = {
     ["Auto Attack"] = "white", ["Melee"] = "white", ["Attack"] = "white", ["Melee Attack"] = "white",
     ["Seal of Command"] = "soc", ["Seal of Righteousness"] = "sor", ["Seal of Fury"] = "fury",
     ["Judgement"] = "jud", ["Judgement of Command"] = "jud", ["Judgement of Righteousness"] = "jud",
     ["Judgement of Fury"] = "jud", ["Holy Strike"] = "hs", ["Consecration"] = "cons",
     ["Hammer of Wrath"] = "how", ["Exorcism"] = "exo", ["Holy Wrath"] = "exo", ["Holy Shock"] = "shock",
+    ["Windfury Attack"] = "white",   -- Windfury Totem's extra swings (SixtySim counts them with white)
   },
   K = {
     fast = 2.4,        -- main hand faster than this (sec): the righteous branch (SixtySim's 2.0 Pummeler)
@@ -3346,9 +3347,20 @@ PROFILES.retribution = {
   weights = function(c, manaW)
     local P = PROFILES.retribution
     local L = c.level or 60
-    if not c.speed and UnitAttackSpeed then
-      local ok, v = pcall(UnitAttackSpeed, "player")
-      if ok and not (issecretvalue and issecretvalue(v)) and type(v) == "number" and v > 0 then c.speed = v end
+    -- the swing speed the game reports is hasted (Pummeler, Flurry): read it out of combat only and
+    -- keep the last clean reading for combat, so a haste buff doesn't flip the branch mid-fight
+    if not c.speed then
+      local fight = (InCombatLockdown and InCombatLockdown()) or (UnitAffectingCombat and UnitAffectingCombat("player"))
+      if UnitAttackSpeed and not fight then
+        local ok, v = pcall(UnitAttackSpeed, "player")
+        if ok and not (issecretvalue and issecretvalue(v)) and type(v) == "number" and v > 0 then P._speed = v end
+      end
+      c.speed = P._speed
+    end
+    -- scoring another set: Champion of the Light's share of that set's Intellect is spell damage too
+    if c.gearDelta and c.gearDelta.int and not c.cotlDone then
+      c.sp = math.max(0, (c.sp or 0) + 0.12 * c.t("Champion of the Light") * c.gearDelta.int)
+      c.cotlDone = true
     end
     local e = P.encounter(c)
     local br = P.branch(c)
@@ -3418,6 +3430,9 @@ PROFILES.retribution = {
       soft = soft, spAP = spAP, D = D, venge = v0 }
   end,
   talentHit = function(c) return c.t("Precision") end,   -- Protection tier: +1% hit a rank
+  -- Champion of the Light: Intellect as spell damage, for the Weights tab and item lines
+  intSP = function(c) return 0.12 * c.t("Champion of the Light") end,
+  intSPName = "Champion of the Light",
 }
 
 for k, p in pairs(PROFILES) do p.key = k end
@@ -3952,6 +3967,7 @@ local function Describe(k, a, b, c, prof)
   elseif k == "int" then
     local parts = {}
     if prof.intAP and prof.intAP(c) > 0 then parts[#parts + 1] = string.format("%+d %s", math.floor(n * prof.intAP(c) + 0.5), prof.apLabel or "AP") end
+    if prof.intSP and prof.intSP(c) > 0 then parts[#parts + 1] = string.format("%+d spell damage", math.floor(n * prof.intSP(c) + 0.5)) end
     parts[#parts + 1] = string.format("%+d mana", n * 15)
     if prof.intCrit and prof.unit == "spell power" then parts[#parts + 1] = string.format("%+.2f%% spell crit", n / prof.intCrit) end
     return string.format("%+d Intellect (%s)", n, table.concat(parts, ", "))
@@ -5661,6 +5677,7 @@ local function Why(k, prof, c, hitCap, expCap)
   end
   if k == "int" then
     local ap = prof.intAP and prof.intAP(c) > 0 and (" + Attack Power (" .. (prof.intAPName or "talent") .. ")") or ""
+    if prof.intSP and prof.intSP(c) > 0 then ap = ap .. " + spell damage (" .. (prof.intSPName or "talent") .. ")" end
     return "mana" .. ap .. ((prof.intCrit and prof.unit == "spell power") and " + spell crit" or "")
   end
   if k == "ap" then

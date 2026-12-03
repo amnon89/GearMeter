@@ -175,6 +175,23 @@ section("4 (branch)", function()
   c.speed = 2.0
   local _, _, xm2 = prof.weights(c, 0.005)
   ok(xm2.branch == "command", "measured Seal of Command damage wins over a fast weapon")
+  -- review: a haste buff in combat (Pummeler: 3.5 sec reads 2.33) must not flip a Seal of Command
+  -- paladin to the righteous branch; the last out-of-combat reading stands
+  setup(60, REF, { speed = 3.5 })
+  weigh()
+  SPEED = 2.33
+  InCombatLockdown = function() return true end
+  local _, _, xh = weigh()
+  InCombatLockdown = nil
+  ok(xh.branch == "command", "hasted swing in combat: still command, got " .. tostring(xh.branch))
+  local _, _, xo = weigh()
+  ok(xo.branch == "righteous", "the same speed out of combat (a fast weapon): righteous")
+  -- Windfury Totem's swings are white damage, not "other"
+  setup(60, REF)
+  local _, _, _, cw, pw = weigh()
+  cw.cal = { ctx = "raid", b = 1, fightLen = 180, srcShare = { ["Seal of Command"] = 0.3, ["Auto Attack"] = 0.4, ["Windfury Attack"] = 0.1, ["Holy Strike"] = 0.2 } }
+  local _, _, xw = pw.weights(cw, 0.005)
+  ok(math.abs(xw.shares.white - 0.5) < 1e-9 and (xw.shares.other or 0) == 0, "Windfury Attack counts as white damage")
 end)
 
 -- 5: level 30 solo, Seal of Command leveling build
@@ -266,6 +283,16 @@ section("8 (Vengeance, finite, tabs)", function()
   local okS, w3 = pcall(prof2.weights, c3, 0.005)
   issecretvalue = old
   ok(okS and finite(w3.str), "secret weapon speed: weights still computed")
+  -- Intellect's explanation and item line name Champion of the Light's spell damage
+  setup(60, REF)
+  local kw, pw2 = A.ActiveProfile()
+  local cw2 = A.GetChar(pw2)
+  ok(A.Why("int", pw2, cw2):find("spell damage %(Champion of the Light%)"), "Why(int) names Champion of the Light: " .. tostring(A.Why("int", pw2, cw2)))
+  -- scoring another set: its Intellect adds Champion of the Light spell damage to the sheet
+  local c5 = { level = 60, ap = 1500, wdps = 70, sp = 100, crit = 20, hitNow = 3, expNow = 0, speed = 3.5,
+    gearDelta = { int = 100 }, t = function(nm) return REF[nm] or 0 end }
+  pw2.weights(c5, 0.005); pw2.weights(c5, 0.005)
+  ok(math.abs(c5.sp - 160) < 1e-9, "set with +100 Intellect: +60 spell damage, once, got " .. c5.sp)
   -- tabs open
   setup(60, REF)
   local key, prof3 = A.ActiveProfile()
