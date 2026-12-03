@@ -111,6 +111,8 @@ local function uiMock()
     if k:match("^%u") then return function() end end
     return nil
   end
+  function Frame.SetGradientAlpha(self, ...) self.__gradient = { ... } end
+  function Frame.SetBackdrop(self, b) self.__backdrop = b end
   function Frame.SetTexture(self, t) self.__texture = t end
   function Frame.GetTexture(self) return self.__texture end
   function Frame.SetHyperlinksEnabled(self, v) self.__hl = v and true or false end

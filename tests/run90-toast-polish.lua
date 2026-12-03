@@ -39,21 +39,21 @@ E[10] = plain; E[6] = belt
 ok(Q.last == nil, "a swap is already recorded")
 UI.slash("toast unlock")
 local t = f.title:GetText()
-ok(t:find("|Hitem:", 1, true) and t:find("replaces", 1, true), "preview lacks links: " .. t)
+ok(t:find("|Hitem:", 1, true) and f.repl:GetText() == "replaces" and f.old:GetText():find("|Hitem:", 1, true), "preview lacks links: " .. t)
 ok(not t:find("(empty)", 1, true), "preview shows (empty): " .. t)
 ok(t:find(plain, 1, true) or t:find(belt, 1, true), "preview does not use an equipped link: " .. t)
+ok(f.old:GetText() ~= t, "old line repeats the new item")
 UI.slash("toast lock")
 
--- icon
-ok(f.icon, "toast has no icon texture")
-ok(tostring(f.icon:GetTexture()):find("GearMeter-icon", 1, true), "icon texture: " .. tostring(f.icon:GetTexture()))
+-- icon dropped (#208)
+ok(not f.icon, "toast still has an icon texture")
 
 -- real swap: title holds both links; the frame takes hyperlink events and stays a plain Frame
 E[10] = plain; Q.Snapshot(); E[10] = big
 local rec = Q.Flush()
 ok(rec and f:IsShown(), "no toast after a swap")
 t = f.title:GetText()
-ok(t:find(big, 1, true) and t:find(plain, 1, true), "title lacks both item links: " .. t)
+ok(t == big and f.old:GetText() == plain, "new/old lines wrong: " .. t .. " / " .. tostring(f.old:GetText()))
 ok(f.__hl, "toast does not take hyperlinks")
 ok(f.__kind == "Frame", "toast is not a plain Frame")
 f:GetScript("OnHyperlinkEnter")(f, "item:7758:0")
