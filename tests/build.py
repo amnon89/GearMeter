@@ -11,7 +11,7 @@ function __EC_ALL() return { Cal=Cal, PROFILES=PROFILES, ItemValue=ItemValue, Pa
   Errs=function() return errLog end, DollData=Doll.Data, HandleSlash=HandleSlash, ActiveProfile=ActiveProfile,
   GetChar=GetChar, Weights=Weights, Caps=Caps, TabCharacter=TabCharacter, ExplainItem=ExplainItem, Why=Why,
   Invalidate=InvalidateUpgrades, SetTab=function(i) currentTab=i end, ToggleWindow=ToggleWindow,
-  RefreshWindow=RefreshWindow, PrintStatus=PrintStatus, CheckTalents=CheckTalents,
+  RefreshWindow=RefreshWindow, LiveSoon=function() return Doll.LiveSoon() end, PrintStatus=PrintStatus, CheckTalents=CheckTalents,
   MinimapTooltip=MinimapTooltip, CreateMinimapButton=CreateMinimapButton,
   HookDoll=Doll.Hook, Equip=Equip, RefreshDoll=Doll.Refresh, TabMath=TabMath,
   Frames=function() return Doll.frames end, Stats=function() return STAT_NAMES end,

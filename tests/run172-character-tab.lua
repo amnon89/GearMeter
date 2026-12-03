@@ -1,0 +1,83 @@
+-- run172 (#172, #184-#189): the Character tab keeps what was worth keeping from Weights.
+--   #184 refreshes live    #185 damage split for DPS profiles only
+--   #186 stat priority     #187 "Adjusted to how you play"
+--   #188 collapsed score-per-point + weight editor   #189 adjust-weights toggle (DB.calApply)
+local H = dofile("./harness.lua")
+local UI = H.uiMock()
+local A = __EC_ALL()
+local function ok(c, msg) if not c then error("run172 FAIL: " .. msg, 0) end end
+local function vis(f) return f and UI.visible(f) end
+
+H.set("SHAMAN", "Dwarf", 40, 300, 100)
+UI.slash("")
+ok(GearMeterFrame and GearMeterFrame:IsShown(), "setup: window did not open")
+A.SetTab(2); A.RefreshWindow()
+local txt = UI.text()
+
+-- #186 priority on the Character tab
+ok(txt:find("Recommended stat priority right now", 1, true), "no stat priority on the Character tab")
+-- #185 DPS profile keeps the split
+ok(txt:find("Where your damage really comes from", 1, true), "DPS profile lost the damage split")
+
+-- #187 calibration notes appear once measurements adjust weights
+local key, prof = A.ActiveProfile()
+local c = A.GetChar(prof); local w, D = A.Weights(key, prof, c); local hc, ec = A.Caps(key, prof)
+c.cal = { ctx = "solo", time = 600, b = 1 }
+c.calNotes = { { "Spell mix", 0.5, 0.4, 0.45 } }
+local tab = A.TabCharacter(key, prof, false, c, D, hc, ec, {}, w)
+ok(tab:find("Adjusted to how you play (solo, 10 min of combat)", 1, true), "no 'Adjusted to how you play' section")
+ok(tab:find("Recommended stat priority right now", 1, true), "TabCharacter lacks priority when given weights")
+c.calNotes = nil
+tab = A.TabCharacter(key, prof, false, c, D, hc, ec, {}, w)
+ok(not tab:find("Adjusted to how you play", 1, true), "adjusted section shows with no notes")
+
+-- #188 collapsed section: closed by default, opens with its toggle
+local function toggle() return UI.buttonWithText("Score per point and edit weights") end
+ok(vis(toggle()), "no score-per-point toggle on the Character tab")
+ok(not txt:find("Sorted from most to least valuable", 1, true), "score-per-point list is not collapsed by default")
+ok(not vis(GearMeterWeightsEdit), "weight editor visible while collapsed")
+UI.click(toggle())
+ok(UI.text():find("Sorted from most to least valuable", 1, true), "score-per-point list missing once opened")
+ok(vis(GearMeterWeightsEdit), "weight editor missing once opened")
+UI.click(toggle())
+ok(not vis(GearMeterWeightsEdit), "weight editor still visible after collapsing")
+
+-- #189 toggle bound to DB.calApply, same setting as Settings
+local cb = GearMeterCharCalApply
+ok(vis(cb), "no adjust-weights checkbox on the Character tab")
+ok(cb:GetChecked() == (GearMeterDB.calApply ~= false), "checkbox does not match DB.calApply")
+UI.check(cb, false)
+ok(GearMeterDB.calApply == false, "unchecking did not turn adjusting off")
+A.SetTab(1); A.RefreshWindow()
+ok(GearMeterOptCalApply:GetChecked() == false, "Settings checkbox did not follow")
+UI.check(GearMeterOptCalApply, true)
+A.SetTab(2); A.RefreshWindow()
+ok(GearMeterCharCalApply:GetChecked() == true, "Character checkbox did not follow Settings")
+
+-- #184 live: gear / measurement changes redraw the open Character tab
+local runs = 0
+local orig = GearMeterFrame.__scripts
+local before = UI.text()
+GearMeterDB.bags = not GearMeterDB.bags -- visible in the Settings block of the tab
+H.fire("PLAYER_EQUIPMENT_CHANGED", 16)
+ok(UI.text() ~= before, "Character tab did not refresh on an equipment event")
+before = UI.text()
+GearMeterDB.bags = not GearMeterDB.bags
+A.LiveSoon()
+ok(UI.text() ~= before, "Character tab did not refresh on LiveSoon (buffs / measurements)")
+-- closed window or another tab: nothing redrawn
+A.SetTab(1); A.RefreshWindow()
+before = UI.text()
+GearMeterDB.bags = not GearMeterDB.bags
+A.LiveSoon()
+ok(UI.text() == before, "live refresh redrew a tab that is not Character")
+A.SetTab(2)
+
+-- #185 healer: no damage split
+H.set("PRIEST", "Human", 40, 0, 300)
+A.Invalidate(); A.ResetTalents(); A.SetTab(2); A.RefreshWindow()
+local k2, p2 = A.ActiveProfile()
+ok(p2 and p2.healing, "setup: expected a healing profile, got " .. tostring(k2))
+ok(not UI.text():find("Where your damage really comes from", 1, true), "healer profile shows the damage split")
+ok(UI.text():find("Recommended stat priority right now", 1, true), "healer lost the priority list")
+print("run172 OK")
