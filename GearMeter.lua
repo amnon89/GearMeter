@@ -3647,6 +3647,7 @@ local function CompareItem(link, forceKey)
   -- "Classes: Paladin, Priest" and you are neither: no score, a note instead (#183)
   if cand._classes then
     local me, listed = (UnitClass("player") or ""):lower(), false
+    -- English class names, as the tooltip lists them (the addon reads English tooltips)
     for nm in cand._classes:gmatch("[^,]+") do
       if nm:match("^%s*(.-)%s*$"):lower() == me then listed = true end
     end
@@ -3657,13 +3658,21 @@ local function CompareItem(link, forceKey)
 
   local best, bestParts, bestWornParts, bestWornLink, bestWorn, bestSlot, bestOnYou
   local candKey = ItemStringNoEnchant(link)
+  -- a ring, trinket or one-hander that is the set's item for one slot only ever replaces
+  -- what is in that slot: in the other one the set already counts it
+  if gear then
+    for _, slot in ipairs(slots) do
+      if gear[slot] and ItemStringNoEnchant(gear[slot]) == candKey then slots = { slot }; break end
+    end
+  end
   for _, slot in ipairs(slots) do
     local wornLink = Sets.Link(slot, gear)
     local cs, onYou = c, nil
     -- The hovered item IS the set's item for this slot (it waits in your bags while
     -- something else is worn): against itself it always reads 0%, so judge it against what
     -- you have on. The set's hit/expertise/defense include this item, so rebase them to the
-    -- set with the worn item in its place (#182).
+    -- set with the worn item in its place (#182). The weights stay the set's (Strength to
+    -- AP, crit), as everywhere else a set is judged; only the capped stats are rebased.
     if gear and gear[slot] and ItemStringNoEnchant(gear[slot]) == candKey then
       wornLink, onYou = GetInventoryItemLink("player", slot), true
     end
@@ -4594,7 +4603,7 @@ function Doll.Refresh()
         else
           f.hex = (up and "4fbf5f") or (not r.weapon and TIER_COL[r.tier]) or false
           -- what this item is worth, not a change: no "+" (a negative keeps its "-") (#181)
-          f.pct:SetText(string.format("%.1f%%", r.pct))
+          f.pct:SetText(string.format("%.1f%%", math.abs(r.pct) < 0.05 and 0 or r.pct))
           f.pct:SetTextColor(1, 1, 1)
         end
         f.glow:SetShown(up ~= nil)

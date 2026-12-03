@@ -128,6 +128,21 @@ do
   E[15] = nil; A.Invalidate()
   local r3 = A.CompareItem(setCloak, "enhancement")
   check(r3 and r3.wornLink == nil and r3.pct > 0, "182. nothing worn: set cloak vs empty slot, got [" .. name(r3 and r3.wornLink) .. "] " .. tostring(r3 and r3.pct))
+  -- a ring: the set's ring 1 (in bags) only replaces what is worn in ring slot 1, never the
+  -- set's weak ring 2, where the set already counts it
+  E[15] = wornCloak
+  local ringA = item(710, "INVTYPE_FINGER", "Miscellaneous", { "Finger", "+12 Agility" })
+  local ringB = item(711, "INVTYPE_FINGER", "Miscellaneous", { "Finger", "+1 Stamina" })
+  local ringC = item(712, "INVTYPE_FINGER", "Miscellaneous", { "Finger", "+8 Agility" })
+  SETS[1].items = { [15] = 700, [11] = 710, [12] = 711 }
+  local BAG1_SLOT2 = 0x00100000 + 0x00200000 + 1 * 256 + 2
+  C_EquipmentSet.GetItemLocations = function() return { [15] = BAG1_SLOT3, [11] = BAG1_SLOT2, [12] = 0x00100000 + 12 } end
+  BAGS[1][2] = ringA
+  E[11], E[12] = ringC, ringB
+  A.Invalidate()
+  local rr = A.CompareItem(ringA, "enhancement")
+  check(rr and name(rr.wornLink) == "Item712" and rr.onYou and rr.slot == 11,
+    "182. set ring 1 should be judged vs the worn ring 1 [Item712], got [" .. name(rr and rr.wornLink) .. "] slot " .. tostring(rr and rr.slot))
   A.HandleSlash("gearset enhancement none")
   C_EquipmentSet = nil; C_Container = nil; GetContainerItemLink = nil
   for k in pairs(E) do E[k] = nil end
