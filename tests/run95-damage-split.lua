@@ -35,8 +35,12 @@ assert(stack:find("White hits:0.5000", 1, true) and stack:find("Nature spells:0.
 assert(t:find("Spells and totems are 20%", 1, true), "missing spell share line")
 assert(t:find("\"Other\" = sources", 1, true), "missing Other note")
 
+-- callers that end with Caps(...) pass its third return (a number) as the 8th arg
+local key, prof, manual = A.ActiveProfile()
+local c = A.GetChar(prof); local _, D = A.Weights(key, prof, c)
+assert(A.TabCharacter(key, prof, manual, c, D, A.Caps(key, prof)), "TabCharacter must ignore a non-table 8th arg")
+
 -- still gone from the Measurements tab
-local key, prof = A.ActiveProfile()
 assert(not A.Cal.Tab(key, prof, A.GetChar(prof)):find("Where your damage", 1, true), "should not be back in Measurements")
 assert(#A.Errs() == 0, "errors: " .. tostring(A.Errs()[1]))
 print("run95 ok")

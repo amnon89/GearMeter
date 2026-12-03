@@ -4277,7 +4277,8 @@ do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLA
         .. (oLabel and string.format(";%s:%.3f:%s", oLabel, oShare, COL.purple) or "")
       t[#t + 1] = GRAY .. "Crit, hit and haste are valued as a % of this base.|r"
     end
-    for _, line in ipairs(measured or {}) do t[#t + 1] = line end
+    -- type check: callers pass Caps(...) last, whose third return (defense cap) lands here
+    if type(measured) == "table" then for _, line in ipairs(measured) do t[#t + 1] = line end end
 
     -- caps
     t[#t + 1] = H("Caps")
