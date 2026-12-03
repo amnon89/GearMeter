@@ -48,17 +48,18 @@ local rec = swap(plain, big)
 local f = GearMeterEquipDiff
 ok(f and f:IsShown(), "toast not shown after equip")
 ok(f.__kind == "Frame", "toast is not a plain Frame: " .. tostring(f.__kind))
-ok(f.title:GetText():find("replaces", 1, true), "title lacks 'replaces': " .. f.title:GetText())
+ok(f.repl:GetText() == "replaces", "middle line lacks 'replaces': " .. tostring(f.repl:GetText()))
+Q.Anim(f, 1)   -- finish the count-up (#210)
 ok(f.delta:GetText():find("%%"), "delta has no percent: " .. f.delta:GetText())
 ok(f.stats:GetText():find("Attack Power", 1, true), "stat lines missing: " .. f.stats:GetText())
 ok(rec.pct > 0.1 and f.delta:GetText():find("4fbf5f", 1, true), "upgrade not green: " .. f.delta:GetText())
 ok(f.delta:GetText():find("% upgrade|r", 1, true), "upgrade lacks '+N% upgrade' wording: " .. f.delta:GetText())
 
 -- a downgrade is red; a change under 0.1% is grey
-Q.ShowToast({ pct = -2.5, alt = {}, entries = rec.entries })
+Q.ShowToast({ pct = -2.5, alt = {}, entries = rec.entries }); Q.Anim(f, 1)
 ok(f.delta:GetText():find("e3725f", 1, true), "downgrade not red")
 ok(f.delta:GetText():find("-2.5%", 1, true) and not f.delta:GetText():find("upgrade", 1, true), "downgrade text: " .. f.delta:GetText())
-Q.ShowToast({ pct = 0.04, alt = {}, entries = rec.entries })
+Q.ShowToast({ pct = 0.04, alt = {}, entries = rec.entries }); Q.Anim(f, 1)
 ok(f.delta:GetText():find("9d9d9d", 1, true), "tiny delta not grey")
 
 -- replaces rather than stacks: one frame, the first toast's timer must not hide the second
@@ -131,7 +132,7 @@ gm("toast reset")
 local rp = GearMeterDB.equipDiffPos
 ok(rp and rp.x == nil and rp.y == nil, "/gm toast reset did not clear the position")
 pt2 = UI.lastPoint(f)
-ok(pt2.x == 0 and pt2.y == -120, "/gm toast reset did not return to default: " .. tostring(pt2.x) .. "," .. tostring(pt2.y))
+ok(pt2.x == 0 and pt2.y == Q.DEFY, "/gm toast reset did not return to default: " .. tostring(pt2.x) .. "," .. tostring(pt2.y))
 gm("toast")   -- usage line; must not error
 
 -- stat lines come from #55 StatLines: biggest contribution first, no conditional stats
