@@ -192,7 +192,7 @@ Chosen automatically with most points in Retribution (12/8/31 and the like) or w
 ## Protection Paladin
 Chosen automatically with most points in Protection (0/35/16 and the like), or when a paladin has a shield on and Righteous Fury up, whatever the talents (a Holy paladin with a shield and no Righteous Fury stays Holy). Or `/gm profile protpaladin`. Your score = 45% survival + 55% threat by default (`/gm tank <survival %>`); 10 points = 1% of your score.
 
-Righteous Fury multiplies Holy threat by 1.9 and white hits not at all, so spell damage is your main threat stat: Holy Shield, Seal of Fury, Holy Strike, Consecration and Judgement all grow with it. Checked against SixtySim's threat weights (Nov 2026). At level 60 on a raid boss, per 1 spell damage of threat: expertise rating 1.5, crit rating 0.6, Strength 0.6, haste rating 0.4, Agility 0.3, Attack Power 0.3.
+Righteous Fury multiplies Holy threat by 1.9 and white hits not at all, so spell damage is your main threat stat: Holy Shield, Seal of Fury, Holy Strike, Consecration and Judgement all grow with it. Checked against SixtySim's threat weights (Nov 2026). At level 60 on a raid boss, per 1 spell damage of threat: expertise rating 1.8, crit rating 0.6, Strength 0.6, haste rating 0.4, Agility 0.3, Attack Power 0.3.
 
 - Caps at 60 vs bosses: 8% hit for swings, Holy Strike and Judgement, 17% for Holy Shield and Consecration (hit past 8% keeps only that part of its value), 6.5% expertise, Defense 440 (each point below it is worth 15 Stamina). Below 60: 5% hit, 5% expertise, no defense cap.
 - Block chance adds threat (more Holy Shield hits and Reckoning swings) as well as survival. Dodge and parry count at half their on-paper value.
