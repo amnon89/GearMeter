@@ -1,4 +1,5 @@
 -- docs/profile-drafts/holypaladin.lua
+-- LANDED in GearMeter.lua (#225); this draft is kept as the record. Differences: holypaladin.md (top).
 -- DRAFT, not loaded by anything. The proposed PROFILES.holypaladin entry for GearMeter.lua,
 -- written to drop in as is. Research, derivation and comparison tables: holypaladin.md.
 --

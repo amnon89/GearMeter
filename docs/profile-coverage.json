@@ -7,7 +7,7 @@
     "medium": "Forever guide OR sim/tier-list support, with some community discussion",
     "low": "community anecdotes only, or only vanilla/SoD sources"
   },
-  "counts": { "models": 29, "exists": 11, "missing": 18, "missing_excluding_low_confidence": 17 },
+  "counts": { "models": 29, "exists": 16, "missing": 13, "missing_excluding_low_confidence": 12 },
 
   "models": [
     { "model": "arms", "class": "WARRIOR", "role": "melee dps", "trees": ["Arms"], "detect": "most points in Arms", "status": "missing", "confidence": "medium",
@@ -33,7 +33,7 @@
     { "model": "protpaladin", "class": "PALADIN", "role": "tank", "trees": ["Protection"], "detect": "most points in Protection, or shield + Righteous Fury", "status": "missing", "confidence": "medium",
       "evidence": ["https://forever-hub.com/en/guides/protection-paladin-guide", "https://wowforeverbuilder.com/classes/paladin/compare/protection-vs-retribution"],
       "notes": "Spell power is a tank stat (Consecration/Holy Shield threat). Defense cap 440. Priority Defense > Sta > SP > Int > Block value > Armor. Tier ranges C-S." },
-    { "model": "holypaladin", "class": "PALADIN", "role": "healer", "trees": ["Holy"], "detect": "most points in Holy", "status": "missing", "confidence": "medium",
+    { "model": "holypaladin", "class": "PALADIN", "role": "healer", "trees": ["Holy"], "detect": "most points in Holy", "status": "exists", "existingKey": "holypaladin", "confidence": "medium",
       "evidence": ["https://forever-hub.com/en/guides/holy-paladin-guide", "https://wow-forever.gg/classes/paladin"],
       "notes": "Holy Power raises crit-heal bonus, not crit chance; Boundless Light / Oath of Light on the tank. Moved B -> A on 20 Nov." },
 
