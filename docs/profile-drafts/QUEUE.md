@@ -10,7 +10,7 @@ instead of starting new ones.
 | 1 | arcane | Arcane Mage | landed (#220) | ses_de5bdaf7affeuO8Do69mXL7w8k |
 | 2 | demonology | Demonology Warlock | landed (#221) | ses_de5bd9632ffed2ugXhGna3t9w9 |
 | 3 | discipline | Discipline Priest | drafted | ses_de5bdc9a7ffeGuGUPRneu6K2B9 |
-| 4 | holypaladin | Holy Paladin (owns TREES.PALADIN) | running | ses_de5bd7f30ffeDZB4ttbl1Zu5up |
+| 4 | holypaladin | Holy Paladin (owns TREES.PALADIN) | landed (#225) | ses_de5bd7f30ffeDZB4ttbl1Zu5up |
 | 5 | protpaladin | Protection Paladin | queued, after holypaladin | ses_de5bd62b5ffeepBnmJ6tQFymZ4 |
 | 6 | retribution | Retribution Paladin (+ Shockadin branch) | queued, after holypaladin | ses_de5bd49b0ffeqxO8XX7ki7G2Mg |
 | 7 | balance | Balance Druid | running | ses_de45dfcfeffeEqCFzuGIcNa4Kh |
@@ -61,3 +61,9 @@ Other fixes found by later drafts:
   "+1% hit ring scores about 1 solo/dungeon" (the demon's melee hit past your spell cap isn't scored:
   `Caps()` stops item hit at the spell cap), and §10.9's "Hellfire mix raises `sp_Fire` above 0.4"
   (the draft's own formula gives 0.37; the test checks > 0.3). TALENT_CHECKS rows wait for live tooltips.
+- holypaladin: landed on main (#225, `tests/run99-holypaladin.lua`). Owns the Paladin groundwork:
+  `TREES.PALADIN`, `AUTO.PALADIN = { "holypaladin", false, false }` (0 points -> tree 3, no profile until
+  retribution lands), `WEAPON_OK`/`ARMOR_OK` (plate from 40), TALENT_CHECKS rows, HEAL_SCALE rows. Changes
+  from the draft: context follows frost's `ctxFor` (raid at 60, solo below, not dungeon; `CalHook.Ctx`
+  not added), Light's Vigil needs Holy Shock too, `prof.healNote` replaces the Healing Wave sentence in
+  the Character tab. Numbers rerun in Lua: identical to the JS mirror at 60.

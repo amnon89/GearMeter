@@ -1,8 +1,15 @@
-# INCOMPLETE: work stopped at the user's request, 27 Nov 2026
+# Landed (#225), numbers checked in Lua, 3 Dec 2026
 
-`holypaladin.lua` was finished before the stop: the `PROFILES.holypaladin` block, the canonical `TREES.PALADIN`, and every change needed outside PROFILES. This file is a condensed record of the findings and numbers. These parts were never written out in full: the per-weight derivation prose, the full source table, and the acceptance criteria.
+The draft stopped on 27 Nov with numbers from a JS mirror. The profile now lives in `GearMeter.lua`
+(`PROFILES.holypaladin`) and `tests/run99-holypaladin.lua` checks the numbers below in the real Lua
+harness. The level 60 rows came out identical to the mirror's. Changes from `holypaladin.lua`:
 
-The numbers below come from a JS mirror of the Lua, not from the Lua itself. No Lua or in-game run has checked them.
+- **Context with no data:** raid at 60, solo below (frost's `ctxFor`), not dungeon below 60. The
+  measured context counts only with `/gm contexts on`. `CalHook.Ctx` was not added. This settles
+  decision 7.2 the way the brief and the landed profiles do.
+- **Light's Vigil** needs the Holy Shock talent as well as its own, because a Holy Shock sets it off.
+- **Paladin with no talents** (levels 1-9): tree 3, Retribution, which has no profile yet (decision 7.1).
+- The 0.03 manaW cap stays (decision 7.3): the addon-wide convention.
 
 # Holy Paladin profile (`holypaladin`)
 
@@ -49,8 +56,14 @@ Level 60, 31/5/15 build, healing power 650, crit 20%, non-Human. Mana pool and r
 | Dungeon 40 s + 20 s × 3, high | 2093 | 1.08 | 0.87 | 0.40 | 1.09 | 0.52 | 0.30 |
 | Party, high | 2093 | 0.71 | 0.86 | 0.30 | 1.06 | 0.52 | 0.30 |
 | Solo, high | 1870 | 0.48 | 0.86 | 0.25 | 1.00 | 0.47 | 0.30 |
-| Level 30, dungeon, high (healing 150, crit 8%) | 530 | 1.00 | 0.52 | 0.37 | 0.19 | 0.13 | 0.30 |
-| Level 10, no talents | 126 | 0.96 | 0.46 | 0.24 | 0.02 | 0.03 | 0.30 |
+| Level 30, solo, high (healing 150, crit 8%, build below) | 435 | 0.43 | 0.56 | 0.23 | 0.32 | 0.26 | 0.30 |
+| Level 30, dungeon, high (same) | 438 | 1.00 | 0.57 | 0.37 | 0.34 | 0.26 | 0.30 |
+| Level 10, no talents, solo (healing 0, crit 5%) | 116 | 0.41 | 0.60 | 0.19 | 0.58 | 0.76 | 0.30 |
+
+The level 30 and 10 rows were rerun in Lua with the solo default (the mirror's used dungeon and a
+different level 30 build). Level 30 build: Spiritual Focus 5, Healing Light 3, Illumination 5, Divine
+Favor 1, Holy Conduit 3, Holy Shock 1, Reverence 2, Divine Intellect 1. Below 60 a rating point buys
+more %, so crit and haste rating per point are high at level 10.
 
 In the raid case at high mana care, +1% crit is worth 15.5 healing power: 12.2 direct, 2.0 from Illumination, 1.4 from Infusion of Light.
 
@@ -62,7 +75,7 @@ In the raid case at high mana care, +1% crit is worth 15.5 healing power: 12.2 d
 
 **Checks:**
 - Raid invariant: a measured 180 s raid fight with no cost talents gives mp5 = 36 × manaW exactly.
-- Measured dungeon of 55 s fights with 35 s gaps: the horizon is 168 s and mp5 is 1.13.
+- Measured dungeon of 55 s fights with 35 s gaps: 2.25 pulls, the horizon is 167.5 s and mp5 is 1.13.
 - A 90 s gap counts as one pull per bar: mp5 0.27.
 
 ## 4. Comparison with SixtySim
@@ -101,7 +114,7 @@ The model agrees that Spirit is the weakest mana stat (Reverence only keeps 30%)
 | party | 25 | 15 | 3 | 0.25 | 0.55 | 38 / 37 / 8 / 17 |
 | solo | 25 | 25 | 2 | 0.40 | 0.40 | 45 / 45 / 10 / 0 |
 
-With no data, the default is raid at 60 and dungeon below 60. This departs from the brief, which says solo below 60: a Holy-specced leveler heals dungeons (ForeverDB and Forever Hub say many level as Retribution and switch to Holy for dungeons).
+With no data, the default is raid at 60 and solo below 60 (as landed; the draft had dungeon below 60, on the grounds that a Holy-specced leveler heals dungeons). `/gm contexts on` with `/gm gear dungeon` gives the dungeon row.
 
 ## 6. Main assumptions (K)
 
@@ -113,7 +126,7 @@ With no data, the default is raid at 60 and dungeon below 60. This departs from 
 - **Undead Cannibalize uses per bar:** solo 0.5, party 0.3, dungeon 0.2, raid 0.
 - **Mana pool and regen fallbacks:** used when `UnitPowerMax` or `GetManaRegen` is absent or secret.
 
-## 7. Decisions for the user
+## 7. Decisions (settled at landing, see the top)
 
 1. **0-point default for Paladin:** Retribution (tree 3, recommended) or the current tree-2 default, which is Protection.
 2. **Context with no data below 60:** dungeon (this draft) or the brief's solo. Also align this with the Holy Priest draft, which uses dungeon at every level.
@@ -125,7 +138,39 @@ With no data, the default is raid at 60 and dungeon below 60. This departs from 
 2. **Spell mix:** guides say Flash of Light is the main heal; sims cast Holy Light. The measured heal mix fixes it once data exists.
 3. **Paladin Spirit regen** (0.125 vs Classic's 0.1), and **Intellect per 1% crit** (54 vs 59.9). Check: `GetManaRegen()` and the character sheet.
 
-## 9. Not written before the stop
+## 9. Acceptance criteria (tests/run99-holypaladin.lua)
 
-- Full acceptance criteria. Shape of them: a Holy paladin at 60 in a raid sees mp5 ≈ 1.2× healing power, crit rating ≈ 1.1×, Spirit ≈ 0.3×, hit 0. Checks to add: detection of 31/5/15 as Holy and 12/8/31 as Retribution; the raid invariant; measured heal mix.
-- The full per-weight derivation text. The formulas are commented in the .lua.
+1. **Detection.** 31/5/15, 34/5/12, 32/7/12 and 33/18/0 pick `holypaladin`; most points in Protection or
+   Retribution, or no points, pick no profile (those land in #228, #229). A level 20 all-Holy paladin
+   picks `holypaladin`. `/gm profile holypaladin` works and the class list shows it.
+2. **Reference character** (§3, level 60, 31/5/15, healing 650, crit 20%, no mana data, Dwarf):
+   raid, horizon 180 s, D = 2048 (1%), and every §3 raid row within 5% for mp5, Intellect, Spirit,
+   crit rating and haste rating at manaW 0.03 / 0.015 / 0.005. Hit, spell damage, Strength and
+   Agility 0; Stamina 0.30. +1% crit = 12.2 direct + 2.0 Illumination (5%) + 1.4 Infusion (10%).
+   Per-point order at raid/high: mp5 > crit rating > healing power > Intellect > haste > Spirit.
+   Through `Weights()`, D = 1000 and healing power scores 1000/2048.
+3. **SixtySim** (§4 setup, measured Holy Light only, healing 1074, crit 21%): at 3 min (manaW 0.07)
+   crit rating, Intellect, mp5, Spirit and haste rating each within 15% of SixtySim's 1.70, 1.87,
+   2.51, 0.58, 0.75, in SixtySim's order (mp5 > Int > crit > healing power > haste > Spirit). At
+   1 min (0.005): haste > crit > healing power > Int > mp5, mp5 < 0.15, Spirit < 0.1. At 2 min
+   (0.07): mp5, Int and crit above healing power, haste below it, Spirit below haste. The 1 and 2
+   min gaps of §4 stay (overheal on crit, no "bar runs dry at the end").
+4. **Level 30 solo** (build above, healing 150, crit 8%): every weight positive and finite, order
+   healing power > Int > mp5 > crit rating > haste > Spirit, D = 435 (2%).
+5. **Mana over one bar.** A measured 180 s raid fight with no cost talents gives mp5 = 36 x manaW
+   exactly; with Illumination and Benediction, 36 x manaW / cost. Dungeon 55 s / 35 s: horizon
+   167.5 s; 90 s gaps: 55 s.
+6. **Encounters.** No data: raid at 60, solo below. Dungeon horizon 160 s, mp5 1.08, Spirit 0.40.
+   Solo: shorter horizon and lower D (no Light's Vigil). Party row works (inert until a party
+   context records fights). Contexts off: solo-filed data leaves a level 60 on raid. Unknown
+   context -> solo.
+7. **Talents** (§3): no Holy Power, crit rating 0.64; no Illumination, crit 0.97 and mp5 1.09; no
+   Reverence, Spirit 0.09; no Divine Intellect, Intellect 0.80. No Holy Shock: no Holy Shock or
+   Light's Vigil share. A measured heal mix replaces the default once 30% of the healing is in the
+   four spells; Infusion of Light always up prices its crit part at 0; Undead Cannibalize raises
+   Intellect solo.
+8. **Class tables.** Plate is wearable from 40 (a note before), maces score, daggers don't. +22
+   healing beats +30 Shadow damage, which scores 0.
+9. **Robustness.** Every weight finite and >= 0 at levels 1, 10, 30, 45, 60, every context and
+   manaW 0 / 0.005 / 0.03; secret mana bar and regen fall back to the level guess; Talents, Math and
+   Character tabs open at 60 and 1 without errors, the Character tab shows the paladin heal note.
