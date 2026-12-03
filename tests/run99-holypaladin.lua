@@ -1,6 +1,6 @@
 -- run99: Holy Paladin profile (#225) and the Paladin groundwork (talent tree, weapons, armor).
 -- Numbers: docs/profile-drafts/holypaladin.md §3 (reference character), §4 (SixtySim), §9 (acceptance).
---   1 automatic pick (most points in Holy); Protection/Retribution give no profile yet
+--   1 automatic pick (most points in Holy); Protection gives no profile yet, Retribution its own (#229)
 --   2 manual pick and the list of choices
 --   3 reference level 60 raid character (31/5/15, healing 650, crit 20%): the draft's weights within 5%
 --   4 SixtySim's Holy Light setup at 1/2/3 min: 3 min within 15% per stat and the same order
@@ -113,9 +113,9 @@ section("1 (automatic profile)", function()
   setTalents(PROT); auto()
   ok(A.ActiveProfile() == nil, "most points in Protection: no paladin tank profile yet, got " .. tostring((A.ActiveProfile())))
   setTalents(RET); auto()
-  ok(A.ActiveProfile() == nil, "most points in Retribution: no profile yet, got " .. tostring((A.ActiveProfile())))
+  ok(A.ActiveProfile() == "retribution", "most points in Retribution: retribution (#229), got " .. tostring((A.ActiveProfile())))
   setTalents({}); auto()
-  ok(A.ActiveProfile() == nil, "no talent points: Retribution (no profile yet), got " .. tostring((A.ActiveProfile())))
+  ok(A.ActiveProfile() == "retribution", "no talent points: Retribution, got " .. tostring((A.ActiveProfile())))
   -- a level 20 paladin leveling Holy
   H.set("PALADIN", "Dwarf", 20, 0, 0)
   setTalents({ ["Spiritual Focus"] = 5, ["Healing Light"] = 3, Illumination = 3 }); auto()

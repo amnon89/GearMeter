@@ -12,7 +12,7 @@ instead of starting new ones.
 | 3 | discipline | Discipline Priest | landed (#223) | ses_de5bdc9a7ffeGuGUPRneu6K2B9 |
 | 4 | holypaladin | Holy Paladin (owns TREES.PALADIN) | landed (#225) | ses_de5bd7f30ffeDZB4ttbl1Zu5up |
 | 5 | protpaladin | Protection Paladin | queued, after holypaladin | ses_de5bd62b5ffeepBnmJ6tQFymZ4 |
-| 6 | retribution | Retribution Paladin (+ Shockadin branch) | queued, after holypaladin | ses_de5bd49b0ffeqxO8XX7ki7G2Mg |
+| 6 | retribution | Retribution Paladin (+ Shockadin branch) | landed (#229) | ses_de5bd49b0ffeqxO8XX7ki7G2Mg |
 | 7 | balance | Balance Druid | running | ses_de45dfcfeffeEqCFzuGIcNa4Kh |
 | 8 | bear | Feral Bear tank | running | ses_de45cd4daffertn7joG1VwWfw0 |
 | 9 | restodruid | Restoration Druid | queued | new |
@@ -102,3 +102,11 @@ Other fixes found by later drafts:
   `damageParts` stack on the Character tab, and the Flurry calibration note uses the model's own uptime.
   Raid numbers are the draft's unchanged (D 2352, crit 18.9, exp 14.9, hit 13.8, haste 8.5 per Str).
   Not done: TALENT_CHECKS rows (live tooltips first) and armor penetration (new stat key).
+- retribution: landed on main (#229, `tests/run102-retribution.lua`). No draft existed; built from research in
+  `retribution.md`. Two branches in one profile: Seal of Command (ForeverDB's sim: haste rating 2.49, Strength 2.4,
+  crit rating 2.13 per AP, all within 10%) and Seal of Righteousness twisting / Shockadin (SixtySim 1 boss 1 min,
+  within 10% except Intellect +31% and hit past 8% about half). Branch from measured seal damage, else no Seal of
+  Command talent / Holy Shock / main hand under 2.4 sec. Frost's `ctxFor`/`enc` with holypaladin's one-bar horizon;
+  hit cap = the encounter's melee miss, Consecration's spell hit past it through `softHit`. `AUTO.PALADIN[3]` and the
+  0-talent paladin -> retribution. TALENT_CHECKS rows from ForeverDB text (unverified until read live). Not done:
+  Seal of Righteousness/Fury bases (fitted), Blessing of Kings, armor penetration.
