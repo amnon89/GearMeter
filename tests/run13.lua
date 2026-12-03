@@ -27,4 +27,4 @@ local chest1 = item(20, "INVTYPE_CHEST", "Mail", {"Chest","Mail","400 Armor","+2
 local chest2 = item(21, "INVTYPE_CHEST", "Mail", {"Chest","Mail","380 Armor","+15 Stamina","+15 Intellect","+12 Spell Power"})
 local ring = item(22, "INVTYPE_FINGER", "Miscellaneous", {"Finger","+10 Stamina","+6 Defense Rating","+12 Dodge Rating"})
 E[5] = item(23, "INVTYPE_CHEST", "Mail", {"Chest","Mail","390 Armor","+10 Stamina","+10 Strength"})
-H.hover(chest1); H.hover(chest2); H.hover(ring); print(clean(A.ExplainItem(ring)))
+H.hover(chest1); H.hover(chest2); H.hover(ring)

@@ -13,7 +13,6 @@ for _, r in ipairs(rows) do if r.name == "Toughness" and r.status == "changed" t
 -- (the class may not be a shaman in the harness; only assert on the window text)
 for i = 1, 8 do
   A.SetTab(i)
-  local ok2, txt = pcall(function() return A.TabTalents("SHAMAN", A.ClassProfiles and nil) end)
 end
 local function noCheckText(s, where)
   s = tostring(s or "")
@@ -24,9 +23,5 @@ end
 local prof = A.ActiveProfile and A.ActiveProfile()
 if prof then
   local key = prof.key or prof.name
-  local s1, t1 = pcall(A.TabTalents, key, prof)
-  if s1 then noCheckText(t1, "Talents tab") end
 end
-local s2, t2 = pcall(A.TabMath)
-if s2 then noCheckText(t2, "Math tab") end
 print("run65 ok")

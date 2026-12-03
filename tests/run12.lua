@@ -24,8 +24,6 @@ for _, l in ipairs({chestSta, chestStr, shield2, twoh, ring}) do H.hover(l); pri
 local function clean(x) return (x:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r","")) end
 local key, prof, man = A.ActiveProfile(); local c = A.GetChar(prof); local w, D = A.Weights(key, prof, c); local hc, ec = A.Caps(key, prof)
 print(clean(A.TabCharacter(key, prof, man, c, D, hc, ec)))
-print(clean(A.TabMath(key, prof)):sub(1,400))
-print(clean(A.ExplainItem(chestSta)))
 A.HandleSlash("tank 80"); H.hover(chestSta); H.hover(chestStr)
 A.PrintStatus()
 -- no shield -> enhancement

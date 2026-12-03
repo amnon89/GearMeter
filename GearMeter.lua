@@ -991,7 +991,7 @@ PROFILES.enhtank = {
 ------------------------------------------------------------------------
 -- Protection Warrior. Numbers checked against the wowsims/forever sim, the
 -- wowsims-based stat weights (Pre-BiS, defense cap, 5/15/31) and MythicSim's
--- threat weights (0/20/31). See the Talents tab for what is assumed.
+-- threat weights (0/20/31). See INFO.<key>.talents for what is assumed.
 ------------------------------------------------------------------------
 local PROT = {
   revAP = 0.575,      -- Revenge: 22.5% AP, with its threat modifier, per white-AP unit of threat
@@ -3194,7 +3194,7 @@ PROFILES.demonology = {
 
   -- Returns the damage shares (demon included), D (+1 spell power = +1/D of ALL your damage, demon
   -- included), the Shadow and Fire parts of what spell power adds, the variant, the demon and the
-  -- demon's modeled share (before the measured mix: the Math tab shows it against the measured one).
+  -- demon's modeled share (before the measured mix: the Character tab shows it against the measured one).
   parts = function(c, e)
     local prof = PROFILES.demonology
     local t, L, sp = c.t, c.level, math.max(c.sp or 0, 0)
@@ -5366,7 +5366,7 @@ PROFILES.retribution = {
       soft = soft, spAP = spAP, D = D, venge = v0 }
   end,
   talentHit = function(c) return c.t("Precision") end,   -- Protection tier: +1% hit a rank
-  -- Champion of the Light: Intellect as spell damage, for the Weights tab and item lines
+  -- Champion of the Light: Intellect as spell damage, for the Character tab and item lines
   intSP = function(c) return 0.12 * c.t("Champion of the Light") end,
   intSPName = "Champion of the Light",
 }
@@ -6766,7 +6766,7 @@ local STAT_ORDER = { "rangeddps","ammodps","wdps","ohdps","wanddps","rap","str",
   "sp_Frost","critr","critp","hitr","hitp","expr","expp","haster","sta","spi","mp5","pierce","armor",
   "defcap","def","defr","dodgep","dodger","parryp","parryr","blockp","blockr","blockv" }
 
--- Shared validity check used by the tooltip and the Explain tab.
+-- Shared validity check used by the tooltip.
 -- Returns slots, equipLoc, wearNote  or  nil, message (message nil = stay silent).
 local function CheckItem(link, prof)
   local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
@@ -8704,7 +8704,7 @@ function Doll.CalNotes(c)
   return table.concat(t, "\n")
 end
 
--- "Score per point of each stat" (heading included): the Weights tab and the Character tab's collapsed section
+-- "Score per point of each stat" (heading included): the Character tab's collapsed section
 function Doll.ScoreList(key, prof, c, w, hitCap, expCap)
   local t = {}
   t[#t + 1] = H("Score per point of each stat")
@@ -8717,174 +8717,6 @@ function Doll.ScoreList(key, prof, c, w, hitCap, expCap)
     t[#t + 1] = string.format("%s%-6.2f|r %s%s|r%s  %s- %s|r", GREEN, w[k], WHITE, STAT_NAMES[k], ov[k] and "*" or "", GRAY, Why(k, prof, c, hitCap, expCap))
   end
   t[#t + 1] = "\n" .. GRAY .. "Percent stats (Crit %, Hit %) are per 1%. Ratings are per point. Hit and expertise only count up to your cap.|r"
-  return table.concat(t, "\n")
-end
-
-local function TabWeights(key, prof, c, w, hitCap, expCap)
-  local t = {}
-  t[#t + 1] = H("Recommended stat priority right now")
-  t[#t + 1] = Priority(prof, c, w, hitCap, expCap)
-  local notes = Doll.CalNotes(c)
-  if notes then t[#t + 1] = notes end
-  t[#t + 1] = Doll.ScoreList(key, prof, c, w, hitCap, expCap)
-  return table.concat(t, "\n")
-end
-
-local function TabTalents(key, prof)
-  local info = INFO[key]
-  local t = {}
-  CheckTalents()
-  if UnitLevel("player") < 10 then
-    t[#t + 1] = H("Talents")
-    t[#t + 1] = "Talents unlock at level 10. Until then the weights use no talents; the list below shows what will change the math once you take them."
-  end
-  t[#t + 1] = H("Talents that change the math (" .. prof.name .. ")")
-  for _, row in ipairs(info.talents) do
-    local r = TalentRank(row[1])
-    local col = r > 0 and GREEN or GRAY
-    t[#t + 1] = string.format("%s%s %d/%d|r\n   %s", col, row[1], r, row[2], row[3])
-  end
-  t[#t + 1] = "\n" .. GRAY .. "Talents with no rank are still listed: the weights change as soon as you take them.|r"
-  t[#t + 1] = H("All talents read from your character")
-  if not talentCache then talentCache = ReadTalents() end
-  local list = {}
-  for n, r in pairs(talentCache) do list[#list + 1] = n .. " " .. r end
-  table.sort(list)
-  t[#t + 1] = #list > 0 and table.concat(list, ", ") or (GRAY .. "none yet|r")
-  return table.concat(t, "\n")
-end
-
-local function TabMath(key, prof)
-  local info = INFO[key]
-  local t = {}
-  t[#t + 1] = H("How the score is calculated")
-  t[#t + 1] = "1. Read both items' stats from their tooltips (without enchants).\n2. Multiply each stat by its score per point (Weights tab).\n3. Hit and expertise: only the part that fits under your cap counts, based on what the rest of your gear already gives.\n4. Score of new item minus score of current item = the number in the tooltip.\n5. Rings and trinkets: compared with your weaker one. Two-handers: compared with main hand + off hand."
-  t[#t + 1] = H(prof.name .. " specifics")
-  for _, n in ipairs(info.notes) do t[#t + 1] = "- " .. n end
-  t[#t + 1] = H("Shared rules")
-  t[#t + 1] = "- Crit: +1% crit = 1% more damage, times your crit damage bonus (talents raise it).\n- Hit: +1% hit = about 1% more damage while under the cap.\n- Ratings: 10 hit, 14 crit, 10 haste, 10 expertise per 1% at level 60" .. (DB.scale and ", fewer below 60 (assumed TBC-style scaling, unverified for Forever)" or "") .. ".\n- Mana stats (Intellect's mana, Spirit, mana per 5) depend on the mana importance setting.\n- Stamina and armor have small survival values; set them to 0 with /gm set sta 0 to judge on damage only."
-  t[#t + 1] = H("Estimates (least certain)")
-  t[#t + 1] = "- Your total score, especially for casters (spell power + a per-level base).\n- How much crit, haste and hit are worth relative to your total score.\n- School shares (for example how much of Affliction's damage is Fire).\nClose calls of a few score can go either way; trust large differences."
-  return table.concat(t, "\n")
-end
-
--- Full calculation for one item, stat by stat
-local function FindItemLink(text)
-  if not text or text == "" then return nil end
-  local link = text:match("|H(item:[^|]+)|h") and text
-  if link then return link end
-  local name = text:gsub("^%s+", ""):gsub("%s+$", ""):lower()
-  local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-  local _, l = getInfo(text)
-  if l then return l end
-  local function match(l2) return l2 and l2:match("%[(.-)%]") and l2:match("%[(.-)%]"):lower() == name end
-  for s2 = 1, 19 do local l2 = GetInventoryItemLink("player", s2); if match(l2) then return l2 end end
-  local C = C_Container
-  for bag = 0, 4 do
-    local n = (C and C.GetContainerNumSlots and C.GetContainerNumSlots(bag)) or (GetContainerNumSlots and GetContainerNumSlots(bag)) or 0
-    for slot = 1, n do
-      local l2 = (C and C.GetContainerItemLink and C.GetContainerItemLink(bag, slot)) or (GetContainerItemLink and GetContainerItemLink(bag, slot))
-      if match(l2) then return l2 end
-    end
-  end
-end
-
-local function ExplainItem(link)
-  local key, prof = ActiveProfile()
-  if not prof then return "No profile for your class." end
-  local slots, equipLoc, why = CheckItem(link, prof)
-  if not slots then
-    return H("Not compared") .. link .. "\n\nGearMeter doesn't compare this item for " .. prof.name .. ": " .. (why or "unknown reason") .. ".\nThis is the same check the tooltip uses."
-  end
-  local cand = ParseItem(link)
-  if not cand then return "The game hasn't loaded this item yet. Hover it once and try again." end
-  local c, w, D, hitCap, expCap, usedSet = CharFor(key, prof)
-  local gear = usedSet and Sets.Gear(usedSet.id)
-
-  local best, bestSlot, bestWorn, bestWornLink
-  for _, slot in ipairs(slots) do
-    local wl = Sets.Link(slot, gear)
-    local worn = (wl and ParseItem(wl)) or {}
-    local vNew = ItemValue(cand, worn, c, w, prof, slot, hitCap, expCap)
-    local vOld = ItemValue(worn, worn, c, w, prof, slot, hitCap, expCap)
-    if not best or vNew - vOld > best then best, bestSlot, bestWorn, bestWornLink = vNew - vOld, slot, worn, wl end
-  end
-
-  local t = {}
-  t[#t + 1] = H("Item")
-  t[#t + 1] = link .. "\nvs " .. (bestWornLink or "(empty slot)") .. string.format("  %s(slot %d)|r", GRAY, bestSlot)
-  t[#t + 1] = "Profile " .. prof.name
-  t[#t + 1] = H("Stat by stat:  (new - current) x score per point")
-  local keys = {}
-  local function used(k) return not SKIP[k] and not (w.defcap and (k == "def" or k == "defr")) end
-  for k, v in pairs(cand) do if type(v) == "number" and used(k) then keys[k] = true end end
-  for k, v in pairs(bestWorn) do if type(v) == "number" and used(k) then keys[k] = true end end
-  local order, total = {}, 0
-  for k in pairs(keys) do order[#order + 1] = k end
-  table.sort(order)
-  for _, k in ipairs(order) do
-    local a, b = cand[k] or 0, bestWorn[k] or 0
-    local wk = w[k]
-    local note = ""
-    if k == "wdps" then
-      if bestSlot == 17 then wk = w.ohdps or 0; note = " (off-hand)" elseif bestSlot == 18 then wk = w.rangeddps or w.wanddps or 0; note = " (ranged weapon)" end
-    end
-    if wk and a ~= b then
-      local v = (a - b) * wk
-      total = total + v
-      t[#t + 1] = string.format("%s%s|r%s: (%g - %g) x %.2f = %s%+.1f|r", WHITE, STAT_NAMES[k] or k, note, a, b, wk, color(v), v)
-    elseif not wk and a ~= b then
-      t[#t + 1] = string.format("%s%s|r: not used by this profile (0)", GRAY, STAT_NAMES[k] or k)
-    end
-  end
-  -- hit and expertise with caps
-  local function capped(label, itemPct, wornPct, now, cap, weight, soft)
-    if itemPct == 0 and wornPct == 0 then return end
-    local rest = now - wornPct
-    local gNew = CappedGain(itemPct, wornPct, now, cap)
-    local v = (gNew - math.min(wornPct, math.max(cap - rest, 0))) * weight
-    t[#t + 1] = string.format("%s%s|r: new %.2f%%, current %.2f%%. Rest of your gear and talents give %.2f%%, cap %.1f%%,", WHITE, label, itemPct, wornPct, rest, cap)
-    t[#t + 1] = string.format("   so %.2f%% vs %.2f%% counts: (%.2f - %.2f) x %.2f = %s%+.1f|r",
-      gNew, math.min(wornPct, math.max(cap - rest, 0)), gNew, math.min(wornPct, math.max(cap - rest, 0)), weight, color(v), v)
-    total = total + v
-  end
-  capped("Hit", ItemHitPct(cand, c.level), ItemHitPct(bestWorn, c.level), c.hitNow, hitCap, w.hitp or 0)
-  capped("Expertise", ItemExpPct(cand, c.level), ItemExpPct(bestWorn, c.level), c.expNow, expCap, w.expp or 0)
-  if w.defcap and (ItemDef(cand) ~= 0 or ItemDef(bestWorn) ~= 0) then
-    local _, _, defCap = Caps(key, prof)
-    local dN, dO, now = ItemDef(cand), ItemDef(bestWorn), c.defense or 0
-    local rest = now - dO
-    local uN, uO = CappedGain(dN, dO, now, defCap), CappedGain(dO, dO, now, defCap)
-    local v = (uN - uO) * w.defcap + ((dN - uN) - (dO - uO)) * (w.def or 0)
-    t[#t + 1] = string.format("%sDefense|r: new %d, current %d. Without this slot you have %d, cap %d,", WHITE, dN, dO, rest, defCap)
-    t[#t + 1] = string.format("   below the cap: (%d - %d) x %.2f; past it: (%d - %d) x %.2f = %s%+.1f|r",
-      uN, uO, w.defcap, dN - uN, dO - uO, w.def or 0, color(v), v)
-    total = total + v
-  end
-  if WEAPON_KIND[equipLoc] == "2h" then
-    local oh = GetInventoryItemLink("player", 17)
-    local ohSt = oh and ParseItem(oh)
-    if ohSt then
-      local v2 = ItemValue(ohSt, ohSt, c, w, prof, 17, hitCap, expCap)
-      total = total - v2
-      t[#t + 1] = string.format("%sOff-hand you'd remove|r %s: %s%+.1f|r", WHITE, oh, color(-v2), -v2)
-    end
-  end
-  t[#t + 1] = H("Result")
-  t[#t + 1] = string.format("Total: %s%+.1f score|r", color(total), total)
-  if prof.pctLabel then
-    t[#t + 1] = string.format("10 points = 1%% of your score, so %+.1f points = %s%+.1f%% of your score|r", total, color(total), total / D * 100)
-  else
-    t[#t + 1] = string.format("Your score is %.0f, so %+.1f / %.0f = %s%+.1f%% of your score|r", D, total, D, color(total), total / D * 100)
-  end
-  if cand._proc or bestWorn._proc then t[#t + 1] = GRAY .. "A chance-on-hit effect on one of the items is not counted.|r" end
-  for _, e in ipairs(cand._cond or {}) do
-    t[#t + 1] = GRAY .. (STAT_NAMES[e.key] or e.key) .. " that only applies " .. e.text .. " is not counted (it isn't there otherwise).|r"
-  end
-  for _, e in ipairs(bestWorn._cond or {}) do
-    t[#t + 1] = GRAY .. "your current item's " .. (STAT_NAMES[e.key] or e.key) .. " that only applies " .. e.text .. " is not counted (it isn't there otherwise).|r"
-  end
-  t[#t + 1] = "\n" .. GRAY .. "Each score per point comes from the Weights tab; why each stat is worth that is in the Math tab.|r"
   return table.concat(t, "\n")
 end
 
@@ -9691,10 +9523,10 @@ do
       if split then
         t[#t + 1] = string.format("\nItem scores are for: %s%s|r%s. Measurements applied: %s", WHITE, g,
           auto and " (where you have fought the most)" or "", state2)
-        t[#t + 1] = GRAY .. "Pick with the buttons above (or /gm gear). Scores don't change with where you are standing. This tab shows the measurements for your pick. The Weights tab lists what was adjusted.|r"
+        t[#t + 1] = GRAY .. "Pick with the buttons above (or /gm gear). Scores don't change with where you are standing. This tab shows the measurements for your pick. The Character tab lists what was adjusted.|r"
       else
         t[#t + 1] = "\nMeasurements applied: " .. state2
-        t[#t + 1] = GRAY .. "Every fight counts together, wherever you fight. The Weights tab lists what was adjusted.|r"
+        t[#t + 1] = GRAY .. "Every fight counts together, wherever you fight. The Character tab lists what was adjusted.|r"
       end
     end
     local disclaimer = GRAY .. "Not measurable in WoW Forever: your hits in a group, and procs per swing (the game doesn't give addons per-hit data).|r"
@@ -9718,7 +9550,7 @@ end
 
 
 
-local TABS = { "Settings", "Character", "Weights", "Talents", "Math", "Measurements", "Explain" }
+local TABS = { "Settings", "Character", "Measurements" }
 local win, winText, winScrollChild, tabButtons, currentTab = nil, nil, nil, {}, 1
 
 -- Text layout: each line is its own text block so bullets ("- ") and numbered
@@ -9868,7 +9700,7 @@ local function ShowText(text)
   -- Settings block (Settings tab) and stat-weight editor (Weights) sit under the text; their
   -- heights come from win.SyncSettings / win.SyncWeights, run by RefreshWindow just before
   local showS = currentTab == 1 and type(win.settingsH) == "number"
-  local showW = (currentTab == 3 or currentTab == 2) and type(win.weightH) == "number"
+  local showW = currentTab == 2 and type(win.weightH) == "number"
   if win.settings then win.settings:SetShown(showS) end
   if win.weightEd then win.weightEd:SetShown(showW) end
   if showS then
@@ -9896,21 +9728,11 @@ local function RefreshWindow()
     local c, w, D, hitCap, expCap = CharFor(key, prof)
     swt, swc, swh, swe = w, c, hitCap, expCap
     if currentTab == 2 then text = TabCharacter(key, prof, manual, c, D, hitCap, expCap, Cal.DamageSplit(key, prof, c), w)
-    elseif currentTab == 3 then text = TabWeights(key, prof, c, w, hitCap, expCap)
-    elseif currentTab == 4 then text = TabTalents(key, prof)
-    elseif currentTab == 5 then text = TabMath(key, prof)
-    elseif currentTab == 6 then text = Cal.Tab(key, prof, c)
-    else
-      local link = win.explainLink
-      text = link and ExplainItem(link) or (H("Explain an item") .. "Shift-click an item (in your bags, character window, loot, chat or a vendor) while this tab is open, or type its name in the box above and press Enter.")
+    elseif currentTab == 3 then text = Cal.Tab(key, prof, c)
     end
   end
-  local explain = currentTab == #TABS
-  local gearTab = (currentTab == 6) and prof ~= nil and DB.contexts and true or false
-  if win.explainBox then
-    win.explainBox:SetShown(explain)
-    win.scroll:SetPoint("TOPLEFT", 14, (explain or gearTab) and -92 or -60)
-  end
+  local gearTab = (currentTab == 3) and prof ~= nil and DB.contexts and true or false
+  win.scroll:SetPoint("TOPLEFT", 14, gearTab and -92 or -60)
   if win.gearRow then
     win.gearRow:SetShown(gearTab)
     if gearTab then
@@ -9925,8 +9747,7 @@ local function RefreshWindow()
   end
   if type(win.SyncSettings) == "function" and win.settings then
     if currentTab == 1 then win.SyncSettings(key, prof) end
-    if currentTab == 3 then win.SyncWeights(key, prof, swt)
-    elseif currentTab == 2 and swt then win.SyncWeights(key, prof, swt, swc, swh, swe) end
+    if currentTab == 2 and swt then win.SyncWeights(key, prof, swt, swc, swh, swe) end
   end
   ShowText(text)
   for i, b in ipairs(tabButtons) do
@@ -10082,8 +9903,7 @@ local function BuildWindow()
     f.pageTitle = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     f.pageTitle:SetPoint("TOP", f, "TOP", 0, -32)
   end
-  local TAB_ICONS = { "INV_Misc_Note_01", "INV_Chest_Chain_05", "INV_Ingot_03", "INV_Misc_Book_11", "INV_Scroll_03",
-    "INV_Sword_04", "INV_Misc_QuestionMark" }
+  local TAB_ICONS = { "INV_Misc_Note_01", "INV_Chest_Chain_05", "INV_Sword_04" }
   for i, name in ipairs(TABS) do
     local b
     if sideTabs then
@@ -10161,18 +9981,6 @@ local function BuildWindow()
   scroll:SetPoint("BOTTOMRIGHT", -32, 32)
   f.scroll = scroll
 
-  -- Explain tab: item name box; shift-clicking an item fills it
-  local box = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
-  box:SetSize(400, 22); box:SetPoint("TOPLEFT", 22, -62); box:SetAutoFocus(false)
-  box:SetScript("OnEnterPressed", function(self)
-    local l = FindItemLink(self:GetText())
-    win.explainLink = l
-    if not l then ShowText(H("Not found") .. "Couldn't find that item. Check the spelling, or shift-click the item instead."); return end
-    self:ClearFocus(); SafeCall("window", RefreshWindow)
-  end)
-  box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  f.explainBox = box
-
   -- Measurements tab: which kind of play your item scores are for
   local gear = CreateFrame("Frame", nil, f)
   gear:SetSize(560, 24); gear:SetPoint("TOPLEFT", 18, -60)
@@ -10199,27 +10007,13 @@ local function BuildWindow()
   gear:Hide()
   f.gearRow = gear
 
-  local function TakeLink(l)
-    if not (l and l:find("item:")) then return end
-    if not (win and win:IsShown() and currentTab == #TABS) then return end
-    box:SetText(l:match("%[(.-)%]") or "")
-    box:ClearFocus()
-    win.explainLink = l
-    SafeCall("window", RefreshWindow)
-  end
-  if hooksecurefunc then
-    if ChatEdit_InsertLink then hooksecurefunc("ChatEdit_InsertLink", TakeLink) end
-    if HandleModifiedItemClick then
-      hooksecurefunc("HandleModifiedItemClick", function(l) if IsShiftKeyDown() then TakeLink(l) end end)
-    end
-  end
   local child = CreateFrame("Frame", nil, scroll)
   child:SetSize(550, 400)
   scroll:SetScrollChild(child)
   winScrollChild = child
 
   ----------------------------------------------------------------------
-  -- Settings (Settings tab) and the stat-weight editor (Weights tab).
+  -- Settings (Settings tab) and the stat-weight editor (Character tab).
   -- No setting logic lives here: every control runs the matching slash command
   -- (f.Run), so the window and chat can never disagree. Widgets are laid out by
   -- f.SyncSettings / f.SyncWeights on every RefreshWindow; ShowText places the frames.
@@ -10574,7 +10368,7 @@ local function BuildWindow()
     s:SetHeight(f.settingsH)
   end
 
-  -- Weights tab: locked until the player confirms, then one box per stat
+  -- Character tab weights: locked until the player confirms, then one box per stat
   local we = CreateFrame("Frame", nil, child)
   we:SetSize(WIDTH, 100); we:Hide()
   f.weightEd = we
@@ -10631,7 +10425,7 @@ local function BuildWindow()
     if not (prof and w) then f.weightH = nil; return end
     local un = f.weightsUnlocked
     local y = 0
-    local onChar = c ~= nil -- Character tab: collapsible; the Weights tab shows it all
+    local onChar = c ~= nil -- Character tab: collapsible;
     for _, o in ipairs({ cAdj, cAdjLbl, cToggle, cList }) do o:SetShown(onChar and (o ~= cList or f.weightsOpen)) end
     if onChar then
       cAdj:SetChecked(DB.calApply ~= false)
