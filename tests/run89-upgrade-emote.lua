@@ -185,4 +185,17 @@ local box = _G.GearMeterOptEmoteMin
 ok(box, "no GearMeterOptEmoteMin box in settings")
 UI.enter(box, "3"); ok(DB.upgradeEmoteMin == 3, "threshold box -> " .. tostring(DB.upgradeEmoteMin))
 
+-- an item the client hasn't cached yet (GetItemInfo nil): retried once a second later
+DB.upgradeEmote = true; DB.upgradeEmoteMin = 1
+expire(); clear(); timers = {}
+E[10] = plain; A.Invalidate()
+local realGII = C_Item.GetItemInfo
+C_Item.GetItemInfo = function(l) if l:find("item:7760", 1, true) then return nil end return realGII(l) end
+loot(big3)
+ok(#sent == 0, "uncached item emoted before it loaded")
+ok(#timers == 1, "no retry scheduled for an uncached item: " .. #timers)
+C_Item.GetItemInfo = realGII
+timers[1].fn()
+ok(#sent == 1, "retry after the item loaded sent " .. #sent)
+
 print("run89: upgrade emote OK")
