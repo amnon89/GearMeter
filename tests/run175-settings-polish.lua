@@ -63,6 +63,10 @@ UI.click(mana); UI.click(GearMeterOptMana_high)
 ok(DB.manaAuto == false and DB.manaCare > 0.015, "picking High mana did not set it")
 ok(mana:GetText():find("High", 1, true), "mana dropdown does not show High: " .. mana:GetText())
 
+UI.click(prof); UI.click(mana)
+ok(not UI.visible(GearMeterOptProfile_auto) and UI.visible(GearMeterOptMana_low), "opening one dropdown did not close the other")
+UI.click(mana)
+
 -- #199: taller reset-position and danger buttons
 ok(rawget(GearMeterOptDollReset, "__sizeh") >= 28, "reset-position button is not taller than 22")
 

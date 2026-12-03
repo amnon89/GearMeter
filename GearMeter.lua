@@ -6596,9 +6596,15 @@ local function BuildWindow()
   end
   -- a dropdown: a button showing the current choice, a menu of option buttons under it. Each option runs
   -- its command and closes the menu (f.Run refreshes the window, which redraws the button text).
+  f.dropAll = {}
   local function Drop(label, name, scoring, w, specs)
-    local d = { lbl = Lbl(s, label, nil, 290), scoring = scoring, w = w, opts = {}, open = false }
-    d.btn = Btn(s, name, "", w, function() d.open = not d.open; SafeCall("window", RefreshWindow) end, 24)
+    local d = { lbl = Lbl(s, label, nil, 290), scoring = scoring, w = w, opts = {}, open = false, all = f.dropAll }
+    f.dropAll[#f.dropAll + 1] = d
+    d.btn = Btn(s, name, "", w, function()
+      local was = d.open
+      for _, o in ipairs(d.all) do o.open = false end -- one menu at a time
+      d.open = not was; SafeCall("window", RefreshWindow)
+    end, 24)
     d.menu = CreateFrame("Frame", nil, s, BackdropTemplateMixin and "BackdropTemplate" or nil)
     d.menu:SetFrameStrata("DIALOG"); d.menu:SetSize(w + 8, #specs * 24 + 8)
     if d.menu.SetBackdrop then d.menu:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -6733,6 +6739,7 @@ local function BuildWindow()
     y = PlaceDrop(gProf, prof ~= nil, y)
     if prof then
       local forced = DB.profiles[CharKey()]
+      gProf.btn:SetText(prof.name)
       for _, b in ipairs(gProf.opts) do
         b:SetText((b.opt == "auto" and not forced) and ("Auto: " .. prof.name) or b.label)
         Light(b, (b.opt == "auto" and not forced) or b.opt == forced)
