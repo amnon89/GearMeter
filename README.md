@@ -37,9 +37,9 @@ Type `/gm` to open the GearMeter window:
 - **Weights** also shows a recommended stat priority for your character right now
 
 ## Settings
-The **Settings** tab holds every option, so you rarely need chat commands: tick boxes for the addon, bag marks, character pane numbers, minimap button, level scaling and combat measurements; number boxes for the bag-mark threshold, tank mix and equipment set (press Enter or click away to apply; bad input is ignored); buttons for the profile, mana importance and resetting the character pane panel position. Changes made by chat commands show up in the window too.
+The **Settings** tab holds every option, so you rarely need chat commands: tick boxes for the addon, bag marks, character pane numbers, minimap button, level scaling and combat measurements (hover a box for what it does); sliders for the bag-mark threshold and tank mix; a box for the equipment set (press Enter or click away to apply; bad input is ignored); dropdowns for the profile and mana importance; and a button for resetting the character pane panel position. Changes made by chat commands show up in the window too.
 
-A collapsed **Danger zone** at the bottom holds the things that delete data: clearing combat measurements (this character or all) and clearing manual weights. Each one asks you to confirm first, in plain words, and can't be undone.
+The **Danger Zone** checkbox at the bottom (off every time you open the window) reveals the buttons that delete data: clearing combat measurements (this character or all) and clearing manual weights. Each one asks you to confirm first, in plain words, and can't be undone.
 
 The **Weights** tab has an editor for individual stat weights. It starts locked; you confirm once to unlock it (it locks again whenever the window is reopened). Type a number to override a stat, clear the box or press Default to go back to the calculated value, or Clear all to drop every override for the profile.
 

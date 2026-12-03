@@ -33,7 +33,7 @@ local mana = fsWith("How much mana matters")
 local lowest = 0
 for _, b in ipairs(UI.buttons) do
   local n = rawget(b, "__name") or ""
-  if n:find("^GearMeterOptProfile_") and UI.visible(b) then lowest = math.min(lowest, top(b) - 22) end
+  if n == "GearMeterOptProfile" and UI.visible(b) then lowest = math.min(lowest, top(b) - 24) end
 end
 ok(top(mana) <= lowest - 10, string.format("mana heading (y=%s) crowds the profile buttons (bottom y=%s)", top(mana), lowest))
 
@@ -42,7 +42,7 @@ local firstBox = GearMeterOptThreshold
 local lastCheck = 0
 for _, b in ipairs(UI.buttons) do
   local n = rawget(b, "__name") or ""
-  if rawget(b, "__kind") == "CheckButton" or n:find("^GearMeterOpt") and b.get then
+  if n ~= "GearMeterOptDanger" and (rawget(b, "__kind") == "CheckButton" or n:find("^GearMeterOpt") and b.get) then
     if UI.visible(b) and top(b) then lastCheck = math.min(lastCheck, top(b)) end
   end
 end
