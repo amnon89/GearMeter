@@ -4766,7 +4766,7 @@ do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLA
   }
 
   -- measured: lines from Cal.DamageSplit (Cal is declared below this block, so the caller passes them)
-  function TabCharacter(key, prof, manual, c, D, hitCap, expCap, measured)
+  function TabCharacter(key, prof, manual, c, D, hitCap, expCap, measured, w)
     local _, class = UnitClass("player")
     local pts = TreePoints(class)
     local mc = c.manaUsed or DB.manaCare
@@ -4864,7 +4864,17 @@ do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLA
       t[#t + 1] = GRAY .. "Crit, hit and haste are valued as a % of this base.|r"
     end
     -- type check: callers pass Caps(...) last, whose third return (defense cap) lands here
-    if type(measured) == "table" then for _, line in ipairs(measured) do t[#t + 1] = line end end
+    -- the measured split is for damage dealers; tank and healer profiles don't show it (#185)
+    if type(measured) == "table" and not prof.tank and not prof.healing then
+      for _, line in ipairs(measured) do t[#t + 1] = line end
+    end
+    -- what used to live on the Weights tab (#186, #187)
+    if type(w) == "table" then
+      t[#t + 1] = H("Recommended stat priority right now")
+      t[#t + 1] = Doll.Priority(prof, c, w, hitCap, expCap)
+      local notes = Doll.CalNotes(c)
+      if notes then t[#t + 1] = notes end
+    end
 
     -- caps
     t[#t + 1] = H("Caps")
@@ -4948,18 +4958,24 @@ local function Priority(prof, c, w, hitCap, expCap)
   return table.concat(t, "\n")
 end
 
-local function TabWeights(key, prof, c, w, hitCap, expCap)
+Doll.Priority = Priority
+
+-- "Adjusted to how you play" block, or nil when nothing was adjusted
+function Doll.CalNotes(c)
+  if not (c.calNotes and #c.calNotes > 0) then return nil end
   local t = {}
-  t[#t + 1] = H("Recommended stat priority right now")
-  t[#t + 1] = Priority(prof, c, w, hitCap, expCap)
-  if c.calNotes and #c.calNotes > 0 then
-    t[#t + 1] = H("Adjusted to how you play (" .. c.cal.ctx .. ", " .. math.floor(c.cal.time / 60) .. " min of combat)")
-    for _, n in ipairs(c.calNotes) do
-      t[#t + 1] = string.format("%s: model %d%%, measured %s%d%%|r, used %s%d%%|r", n[1], Pct(n[2]), WHITE, Pct(n[3]), GOLD, Pct(n[4]))
-    end
-    t[#t + 1] = GRAY .. (c.cal.b < 1 and string.format("Measurements count %d%% so far; fully after 30 minutes of combat. ", Pct(c.cal.b)) or "")
-      .. "Crit, hit and haste values stay model-based. /gm log apply off for the model only.|r"
+  t[#t + 1] = H("Adjusted to how you play (" .. c.cal.ctx .. ", " .. math.floor(c.cal.time / 60) .. " min of combat)")
+  for _, n in ipairs(c.calNotes) do
+    t[#t + 1] = string.format("%s: model %d%%, measured %s%d%%|r, used %s%d%%|r", n[1], Pct(n[2]), WHITE, Pct(n[3]), GOLD, Pct(n[4]))
   end
+  t[#t + 1] = GRAY .. (c.cal.b < 1 and string.format("Measurements count %d%% so far; fully after 30 minutes of combat. ", Pct(c.cal.b)) or "")
+    .. "Crit, hit and haste values stay model-based. /gm log apply off for the model only.|r"
+  return table.concat(t, "\n")
+end
+
+-- "Score per point of each stat" (heading included): the Weights tab and the Character tab's collapsed section
+function Doll.ScoreList(key, prof, c, w, hitCap, expCap)
+  local t = {}
   t[#t + 1] = H("Score per point of each stat")
   t[#t + 1] = GRAY .. "Sorted from most to least valuable. * = your manual override.|r\n"
   local list = {}
@@ -4970,6 +4986,16 @@ local function TabWeights(key, prof, c, w, hitCap, expCap)
     t[#t + 1] = string.format("%s%-6.2f|r %s%s|r%s  %s- %s|r", GREEN, w[k], WHITE, STAT_NAMES[k], ov[k] and "*" or "", GRAY, Why(k, prof, c, hitCap, expCap))
   end
   t[#t + 1] = "\n" .. GRAY .. "Percent stats (Crit %, Hit %) are per 1%. Ratings are per point. Hit and expertise only count up to your cap.|r"
+  return table.concat(t, "\n")
+end
+
+local function TabWeights(key, prof, c, w, hitCap, expCap)
+  local t = {}
+  t[#t + 1] = H("Recommended stat priority right now")
+  t[#t + 1] = Priority(prof, c, w, hitCap, expCap)
+  local notes = Doll.CalNotes(c)
+  if notes then t[#t + 1] = notes end
+  t[#t + 1] = Doll.ScoreList(key, prof, c, w, hitCap, expCap)
   return table.concat(t, "\n")
 end
 
@@ -5366,6 +5392,7 @@ do
     if snap then
       state.reads = state.reads + 1
       Apply(snap)
+      Doll.LiveSoon()
       local ht = HealType()
       if ht then
         local hsnap = ReadMeter(false, ht)
@@ -6088,7 +6115,7 @@ local function ShowText(text)
   -- Settings block (Settings tab) and stat-weight editor (Weights) sit under the text; their
   -- heights come from win.SyncSettings / win.SyncWeights, run by RefreshWindow just before
   local showS = currentTab == 1 and type(win.settingsH) == "number"
-  local showW = currentTab == 3 and type(win.weightH) == "number"
+  local showW = (currentTab == 3 or currentTab == 2) and type(win.weightH) == "number"
   if win.settings then win.settings:SetShown(showS) end
   if win.weightEd then win.weightEd:SetShown(showW) end
   if showS then
@@ -6106,7 +6133,7 @@ end
 local function RefreshWindow()
   if not win then return end
   local key, prof, manual = ActiveProfile()
-  local text, swt
+  local text, swt, swc, swh, swe
   if currentTab == 1 then
     text = "" -- the Settings frame is the whole tab (ShowText places it)
   elseif not prof then
@@ -6114,8 +6141,8 @@ local function RefreshWindow()
   else
     talentCache = nil
     local c, w, D, hitCap, expCap = CharFor(key, prof)
-    swt = w
-    if currentTab == 2 then text = TabCharacter(key, prof, manual, c, D, hitCap, expCap, Cal.DamageSplit(key, prof, c))
+    swt, swc, swh, swe = w, c, hitCap, expCap
+    if currentTab == 2 then text = TabCharacter(key, prof, manual, c, D, hitCap, expCap, Cal.DamageSplit(key, prof, c), w)
     elseif currentTab == 3 then text = TabWeights(key, prof, c, w, hitCap, expCap)
     elseif currentTab == 4 then text = TabTalents(key, prof)
     elseif currentTab == 5 then text = TabMath(key, prof)
@@ -6145,7 +6172,8 @@ local function RefreshWindow()
   end
   if type(win.SyncSettings) == "function" and win.settings then
     if currentTab == 1 then win.SyncSettings(key, prof) end
-    if currentTab == 3 then win.SyncWeights(key, prof, swt) end
+    if currentTab == 3 then win.SyncWeights(key, prof, swt)
+    elseif currentTab == 2 and swt then win.SyncWeights(key, prof, swt, swc, swh, swe) end
   end
   ShowText(text)
   for i, b in ipairs(tabButtons) do
@@ -6159,6 +6187,19 @@ local function RefreshWindow()
   if win.profileLabel then
     win.profileLabel:SetText(prof and (IconOf(prof) .. " " .. prof.name) or "")
   end
+end
+
+-- The Character tab redraws itself while it is open (#184): gear, talents, level, buffs,
+-- fight results. Coalesced so a burst of aura events is one redraw.
+local livePending = false
+function Doll.LiveSoon()
+  if livePending or not win or not win:IsShown() or currentTab ~= 2 then return end
+  livePending = true
+  local function run()
+    livePending = false
+    if win and win:IsShown() and currentTab == 2 then SafeCall("window", RefreshWindow) end
+  end
+  if C_Timer and C_Timer.After then C_Timer.After(0.4, run) else run() end
 end
 
 -- WoW Forever's control art, as Questie's options draw it (Modules/Options/QuestieOptionsControls.lua): the red
@@ -6730,6 +6771,17 @@ local function BuildWindow()
   wAll:SetScript("OnClick", function(self) f.weightsAll = self:GetChecked() and true or false; SafeCall("window", RefreshWindow) end)
   local wAllLbl = Lbl(we, "Show every stat", nil, 130)
   wAllLbl:SetPoint("LEFT", wAll, "RIGHT", 2, 0)
+  -- Character tab (#188, #189): the adjust-weights switch, then the same editor behind a toggle
+  local cAdj = CreateFrame("CheckButton", "GearMeterCharCalApply", we, "UICheckButtonTemplate")
+  cAdj:SetSize(24, 24); Doll.ForeverCheck(cAdj)
+  cAdj:SetScript("OnClick", function(self) f.Run("log apply " .. (self:GetChecked() and "on" or "off")) end)
+  local cAdjLbl = Lbl(we, "Adjust weights to measurements", nil, 300)
+  cAdjLbl:SetPoint("LEFT", cAdj, "RIGHT", 2, 0)
+  f.weightsOpen = false
+  local cToggle = Btn(we, "GearMeterCharWeightsToggle", "Score per point and edit weights", 250, function()
+    f.weightsOpen = not f.weightsOpen; SafeCall("window", RefreshWindow)
+  end)
+  local cList = Lbl(we, "", nil, WIDTH - 12)
   local wrows = {}
   for _, k in ipairs(STAT_ORDER) do
     local r = { k = k }
@@ -6749,10 +6801,28 @@ local function BuildWindow()
     wrows[#wrows + 1] = r
   end
 
-  f.SyncWeights = function(key, prof, w)
+  f.SyncWeights = function(key, prof, w, c, hitCap, expCap)
     if not (prof and w) then f.weightH = nil; return end
     local un = f.weightsUnlocked
     local y = 0
+    local onChar = c ~= nil -- Character tab: collapsible; the Weights tab shows it all
+    for _, o in ipairs({ cAdj, cAdjLbl, cToggle, cList }) do o:SetShown(onChar and (o ~= cList or f.weightsOpen)) end
+    if onChar then
+      cAdj:SetChecked(DB.calApply ~= false)
+      Pos(we, cAdj, 0, y); y = y - 28
+      Pos(we, cToggle, 4, y); y = y - 28
+      if f.weightsOpen then cToggle:LockHighlight() else cToggle:UnlockHighlight() end
+      if not f.weightsOpen then
+        for _, o in ipairs({ whead, wwarn, wEdit, wLock, wClearAll, wAll, wAllLbl }) do o:SetShown(false) end
+        for _, r in ipairs(wrows) do r.name:SetShown(false); r.star:SetShown(false); r.box:SetShown(false); r.clear:SetShown(false) end
+        f.weightH = -y + 4
+        we:SetHeight(f.weightH)
+        return
+      end
+      cList:SetText(Doll.ScoreList(key, prof, c, w, hitCap, expCap))
+      Pos(we, cList, 4, y); y = y - cList:GetStringHeight() - 8
+    end
+    whead:SetShown(true); wwarn:SetShown(true)
     Pos(we, whead, 4, y); y = y - 20
     Pos(we, wwarn, 4, y); y = y - wwarn:GetStringHeight() - 6
     wEdit:SetShown(not un)
@@ -7918,6 +7988,15 @@ pcall(ev.RegisterEvent, ev, "CHAT_MSG_LOOT")
 -- a pending upgrade emote drops keyboard capture for combat (#162)
 pcall(ev.RegisterEvent, ev, "PLAYER_REGEN_DISABLED")
 pcall(ev.RegisterEvent, ev, "PLAYER_REGEN_ENABLED")
+-- buffs, rating changes and the end of a fight move the Character tab's numbers too
+do
+  local lf = CreateFrame("Frame")
+  for _, e in ipairs({ "UNIT_AURA", "COMBAT_RATING_UPDATE", "PLAYER_REGEN_ENABLED" }) do pcall(lf.RegisterEvent, lf, e) end
+  lf:SetScript("OnEvent", function(_, event, unit)
+    if event == "UNIT_AURA" and unit ~= "player" then return end
+    Doll.LiveSoon()
+  end)
+end
 ev:SetScript("OnEvent", function(self, event, name)
   if event == "PLAYER_LOGIN" then
     if not HookBaganator() then SafeCall("bags", HookDefaultBags) end
@@ -7975,7 +8054,7 @@ ev:SetScript("OnEvent", function(self, event, name)
     SafeCall("equip diff", Equip.Snapshot, true)
     SafeCall("emote", Equip.SeedSeen)
   elseif event == "PLAYER_EQUIPMENT_CHANGED" then SafeCall("equip diff", Equip.Changed, name) end
-  if event ~= "ADDON_LOADED" then talentCache = nil; InvalidateUpgrades(); return end
+  if event ~= "ADDON_LOADED" then talentCache = nil; InvalidateUpgrades(); Doll.LiveSoon(); return end
   if name == ADDON then
     InitDB()
     HookTooltips()

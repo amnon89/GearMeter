@@ -29,7 +29,7 @@ The profile is picked automatically from your class and the talent tree with the
 ## Learn how it works
 Type `/gm` to open the GearMeter window:
 - **Settings**: every option (see below)
-- **Character**: your detected profile, stats, hit and caps
+- **Character**: your detected profile, stats, hit and caps, the recommended stat priority right now, how your measurements adjusted the weights, and (for damage profiles) where your damage really comes from. It updates while open. A collapsed "Score per point and edit weights" section holds the per-stat scores and the weight editor, and an "Adjust weights to measurements" box (same as the Settings one) turns measured adjustments on or off
 - **Weights**: what each stat is worth to you right now, and why
 - **Talents**: which of your talents change the math
 - **Math**: the formulas, and which parts are estimates
