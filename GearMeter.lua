@@ -6199,7 +6199,7 @@ function Doll.LiveSoon()
     livePending = false
     if win and win:IsShown() and currentTab == 2 then SafeCall("window", RefreshWindow) end
   end
-  if C_Timer and C_Timer.After then C_Timer.After(0.4, run) else run() end
+  if C_Timer and C_Timer.After then C_Timer.After(1, run) else run() end
 end
 
 -- WoW Forever's control art, as Questie's options draw it (Modules/Options/QuestieOptionsControls.lua): the red
