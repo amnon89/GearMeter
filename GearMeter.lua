@@ -4177,7 +4177,8 @@ PROFILES.balance = {
     end
     local intMul = 1 + 0.04 * c.t("Heart of the Wild")
     if c.gearDelta and c.gearDelta.int then pool = math.max(100, pool + 15 * intMul * c.gearDelta.int) end
-    local rate = 2.0 * L * (1 - 0.03 * c.t("Moonglow")) * (1 - 0.1 * iw * s.wr)
+    local wrT = fillT * (1 - fsf) * cwr / (fsf * csf + (1 - fsf) * cwr)   -- Wrath's share of casting time
+    local rate = 2.0 * L * (1 - 0.03 * c.t("Moonglow")) * (1 - 0.1 * iw * wrT)
       * (1 - 0.065 * (1 + c.t("Moonkin Form"))) * (1 + 0.5 * s.hu)
     local n = e.gapW > 0 and math.max(1, math.min(8, pool / (rate * e.T))) or 1
     local H = n * (e.T + e.gapW * e.G)
@@ -4300,7 +4301,7 @@ do
     healing    = { "heal", "resto", "holy" },
     holypaladin = { "heal", "holy" },
     retribution = { "ret", "dps", "damage", "dmg" },
-    balance    = { "balance", "boomkin", "moonkin", "owl", "dps", "damage", "dmg" },
+    balance    = { "balance", "boomkin", "moonkin", "dps", "damage", "dmg" },
     holypriest = { "heal", "holy" },
     discipline = { "heal", "disc", "shield" },
     -- before the name's "priest", which would also match a set called "Priest heal"

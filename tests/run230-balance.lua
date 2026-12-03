@@ -274,6 +274,9 @@ section("7 (items, measured mix, low levels, tabs)", function()
   }
   local s = A.Sets.For("balance")
   ok(s and s.name == "Boomkin", "the balance profile should pick the set called 'Boomkin', got " .. tostring(s and s.name))
+  SETS[1].name = "Prowl"; SETS[2].name = "Moon caster"
+  local s3 = A.Sets.For("balance")
+  ok(not (s3 and s3.name == "Prowl"), "a cat set called 'Prowl' must not be taken for Balance")
   C_EquipmentSet = nil
   -- levels 1-9: Wrath only, all Nature
   local errs0 = #A.Errs()
