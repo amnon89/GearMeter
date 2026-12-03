@@ -45,33 +45,33 @@ for _, f in ipairs(frames) do
   if t == "LargeSideTabButtonTemplate" then tabs[#tabs + 1] = f end
   if t == "PanelTopTabButtonTemplate" then top = top + 1 end
 end
-ok(#tabs == 7, "expected 7 side tabs, got " .. #tabs)
+ok(#tabs == 3, "expected 3 side tabs, got " .. #tabs)
 ok(top == 0, "top tabs were also built")
 
 -- down the right edge: the first hangs off the window's top-right, each next one under the one before
 local p1 = UI.points(tabs[1])[1]
 ok(p1 and p1.point == "TOPLEFT" and p1.rel == win and p1.relPoint == "TOPRIGHT", "first side tab is not on the window's right edge")
-for i = 2, 7 do
+for i = 2, 3 do
   local p = UI.points(tabs[i])[1]
   ok(p and p.rel == tabs[i - 1] and p.relPoint == "BOTTOMLEFT", "side tab " .. i .. " is not under tab " .. (i - 1))
 end
 for i, t in ipairs(tabs) do ok(rawget(t.Icon, "__tex"), "side tab " .. i .. " has no icon") end
 
 -- hovering names the tab
-tabs[4]:GetScript("OnEnter")
-local hook = rawget(tabs[4], "__hooks") and rawget(tabs[4], "__hooks").OnEnter
+tabs[2]:GetScript("OnEnter")
+local hook = rawget(tabs[2], "__hooks") and rawget(tabs[2], "__hooks").OnEnter
 ok(hook and hook[1], "side tab has no hover hint")
-hook[1](tabs[4])
-ok(tips[#tips] == "Talents", "hovering tab 4 did not show 'Talents': " .. tostring(tips[#tips]))
+hook[1](tabs[2])
+ok(tips[#tips] == "Character", "hovering tab 2 did not show 'Character': " .. tostring(tips[#tips]))
 
 -- the open tab is checked and is the page heading; clicking another moves both
-A.SetTab(3); A.RefreshWindow()
-ok(tabs[3]:GetChecked() == true and tabs[1]:GetChecked() == false, "tab 3 is not the only checked tab")
-ok(win.pageTitle and win.pageTitle:GetText() == "Weights", "page heading is not 'Weights'")
-rawget(tabs[6], "__up")(tabs[6], "LeftButton", true)
-ok(tabs[6]:GetChecked() == true and tabs[3]:GetChecked() == false, "clicking tab 6 did not check it")
+A.SetTab(2); A.RefreshWindow()
+ok(tabs[2]:GetChecked() == true and tabs[1]:GetChecked() == false, "tab 2 is not the only checked tab")
+ok(win.pageTitle and win.pageTitle:GetText() == "Character", "page heading is not 'Character'")
+rawget(tabs[3], "__up")(tabs[3], "LeftButton", true)
+ok(tabs[3]:GetChecked() == true and tabs[2]:GetChecked() == false, "clicking tab 3 did not check it")
 ok(win.pageTitle:GetText() == "Measurements", "page heading did not follow the click")
-rawget(tabs[2], "__up")(tabs[2], "RightButton", true)
-ok(tabs[6]:GetChecked() == true, "a right click switched tabs")
+rawget(tabs[1], "__up")(tabs[1], "RightButton", true)
+ok(tabs[3]:GetChecked() == true, "a right click switched tabs")
 
 print("run73 OK")

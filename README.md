@@ -30,18 +30,14 @@ The profile is picked automatically from your class and the talent tree with the
 Type `/gm` to open the GearMeter window:
 - **Settings**: every option (see below)
 - **Character**: your detected profile, stats, hit and caps, the recommended stat priority right now, how your measurements adjusted the weights, and (for damage profiles) where your damage really comes from. It updates while open. A collapsed "Score per point and edit weights" section holds the per-stat scores and the weight editor, and an "Adjust weights to measurements" box (same as the Settings one) turns measured adjustments on or off
-- **Weights**: what each stat is worth to you right now, and why
-- **Talents**: which of your talents change the math
-- **Math**: the formulas, and which parts are estimates
-- **Explain**: with this tab open, shift-click an item (or type its name) to see its full calculation, stat by stat
-- **Weights** also shows a recommended stat priority for your character right now
+- **Measurements**: what the game's damage meter showed of how you play, and what it changed (see below)
 
 ## Settings
 The **Settings** tab holds every option, so you rarely need chat commands: tick boxes for the addon, bag marks, character pane numbers, minimap button, level scaling and combat measurements (hover a box for what it does); sliders for the bag-mark threshold and tank mix; a box for the equipment set (press Enter or click away to apply; bad input is ignored); dropdowns for the profile and mana importance; and a button for resetting the character pane panel position. Changes made by chat commands show up in the window too.
 
 The **Danger Zone** checkbox at the bottom (off every time you open the window) reveals the buttons that delete data: clearing combat measurements (this character or all) and clearing manual weights. Each one asks you to confirm first, in plain words, and can't be undone.
 
-The **Weights** tab has an editor for individual stat weights. It starts locked; you confirm once to unlock it (it locks again whenever the window is reopened). Type a number to override a stat, clear the box or press Default to go back to the calculated value, or Clear all to drop every override for the profile.
+The **Character** tab's "Score per point and edit weights" section has an editor for individual stat weights. It starts locked; you confirm once to unlock it (it locks again whenever the window is reopened). Type a number to override a stat, clear the box or press Default to go back to the calculated value, or Clear all to drop every override for the profile.
 
 `/gm help` lists every chat command, including the diagnostics (`debug`, `trace`, `probe`, `errors`) that have no button.
 
@@ -142,14 +138,14 @@ Chosen automatically with most points in Fire. Checked against MythicSim (16/32/
 Chosen automatically with most points in Arcane (the usual 32/16/3 Arcane-Fire build lands here). Checked against SixtySim (33/15/3, 32/16/3) and MythicSim (32/16/3) at level 60 against a raid boss. Per 1 spell damage: 1% hit about 15.4 (cap 17%, Precision counted), 1% haste about 12.3 at `/gm mana low`, 1% crit about 10.3 (Arcane Mind makes an Arcane crit 200%), Intellect about 0.9 (Arcane Blast turns 12% of it into spell damage a stack), Arcane damage 0.88 (Pyroblast and Fireball are the rest), spell piercing 2.6.
 
 - With no measurements the weights are for a raid boss at 60 (2.5 min fights, Arcane Blast stacks kept up) and for one mob your level below 60 (25 sec fights, 20 sec between them, a few stacks). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight instead; a dungeon pull counts Arcane Explosion and Flamestrike on trash.
-- Intellect, Spirit and mp5 are priced over how long one mana bar lasts in those fights. Once the Combat tab has 5 minutes of yours, your own fight length, downtime, spell mix and Arcane Blast uptime take over.
+- Intellect, Spirit and mp5 are priced over how long one mana bar lasts in those fights. Once the Measurements tab has 5 minutes of yours, your own fight length, downtime, spell mix and Arcane Blast uptime take over.
 - Intellect is worth less away from raids: fewer Arcane Blast stacks are up.
 
 ## Frost Mage
 Chosen automatically with most points in Frost. Checked against SixtySim (17/0/34) and MythicSim (14/5/32) at level 60 against a raid boss. Per 1 spell damage: 1% hit about 16 (cap 17%, Precision counted; a miss also loses its Winter's Chill stack and proc chances), 1% haste about 11.7 at `/gm mana low`, 1% crit about 8.9 (Ice Shards makes a Frost crit 200%), Frost damage 0.86 (Arcane Missiles from Missile Barrage are the rest), spell piercing 2.3.
 
 - With no measurements the weights are for a raid boss at 60 (2.5 min fights) and for one mob your level below 60 (25 sec fights, 20 sec between them). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight instead.
-- Intellect, Spirit and mp5 are priced over how long one mana bar lasts in those fights, not a fixed 3 minutes. Once the Combat tab has 5 minutes of yours, your own fight length, downtime and spell mix take over.
+- Intellect, Spirit and mp5 are priced over how long one mana bar lasts in those fights, not a fixed 3 minutes. Once the Measurements tab has 5 minutes of yours, your own fight length, downtime and spell mix take over.
 - At 60, hit only matters against raid bosses: Precision alone covers dungeon and same-level mobs.
 
 ## Demonology Warlock
@@ -162,7 +158,7 @@ Chosen automatically with most points in Demonology. The demon is priced as part
 ## Holy Priest
 Chosen automatically with most points in Holy, or with `/gm profile holypriest`. 10 points = 1% of your score; heals never miss, so hit and expertise score 0.
 
-- Your healing is split across your heals (from 40: Greater Heal, Renew, Heal, Flash Heal, Prayer of Mending, Prayer of Healing), each with its own base and share of healing power. Once the Combat tab has seen your heals, your own mix takes over.
+- Your healing is split across your heals (from 40: Greater Heal, Renew, Heal, Flash Heal, Prayer of Mending, Prayer of Healing), each with its own base and share of healing power. Once the Measurements tab has seen your heals, your own mix takes over.
 - Forever cuts a low rank's share of healing power 5% a level once you are 12 levels past it, so Heal rank 4 keeps about half its share at 60.
 - With no measurements the weights are for a raid boss at 60 (3 min) and for one mob at a time below 60 (25 sec fights, 25 sec between them). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight instead (a dungeon is three 40 sec pulls per mana bar).
 - Intellect, Spirit and mp5 are priced over how long one mana bar lasts in those fights. Spirit counts Spiritual Guidance's healing power, regen while casting (Meditation) and between pulls.
@@ -174,7 +170,7 @@ Chosen automatically with most points in Discipline, or with `/gm profile discip
 - Power Word: Shield is a big part of your healing but takes only 10% of your healing power, so a point of healing power is worth less in % than for Holy (about +28 healing per 1% at 60, Holy about +20).
 - Crit is worth more than for Holy: a crit heal also leaves a Divine Aegis shield, Renewed Hope adds crit on shielded targets, and Inspiration armors the tank.
 - Intellect is above Spirit (no Spiritual Guidance). Intellect, Spirit and mp5 are priced over how long one mana bar lasts, as for Holy: a raid boss at 60, one mob at a time below 60, or with `/gm contexts on` a dungeon.
-- Once the Combat tab has seen your heals, your own spell mix takes over. If the game's meter shows no shields, the assumed shield share is kept.
+- Once the Measurements tab has seen your heals, your own spell mix takes over. If the game's meter shows no shields, the assumed shield share is kept.
 - At 60 against a raid boss, per point of healing power at `/gm mana high`: mp5 about 1.26, crit rating 0.91, Intellect 0.81, haste rating 0.50, Spirit 0.46, Stamina 0.3.
 
 ## Shadow Priest
@@ -189,12 +185,12 @@ Chosen automatically with most points in Shadow, and on a priest with no talents
 Chosen automatically with most points in Survival, or with `/gm profile survival`. Checked against MythicSim's Survival weave (0/20/31, two-hander, Lone Wolf) at level 60 against a raid boss: per point of Agility, crit rating about 0.77, Intellect 0.63, expertise rating 0.47, haste rating 0.44, mp5 0.39, ranged AP 0.23, Strength 0.20; within 10% of MythicSim except expertise (lower) and Strength (higher), where the sims disagree on how much of a weave is melee.
 
 - Your damage is split into your shots, your melee, your pet, hawks and traps, and each stat moves its own part: ranged AP your shots, pet and hawks; Strength only your melee; Attack Power on items both. Agility gives 2 ranged AP, 1 melee AP and crit.
-- How much of it is melee comes from your talents: none of the melee kit (Predator's Edge, Strider Kick, Expose Prey) is about 12% of your own damage, the full kit weaved with a two-hander 36%, dual wielding or with Summon Hawk 90%. Once the Combat tab has seen 5 minutes of yours, your own split takes over.
+- How much of it is melee comes from your talents: none of the melee kit (Predator's Edge, Strider Kick, Expose Prey) is about 12% of your own damage, the full kit weaved with a two-hander 36%, dual wielding or with Summon Hawk 90%. Once the Measurements tab has seen 5 minutes of yours, your own split takes over.
 - Main hand, off hand and ranged weapon are all scored, and a two-hander is compared with a one-hander + off-hand pair. Dual-wielded white swings miss 19% more, so hit keeps some value past 8% when you dual wield.
 - With no measurements the weights are for a raid boss at 60 (2.5 min, 8% hit, 6.5% expertise) and one mob your level below 60 (5% / 5%). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight instead. Intellect, Spirit and mp5 are priced over how long one mana bar lasts in those fights.
 
 ## Checked against sims
-Every damage profile's level 60 weights are compared with MythicSim's published stat weights (the Talents tab lists the numbers per spec). What that changed in 0.12:
+Every damage profile's level 60 weights are compared with MythicSim's published stat weights (the Character tab shows the weights it ends up with). What that changed in 0.12:
 - Level 60 caps are for raid bosses: 8% hit and 6.5% expertise for melee and hunters, 17% spell hit for casters. Leveling caps are unchanged (5% / 5% / 4%). Caps are fixed by the game, so they aren't settings.
 - Crit is valued with the crit you already have; spell hit by your real chance to land a spell.
 - Enhancement counts its spell damage (20-35% of the total), so spell damage and Intellect are worth more and the % shown on items is of all your damage.
@@ -221,7 +217,7 @@ Chosen automatically with most points in Holy (31/5/15, 34/5/12 and the like), o
 ## Retribution Paladin
 Chosen automatically with most points in Retribution (12/8/31 and the like) or with no talents yet, or `/gm profile retribution`. Scores are in Attack Power; 10 points = 1% of your score.
 - Two builds that talents can't tell apart. **Seal of Command** on a slow two-hander: nearly all your damage grows with weapon damage and Attack Power. Per 1 Attack Power at 60 on a raid boss: haste rating 2.5, Strength 2.2, crit rating 1.9, weapon DPS 14; spell damage about 0.5. **Seal of Righteousness** (twisting with Seal of Fury, or the Shockadin): spell damage is worth about 4.4 Attack Power, Intellect about 4 (Champion of the Light), crit and haste rating about 4.2-4.5.
-- The build comes from your measured seal damage once the Combat tab has some; before that, no Seal of Command talent, Holy Shock, or a main hand faster than 2.4 sec means Seal of Righteousness.
+- The build comes from your measured seal damage once the Measurements tab has some; before that, no Seal of Command talent, Holy Shock, or a main hand faster than 2.4 sec means Seal of Righteousness.
 - Checked against ForeverDB's Seal of Command sim (haste, Strength, crit within 10%) and SixtySim's twisting sim (expertise, haste, spell damage, crit, Agility within 10%; Intellect 30% over SixtySim's own number).
 - Hit: 8% on a raid boss; past that, hit still lands Consecration up to 17%, worth a little. Expertise counts against the boss's 6.5% dodge.
 - Crit: seals, Judgement and swings crit for 200%. Vengeance makes crit worth more while its stacks build: short fights and low crit.
@@ -373,7 +369,7 @@ happen. A 4.5% dodge chance tells you nothing about whether anything is swinging
 
 ## When the game patches
 The addon records the game build it last saw. When that changes it says so at login, names
-the old and new build, and points you at the Talents tab — the profile baselines were
+the old and new build, and points you at the Character tab — the profile baselines were
 researched against the older one. Talent renames and value changes are detected separately
 and reported the same way.
 
@@ -388,14 +384,14 @@ Phase 3 of the dynamic weights. These are recorded after each fight and feed the
 - **Healing.** If the game's meter reports healing on your client, healing that doesn't grow with your gear (totems, Water Shield) lowers what healing power is worth.
 - **Fight length and the gap between fights** are recorded (the Measurements tab shows combat time, fights and time per fight). Mana deliberately does not use them: a fast kill that empties your bar is a short fight and a mana problem at once.
 
-The Weights tab lists model vs measured vs used for every one of these.
+The Character tab lists model vs measured vs used for every one of these.
 
 ## Weights that follow how you play
 GearMeter records where your damage comes from, per character. From 0.13 those measurements adjust your weights:
 
 - **What is adjusted:** which school your spell damage is (Shadow / Fire / Nature ...), your pet's or demon's share, and for Enhancement the spell share. Crit, hit and haste values stay model-based (the game's meter has no hit or crit counts).
 - **When:** nothing under 5 minutes of combat, then gradually, fully from 30 minutes. Past 3 hours old data is halved, so recent play counts more.
-- The Weights tab lists model vs measured vs used. `/gm log apply off` goes back to the model only.
+- The Character tab lists model vs measured vs used. `/gm log apply off` goes back to the model only.
 
 ## Character pane
 Open your character window (C): each equipped slot shows how much of your score you'd lose if it were empty, as a plain "12.3%" (a negative one, an item that costs you more than it gives, shows "-1.2%"), and mousing over any slot lights coloured borders on all of them at once (red = weak, amber = ok, green = strong; weapons and empty slots aren't coloured). Borders stay off until you hover. A green glow and "+X%" mean a bag item beats that slot. The panel under the window (beside it if there is no room below) lists bag upgrades, with the same "GearMeter ([icon] spec)" title as the tooltip (drag it to move it). Hovering an equipped item shows a verdict: red **! Upgrade** (weak slot, or a bag item beats it), or a yellow/green ✓ **Keep**. How slots are ranked weak/ok/strong:
