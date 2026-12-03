@@ -33,7 +33,7 @@ local ring1 = item(22, "INVTYPE_FINGER", "Miscellaneous", {"Finger","+10 Stamina
 local ring2 = item(24, "INVTYPE_FINGER", "Miscellaneous", {"Finger","+10 Stamina","+30 Defense Rating"})
 local two = item(25, "INVTYPE_2HWEAPON", "Two-Handed Axes", {"Two-Hand","200 - 300 Damage Speed 3.50","(71.4 damage per second)"})
 local plate = item(26, "INVTYPE_CHEST", "Plate", {"Chest","Plate","700 Armor","+20 Stamina","+15 Strength","+1% Hit"})
-H.hover(ring1); H.hover(ring2); H.hover(two); H.hover(plate); print(clean(A.ExplainItem(ring2)))
+H.hover(ring1); H.hover(ring2); H.hover(two); H.hover(plate)
 
 
 print("errors:", #A.Errs()); for _, e in ipairs(A.Errs()) do print(e) end

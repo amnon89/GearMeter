@@ -12,19 +12,19 @@ local function ov() return DB.overrides[KEY] and DB.overrides[KEY].sta end
 
 -- what the Weights tab says Stamina is worth: weight text, and whether it is marked as an override
 local function staLine()
-  A.SetTab(3); A.RefreshWindow()
+  A.SetTab(2); A.RefreshWindow()
   local w, star = UI.text():match("([%d%.]+)%s+Stamina(%*?)")
   return w, star == "*"
 end
 local function reset()
   DB.overrides[KEY] = nil
   A.Invalidate()
-  A.SetTab(3); A.RefreshWindow()
+  A.SetTab(2); A.RefreshWindow()
 end
 
 UI.slash("")
 ok(GearMeterFrame and GearMeterFrame:IsShown(), "/gm did not open the window")
-A.SetTab(3); A.RefreshWindow()
+GearMeterFrame.weightsOpen = true; A.SetTab(2); A.RefreshWindow()
 
 section(function()
 -- criterion 10: locked by default

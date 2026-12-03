@@ -16,7 +16,7 @@ GameFontHighlight, GameFontHighlightLarge, GameFontDisableSmall = {}, {}, {}
 H.set("HUNTER","Human",3,36,0)
 local A = __EC_ALL()
 A.ToggleWindow()
-for _, tab in ipairs({2, 4}) do
+for _, tab in ipairs({2, 3}) do
   A.SetTab(tab); log = {}; A.RefreshWindow(); print("---- tab", tab)
   for i, l in ipairs(log) do if i < 22 then print((tostring(l):gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r",""))) end end
 end
