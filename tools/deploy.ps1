@@ -29,7 +29,7 @@
   Restoring SavedVariables is manual (copy the files back with the game closed).
 
   Verification is by content hash, never size/mtime: two different .toc
-  versions were once byte-identical in size (see CLAUDE.md, "Known footguns").
+  versions were once byte-identical in size (see docs/engineering.md, "Known footguns").
 
   Modes:
     plain       (no new flags) Install the working copy as before. Refused
