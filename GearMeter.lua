@@ -2899,6 +2899,7 @@ PROFILES.survival = {
     return { hit = hit, exp = dodge }
   end,
   agiCrit = 53, agiAP = 1, apLabel = "melee AP",
+  agiRAP = 2, intAPLabel = "melee and ranged AP",   -- shown next to Agility / Careful Aim's Intellect
   -- What each kind of encounter looks like until the Combat tab has measured your own:
   --   T     fight length, sec          G     time out of combat before the next fight, sec
   --   gapW  how much of G goes to getting back mana you will need (0 = every fight starts full)
@@ -3936,12 +3937,13 @@ local function Describe(k, a, b, c, prof)
   elseif k == "agi" then
     local parts = {}
     if prof.agiAP then parts[#parts + 1] = string.format("%+d %s", math.floor(n * prof.agiAP + 0.5), prof.apLabel or "AP") end
+    if prof.agiRAP then parts[#parts + 1] = string.format("%+d ranged AP", math.floor(n * prof.agiRAP + 0.5)) end
     if prof.agiCrit then parts[#parts + 1] = string.format("%+.2f%% crit", n / prof.agiCrit) end
     if #parts > 0 then return string.format("%+d Agility (%s)", n, table.concat(parts, ", ")) end
     return string.format("%+d Agility", n)
   elseif k == "int" then
     local parts = {}
-    if prof.intAP and prof.intAP(c) > 0 then parts[#parts + 1] = string.format("%+d %s", math.floor(n * prof.intAP(c) + 0.5), prof.apLabel or "AP") end
+    if prof.intAP and prof.intAP(c) > 0 then parts[#parts + 1] = string.format("%+d %s", math.floor(n * prof.intAP(c) + 0.5), prof.intAPLabel or prof.apLabel or "AP") end
     parts[#parts + 1] = string.format("%+d mana", n * 15)
     if prof.intCrit and prof.unit == "spell power" then parts[#parts + 1] = string.format("%+.2f%% spell crit", n / prof.intCrit) end
     return string.format("%+d Intellect (%s)", n, table.concat(parts, ", "))
@@ -4887,7 +4889,7 @@ local INFO = {
       "The weights are for one kind of fight: a raid boss at 60 (2.5 min, 8% to hit, 6.5% dodge) or one mob your level below 60 (25 sec fights, 20 sec between them, 5% and 5%). With /gm contexts on, /gm gear solo, dungeon or raid picks the fight instead. Hit and expertise past those are worth 0; dual-wielded white swings miss 19% more, so hit keeps some value past the cap.",
       "Mana: Intellect, Spirit and mana per 5 are priced over how long one mana bar lasts in your fights, scaled by /gm mana (or measured).",
       "Checked against MythicSim's Survival weave weights (0/20/31, 26 Nov 2026): Agility, crit, Intellect, haste, ranged AP and weapon damage within 10%. Expertise is 31% lower and Strength 18% higher than MythicSim; the two sims disagree on how much of a weave is melee.",
-      "Not modeled: Aspect of the Beast, Deadly Aspects' speed procs, Windfury Totem procs, armor penetration, raid buffs.",
+      "Not modeled: Aspect of the Beast, Deadly Aspects' speed procs, Windfury Totem procs, armor penetration, raid buffs. While you hold a two-hander, a one-hander + off-hand pair is priced with your weave's melee share, not a full melee build's.",
     },
   },
   enhancement = {
@@ -5650,6 +5652,7 @@ local function Why(k, prof, c, hitCap, expCap)
   if k == "agi" then
     local t = {}
     if prof.agiAP then t[#t + 1] = prof.agiAP .. " " .. (prof.apLabel or "AP") end
+    if prof.agiRAP then t[#t + 1] = prof.agiRAP .. " ranged AP" end
     if prof.agiCrit then t[#t + 1] = "crit (" .. prof.agiCrit .. " per 1%)" end
     t[#t + 1] = "2 armor"
     return table.concat(t, " + ")
@@ -5761,6 +5764,10 @@ do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLA
     else
       chips[#chips + 1] = "Attack Power=" .. c.ap
       chips[#chips + 1] = string.format("Weapon DPS=%.1f", c.wdps)
+      if prof.class == "HUNTER" then
+        chips[#chips + 1] = "Ranged AP=" .. c.rap
+        chips[#chips + 1] = string.format("Ranged DPS=%.1f", c.rdps)
+      end
     end
     if prof.tank then
       chips[#chips + 1] = "Health=" .. (c.hp or 0)
