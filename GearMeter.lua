@@ -1425,9 +1425,9 @@ PROFILES.arms = {
   -- the rest guesses, as Fury's). tgt: enemies in reach (a dungeon pack keeps two, guess):
   -- Sweeping Strikes and Whirlwind use it.
   enc = {
-    raid    = { T = 180, charge = false, hurt = 0, tgt = 1 },
-    dungeon = { T = 40,  charge = true,  hurt = 0, tgt = 2 },
-    solo    = { T = 25,  charge = true,  hurt = 1, tgt = 1 },
+    raid    = { T = 180, charge = false, hurt = 0, tgt = 1, wf = 0.2 },
+    dungeon = { T = 40,  charge = true,  hurt = 0, tgt = 2, wf = 0 },
+    solo    = { T = 25,  charge = true,  hurt = 1, tgt = 1, wf = 0 },
   },
   encounter = function(c)
     local P, F, cal = PROFILES.arms, PROFILES.fury, c.cal
@@ -1451,7 +1451,8 @@ PROFILES.arms = {
   -- 10 sec (SixtySim, ForeverDB). Guesses (Classic): Mortal Strike 30, Rend 10, Overpower 5 sec.
   cost = { ms = 30, slam = 15, op = 5, rend = 10, spear = 15, ww = 25 },
   assume = {
-    execute = 0.2, execExtra = 20, rsRage = 0.8, ibrRage = 0.083,   -- as Fury's
+    execute = 0.2, execExtra = 20, ibrRage = 0.083,   -- as Fury's
+    rsRage = 4 * 5 / 15,  -- Reckless Swings on every cooldown: ForeverDB's Arms priority puts it first
     sweepCD = 30,        -- Sweeping Strikes: next 5 melee hits copied, every 30 sec (Classic; guess)
   },
   lookup = function(list, L, i)
@@ -1491,7 +1492,7 @@ PROFILES.arms = {
       sm = sm, so = so, dual = dual, twoH = twoH,
       hit = c.hitNow or 0, exp = c.expNow or 0, crit = c.crit or 5,
       haste = 1, fu = 1,
-      tbl = e.tbl, T = e.T, ctx = e.ctx, hurt = e.hurt, tgt = e.tgt,
+      tbl = e.tbl, T = e.T, ctx = e.ctx, hurt = e.hurt, tgt = e.tgt, wf = e.wf or 0,
       start = (e.charge and KnowsSpell("Charge")) and (9 + 3 * t("Improved Charge")) or 0,
       ww = KnowsSpell("Whirlwind"),
       ms = t("Mortal Strike"),                            -- weapon (normalized) + 160 at rank 4, 6 sec
@@ -1543,7 +1544,9 @@ PROFILES.arms = {
     local slamCD = 15 - 2.5 * i.isl
     local hold = (slamOn and i.isl < 2) and (1.5 - 0.25 * i.isl) / slamCD or 0
     -- Weaponmaster (sword): an extra main-hand swing per landed white swing, 1% per rank
-    local xw = 1 + 0.01 * i.wm * landM
+    -- Windfury Totem in a raid (both SixtySim's and MythicSim's raid sims have it): 20% of landed
+    -- main-hand swings add one more, which makes Rage too (Nov 16 hotfix). Its +AP is left out.
+    local xw = 1 + (0.01 * i.wm + i.wf) * landM
     local rM = H / i.sm * (1 - hold) * xw
     local rO = i.dual and H / i.so or 0
     local k2 = i.twoH and 4.5 / 3.46 or 1
@@ -1568,11 +1571,14 @@ PROFILES.arms = {
     local opB = P.lookup(P.OP_RANKS, L)
     local swingsY = (i.ms > 0 and L >= 40 and 1 / 6 or 0) + (slamOn and 1 / slamCD or 0)
     local offers = d * (rM + rO + swingsY) + 0.1 * i.bth * rendUp * rM * landM
-    local opRate = take(opB > 0 and min(1 / 5, offers) or 0, C.op)
+    -- 5 sec cooldown; an offer during it waits (the window lasts 5 sec), so after each Overpower
+    -- the next comes at the cooldown's end if one was offered meanwhile, else at the next offer
+    local opMax = (offers > 1e-9) and 1 / (5 + math.exp(-5 * offers) / offers) or 0
+    local opRate = take(opB > 0 and opMax or 0, C.op)
     local slamRate = take(slamOn and 1 / slamCD or 0, C.slam)
     local msRate = take((i.ms > 0 and L >= 40) and 1 / 6 or 0, C.ms)
     local spRate = take((i.spear > 0 and L >= 25) and 1 / 20 or 0, C.spear)
-    local wwRate = take(i.ww and 1 / 10 or 0, C.ww)
+    local wwRate = take((i.ww and i.tgt >= 2) and 1 / 10 or 0, C.ww)   -- Berserker Stance: packs only
     local E = R                                                 -- spare Rage per second (negative: short)
     local hsB = P.lookup(F.HS_RANKS, L)
     local hsC = (15 - i.ihs) + 3.46 * k2 * i.sm * (landM + cwM)

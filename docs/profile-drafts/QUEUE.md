@@ -16,7 +16,7 @@ instead of starting new ones.
 | 7 | balance | Balance Druid | running | ses_de45dfcfeffeEqCFzuGIcNa4Kh |
 | 8 | bear | Feral Bear tank | running | ses_de45cd4daffertn7joG1VwWfw0 |
 | 9 | restodruid | Restoration Druid | queued | new |
-| 10 | arms | Arms Warrior | queued | new |
+| 10 | arms | Arms Warrior | landed (#233) | new |
 | 11 | assassination | Assassination Rogue | queued | new |
 | 12 | subtlety | Subtlety Rogue | queued | new |
 
@@ -110,3 +110,9 @@ Other fixes found by later drafts:
   hit cap = the encounter's melee miss, Consecration's spell hit past it through `softHit`. `AUTO.PALADIN[3]` and the
   0-talent paladin -> retribution. TALENT_CHECKS rows from ForeverDB text (unverified until read live). Not done:
   Seal of Righteousness/Fury bases (fitted), Blessing of Kings, armor penetration.
+- arms: landed on main (#233, `tests/run233-arms.lua`). No draft existed; built from research in `arms.md`. Fury's
+  hit tables, `ctxFor`, Heroic Strike and Execute ranks; its own `enc` (raid 180 s with Windfury Totem, dungeon 40 s
+  two targets, solo 25 s). Rage pays Rend > Overpower > Slam > Mortal Strike > Spearing Strike > Whirlwind (packs)
+  in order, spare to Heroic Strike, all to Execute below 20%. Within 20% of MythicSim on crit, haste, Agility and AP
+  (after Kings); expertise 35% low (each dodge offers an Overpower). Not done: Forever's Mortal Strike cost and the
+  Slam/Overpower/Rend ranks (Classic's used), mace Weaponmaster armor ignore, TALENT_CHECKS rows.
