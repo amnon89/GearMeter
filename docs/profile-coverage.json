@@ -7,14 +7,14 @@
     "medium": "Forever guide OR sim/tier-list support, with some community discussion",
     "low": "community anecdotes only, or only vanilla/SoD sources"
   },
-  "counts": { "models": 29, "exists": 19, "missing": 10, "missing_excluding_low_confidence": 9 },
+  "counts": { "models": 29, "exists": 20, "missing": 9, "missing_excluding_low_confidence": 8 },
 
   "models": [
     { "model": "arms", "class": "WARRIOR", "role": "melee dps", "trees": ["Arms"], "detect": "most points in Arms", "status": "missing", "confidence": "medium",
       "split": "slow two-hander + Mortal Strike vs Fury's dual-wield + Flurry; no published Arms weights",
       "evidence": ["https://www.icy-veins.com/wow-forever/arms-warrior-melee-dps-pve-guide", "https://forever-hub.com/en/guides/warrior-guide"],
       "notes": "Mostly seen as a leveling/PvP spec; raid tier B-A. Weaponmaster replaces weapon specs (not race-bound)." },
-    { "model": "fury", "class": "WARRIOR", "role": "melee dps", "trees": ["Fury"], "detect": "most points in Fury", "status": "missing", "confidence": "high",
+    { "model": "fury", "class": "WARRIOR", "role": "melee dps", "trees": ["Fury"], "detect": "most points in Fury", "status": "exists", "existingKey": "fury", "confidence": "high",
       "split": "dual-wield hit, off-hand penalty, Flurry; Hit > Str > Crit",
       "evidence": ["https://www.wowhead.com/forever/guide/classes/warrior/fury/overview-pve-dps", "https://www.icy-veins.com/wow-forever/fury-warrior-melee-dps-pve-spec-builds-talents"],
       "notes": "Rage is normalized (by weapon speed, not damage). Furious Precision gives off-hand hit; Bloodthirst ~45% AP." },
