@@ -5941,7 +5941,7 @@ do
     f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     f.title:SetPoint("TOP", f, "TOP", 0, -8)
     f.title:SetWidth(260)
-    f:SetHyperlinksEnabled(true)
+    if f.SetHyperlinksEnabled then f:SetHyperlinksEnabled(true) end
     f:SetScript("OnHyperlinkEnter", function(self, link)
       if GameTooltip then GameTooltip:SetOwner(self, "ANCHOR_BOTTOM"); GameTooltip:SetHyperlink(link); GameTooltip:Show() end
     end)
