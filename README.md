@@ -12,7 +12,7 @@ Gear comparison for **WoW Forever**. Hover any item and GearMeter tells you whet
 **Score** turns every stat into one number so different stats can be added up: 1 score = 1 Attack Power for melee specs, 1 spell power for casters. The % shown is the item's share of your total score. Hold **Shift** while hovering to see what each stat difference is worth.
 
 ## Supported specs
-Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery Hunter, Fury and Protection Warrior, Arcane, Fire and Frost Mage, Discipline, Holy and Shadow Priest, Holy Paladin, Enhancement tank, shaman Healing.
+Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery and Survival Hunter, Fury and Protection Warrior, Arcane, Fire and Frost Mage, Discipline, Holy and Shadow Priest, Holy Paladin, Enhancement tank, shaman Healing.
 Racial passives that change stat values are counted automatically (Dwarf hit, Human Spirit, Gnome mana, Orc pet damage).
 The profile is picked automatically from your class and the talent tree with the most points. Change it with `/gm profile <name>`.
 
@@ -145,6 +145,14 @@ Chosen automatically with most points in Shadow, and on a priest with no talents
 - Mana decides Intellect. GearMeter reads your mana bar and regen while casting and works out whether a fight's rotation runs dry. If it does, Intellect, Spirit and mp5 are worth the spells they buy back: without Meditation Intellect can pass 2 spell damage (ForeverDB's sim says 3.85). If not, `/gm mana` (or your measured mana) sets them.
 - With no measurements the weights are for a raid boss at 60 (3 min) and for one mob your level below 60 (25 sec fights, 20 sec between them, some wand finishing). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight instead. Intellect, Spirit and mp5 are priced over how long one mana bar lasts in those fights.
 - A set named "shadow" or "dps" is used for this profile before one that only says "priest".
+
+## Survival Hunter
+Chosen automatically with most points in Survival, or with `/gm profile survival`. Checked against MythicSim's Survival weave (0/20/31, two-hander, Lone Wolf) at level 60 against a raid boss: per point of Agility, crit rating about 0.77, Intellect 0.63, expertise rating 0.47, haste rating 0.44, mp5 0.39, ranged AP 0.23, Strength 0.20; within 10% of MythicSim except expertise (lower) and Strength (higher), where the sims disagree on how much of a weave is melee.
+
+- Your damage is split into your shots, your melee, your pet, hawks and traps, and each stat moves its own part: ranged AP your shots, pet and hawks; Strength only your melee; Attack Power on items both. Agility gives 2 ranged AP, 1 melee AP and crit.
+- How much of it is melee comes from your talents: none of the melee kit (Predator's Edge, Strider Kick, Expose Prey) is about 12% of your own damage, the full kit weaved with a two-hander 36%, dual wielding or with Summon Hawk 90%. Once the Combat tab has seen 5 minutes of yours, your own split takes over.
+- Main hand, off hand and ranged weapon are all scored, and a two-hander is compared with a one-hander + off-hand pair. Dual-wielded white swings miss 19% more, so hit keeps some value past 8% when you dual wield.
+- With no measurements the weights are for a raid boss at 60 (2.5 min, 8% hit, 6.5% expertise) and one mob your level below 60 (5% / 5%). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight instead. Intellect, Spirit and mp5 are priced over how long one mana bar lasts in those fights.
 
 ## Checked against sims
 Every damage profile's level 60 weights are compared with MythicSim's published stat weights (the Talents tab lists the numbers per spec). What that changed in 0.12:
