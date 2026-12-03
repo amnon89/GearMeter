@@ -3358,7 +3358,8 @@ do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLA
     Skyborne = "Wind Blessed +2% haste (flat)",
   }
 
-  function TabCharacter(key, prof, manual, c, D, hitCap, expCap)
+  -- measured: lines from Cal.DamageSplit (Cal is declared below this block, so the caller passes them)
+  function TabCharacter(key, prof, manual, c, D, hitCap, expCap, measured)
     local _, class = UnitClass("player")
     local pts = TreePoints(class)
     local mc = c.manaUsed or DB.manaCare
@@ -3453,6 +3454,7 @@ do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLA
         .. (oLabel and string.format(";%s:%.3f:%s", oLabel, oShare, COL.purple) or "")
       t[#t + 1] = GRAY .. "Crit, hit and haste are valued as a % of this base.|r"
     end
+    for _, line in ipairs(measured or {}) do t[#t + 1] = line end
 
     -- caps
     t[#t + 1] = H("Caps")
@@ -4365,12 +4367,84 @@ do
     return string.format("%d min", math.floor(t / 60 + 0.5))
   end
 
+  -- the store the Measurements tab shows (and the Character tab's damage split reads)
+  local function ViewStore(key)
+    local split = DB.contexts and true or false
+    local ctx = split and (DB.calView or (Cal.GearCtx and Cal.GearCtx(key)) or Context()) or "solo"
+    return DB.cal and DB.cal[CharKey()] and DB.cal[CharKey()][key] and DB.cal[CharKey()][key][ctx], ctx, split
+  end
+
+  -- sources recorded before GearMeter knew their damage type. The scoring reads the
+  -- stored sources, so this one-time cleanup runs whichever tab reads them first.
+  local function FixSources(s)
+    local renames = {}
+    for name, e in pairs(s.src or {}) do
+      if e.school == "Other" and SCHOOL_OF[name] then e.school = SCHOOL_OF[name] end
+      if e.kind == "me" and PET_OWNED[name] then e.kind = "pet" end
+      if e.kind == "guardian" and name:find("Totem") and name:find(" melee$") then renames[#renames + 1] = name end
+    end
+    for _, name in ipairs(renames) do
+      local e, new = s.src[name], name:gsub(" melee$", "")
+      e.school = (new:find("Searing") or new:find("Magma")) and "Fire" or "Nature"
+      if s.src[new] then s.src[new].d = s.src[new].d + e.d else s.src[new] = e end
+      s.src[name] = nil
+    end
+  end
+
+  -- Character tab: measured damage split, and what the math assumes. Returns lines.
+  function Cal.DamageSplit(key, prof, c)
+    local t = { H("Where your damage really comes from") }
+    local s = ViewStore(key)
+    if s then FixSources(s) end
+    local total, groups = 0, {}
+    for name, e in pairs(s and s.src or {}) do
+      total = total + e.d
+      local g
+      if e.kind == "pet" then g = "Pet"
+      elseif e.kind == "guardian" then g = "Totems and guardians"
+      elseif name == "Melee (white hits)" then g = "White hits"
+      elseif e.school == "Physical" then g = "Weapon attacks"
+      elseif e.school == "Other" then g = "Other"
+      else g = e.school .. " spells" end
+      groups[g] = (groups[g] or 0) + e.d
+    end
+    if total <= 0 then
+      t[#t + 1] = GRAY .. "No damage measured yet. It's read from the game's meter about 2 seconds after a fight ends.|r"
+      return t
+    end
+    local order, segs = {}, {}
+    for g, d in pairs(groups) do order[#order + 1] = { g, d } end
+    table.sort(order, function(a, b) return a[2] > b[2] end)
+    local gcol = { ["White hits"] = COL.gold, ["Weapon attacks"] = COL.orange, Pet = COL.teal, ["Totems and guardians"] = "b08a5a", Other = COL.gray }
+    for _, g in ipairs(order) do
+      local col = gcol[g[1]] or SCHOOL_COL[(g[1]:gsub(" spells", ""))] or COL.blue
+      segs[#segs + 1] = string.format("%s:%.4f:%s", g[1], g[2] / total, col)
+    end
+    t[#t + 1] = "@@stack~" .. table.concat(segs, ";")
+    if prof.petShare then
+      t[#t + 1] = string.format("Pet share: measured %s%d%%|r, the math assumes %d%%", WHITE, Pct((groups.Pet or 0) / total), Pct(prof.petShare(c)))
+    end
+    if key == "affliction" or key == "destruction" then
+      local sh, fi = groups["Shadow spells"] or 0, groups["Fire spells"] or 0
+      if sh + fi > 0 then
+        t[#t + 1] = string.format("Shadow / Fire: measured %s%d / %d|r, the math assumes %s", WHITE, Pct(sh / (sh + fi)), Pct(fi / (sh + fi)), (key == "affliction" and (c.level >= 60 and "100 / 0" or "85 / 15")) or (c.t("Incinerate") > 0 and "35 / 65" or "78 / 22"))
+      end
+    end
+    if prof.unit == "Attack Power" then
+      local spell = 0
+      for g, d in pairs(groups) do if g:find(" spells") or g == "Totems and guardians" then spell = spell + d end end
+      t[#t + 1] = string.format("Spells and totems are %s%d%%|r of your damage %s(this sets how much spell power and Intellect are worth)|r", WHITE, Pct(spell / total), GRAY)
+    end
+    if groups.Other then
+      t[#t + 1] = GRAY .. "\"Other\" = sources GearMeter can't place in a damage type yet.|r"
+    end
+    return t
+  end
+
   -- the Measurements tab
   function Cal.Tab(key, prof, c)
     local t = {}
-    local split = DB.contexts and true or false
-    local ctx = split and (DB.calView or (Cal.GearCtx and Cal.GearCtx(key)) or Context()) or "solo"
-    local s = DB.cal and DB.cal[CharKey()] and DB.cal[CharKey()][key] and DB.cal[CharKey()][key][ctx]
+    local s, ctx, split = ViewStore(key)
     t[#t + 1] = H("Measurements (" .. prof.name .. (split and (", " .. ctx) or "") .. ")")
     t[#t + 1] = "GearMeter measures how you actually play and adjusts your weights to it (/gm log apply off for the model only)."
 
@@ -4438,20 +4512,7 @@ do
       s.fights > 0 and math.floor(s.time / s.fights + 0.5) or 0)
     t[#t + 1] = "Confidence: " .. conf .. GRAY .. "  (30+ minutes of combat gives stable numbers)|r"
 
-    -- sources recorded before GearMeter knew their damage type. No longer shown, but the
-    -- scoring reads the stored sources, so this one-time cleanup stays.
-    local renames = {}
-    for name, e in pairs(s.src or {}) do
-      if e.school == "Other" and SCHOOL_OF[name] then e.school = SCHOOL_OF[name] end
-      if e.kind == "me" and PET_OWNED[name] then e.kind = "pet" end
-      if e.kind == "guardian" and name:find("Totem") and name:find(" melee$") then renames[#renames + 1] = name end
-    end
-    for _, name in ipairs(renames) do
-      local e, new = s.src[name], name:gsub(" melee$", "")
-      e.school = (new:find("Searing") or new:find("Magma")) and "Fire" or "Nature"
-      if s.src[new] then s.src[new].d = s.src[new].d + e.d else s.src[new] = e end
-      s.src[name] = nil
-    end
+    FixSources(s)
 
     t[#t + 1] = "\n" .. disclaimer
     return table.concat(t, "\n")
@@ -4637,7 +4698,7 @@ local function RefreshWindow()
     talentCache = nil
     local c, w, D, hitCap, expCap = CharFor(key, prof)
     swt = w
-    if currentTab == 2 then text = TabCharacter(key, prof, manual, c, D, hitCap, expCap)
+    if currentTab == 2 then text = TabCharacter(key, prof, manual, c, D, hitCap, expCap, Cal.DamageSplit(key, prof, c))
     elseif currentTab == 3 then text = TabWeights(key, prof, c, w, hitCap, expCap)
     elseif currentTab == 4 then text = TabTalents(key, prof)
     elseif currentTab == 5 then text = TabMath(key, prof)
