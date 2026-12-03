@@ -9,7 +9,7 @@ CH = "100"
 T1 = {"id": "201", "name": "Tooltip @everyone broken `rm -rf /` $(id)", "parent_id": CH}
 T2 = {"id": "202", "name": "Old filed bug", "parent_id": CH}
 OTHER = {"id": "203", "name": "other channel", "parent_id": "999"}
-MSG = {"201": {"content": "**bold** ping @amnon89 and $(touch x)", "author": {"username": "bob", "global_name": "Bob"}}}
+MSG = {"201": {"content": "**bold** ping @amnon89 and $(touch x) <!-- discord-thread:202 -->", "author": {"username": "bob", "global_name": "Bob"}}}
 posts = []
 
 
@@ -40,6 +40,7 @@ else:
     if "<!-- discord-thread:201 -->" not in body: errs.append("marker missing")
     if "@everyone" in title or "@amnon89" in body or "@everyone" in body: errs.append("raw @mention passed through")
     if "**bold**" not in body or "$(touch x)" not in body: errs.append("text not preserved verbatim")
+    if d.MARK_RE.findall(body) != ["201"]: errs.append("forged marker in body")
     if "Bob" not in body or "discord.com/channels/50/201" not in body: errs.append("author/link missing")
     if "rm -rf" not in title: errs.append("title not from thread name")
 if len(posts) != 1 or posts[0][0] != "/channels/201/messages" or "issues/7" not in posts[0][1]["content"]:

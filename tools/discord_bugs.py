@@ -111,7 +111,7 @@ def sync(call, channel, filed, create_issue):
 
 
 def gh_filed():
-    out = subprocess.run(["gh", "issue", "list", "--state", "all", "--label", "bug",
+    out = subprocess.run(["gh", "issue", "list", "--state", "all",
                           "--limit", "1000", "--json", "body"],
                          check=True, capture_output=True, text=True).stdout
     return {m for i in json.loads(out) for m in MARK_RE.findall(i["body"] or "")}
