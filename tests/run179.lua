@@ -63,7 +63,7 @@ wshare = tonumber(tab:match("Weapon DPS x9%.2:([%d%.]+):") or "0")
 ok(wshare > 0.35 and wshare < 0.39, string.format("leveling Feral weapon share %.3f, want ~0.37", wshare))
 
 -- other melee keep 14 AP per DPS: Combat Rogue's bar still says x14
-key, prof, c, w, D = setup("ROGUE", "Human", 1700, {["Dual Wield Specialization"]=2,Malice=5},
+key, prof, c, w, D = setup("ROGUE", "Human", 1700, {["Dual Wield Specialization"]=2,Precision=3,Malice=4},
   function() E[16] = item(103, "INVTYPE_WEAPON", "One-Handed Maces", {"x","100 - 200 Damage Speed 2.60","(55.0 damage per second)"}) end)
 ok(key == "combat", "expected combat, got " .. tostring(key))
 tab = clean(A.TabCharacter(key, prof, false, c, D, A.Caps(key, prof)))

@@ -12,7 +12,7 @@ Gear comparison for **WoW Forever**. Hover any item and GearMeter tells you whet
 **Score** turns every stat into one number so different stats can be added up: 1 score = 1 Attack Power for melee specs, 1 spell power for casters. The % shown is the item's share of your total score. Hold **Shift** while hovering to see what each stat difference is worth.
 
 ## Supported specs
-Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery and Survival Hunter, Arms, Fury and Protection Warrior, Arcane, Fire and Frost Mage, Discipline, Holy and Shadow Priest, Holy, Protection and Retribution Paladin, Restoration Druid, Enhancement tank, shaman Healing.
+Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Assassination and Combat Rogue, Beast Mastery and Survival Hunter, Arms, Fury and Protection Warrior, Arcane, Fire and Frost Mage, Discipline, Holy and Shadow Priest, Holy, Protection and Retribution Paladin, Restoration Druid, Enhancement tank, shaman Healing.
 Racial passives that change stat values are counted automatically (Dwarf hit, Human Spirit, Gnome mana, Orc pet damage).
 The profile is picked automatically from your class and the talent tree with the most points. Change it with `/gm profile <name>`.
 
@@ -49,7 +49,7 @@ The **Weights** tab has an editor for individual stat weights. It starts locked;
 - `/gm`: open the window
 - `/gm help`: list all commands
 - `/gm status`: print profile and weights in chat
-- `/gm profile auto|enhancement|enhtank|healing|protection|elemental|feral|affliction|destruction|combat|beastmastery|fire|holypaladin|retribution|protpaladin` (or Shift-click the minimap button)
+- `/gm profile auto|enhancement|enhtank|healing|protection|elemental|feral|affliction|destruction|assassination|combat|beastmastery|fire|holypaladin|retribution|protpaladin` (or Shift-click the minimap button)
 - `/gm gearset`: which equipment set each profile is judged against
 - `/gm gearset <profile> <set name>|auto`: bind one by hand, or give it back to name matching
 - `/gm toast on|off|lock|unlock|reset`: the gear-swap toast. After you change a piece of gear, a borderless panel with a soft dark band (clear at the edges, 50% black in the middle), set well down from the top centre of the screen, shows three lines (the new item, "replaces", the old item), the score change in colour ("+2.1% upgrade" in green, a loss in red, grey under 0.1%), the biggest stat changes and one line per other profile. It works in combat, fades in with the percent counting up from 0, fades out after a few seconds, and a new swap replaces it. Both item names are real links: hover for the tooltip, shift-click to put one in chat. Unlock it to drag it (a sample with two of your equipped items shows until your first swap); the position is saved, and it locks again at login or /reload. The Options window has a checkbox for the toast and one to unlock it.
@@ -103,6 +103,16 @@ Chosen automatically with most points in Fury, and on a warrior with no talents 
 - Past about 36% crit on the sheet (raid boss, 7% hit), white swings can't crit more often and crit is worth about a third less.
 - With no measurements the weights are for a raid boss at 60 (3 min) and one mob your level below 60 (25 sec, opened with Charge). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight (a dungeon is level 62 mobs: 6% hit and 6% expertise caps, Whirlwind on packs).
 - A set named "fury" or "dps" is used for this profile before one that only says "warrior".
+
+## Assassination Rogue
+Chosen automatically with most points in Assassination, or with `/gm profile assassination`. Checked against WoWSims' Forever Assassination weights (31/19/1 Mutilate) at level 60 against a raid boss. Per 1 Attack Power in pre-raid gear (28% crit, 6% hit, 1400 AP): crit 27.4, hit 31.5 (cap 8%), expertise 31.8 (cap 6.5%), haste 21.5 per 1%; Agility 1.96, Strength 1; main-hand DPS 5.0, off-hand DPS 2.5. WoWSims: crit 28.3, hit 28, expertise 27.7, haste 19.3, Agility 2.06.
+
+- Your damage is white swings, Mutilate (Sinister Strike without a dagger in the main hand or before Mutilate), Eviscerate at 5 combo points, Shank, Instant Poison on the main hand and Deadly Poison on the off hand. Poisons are about 40% of it at 60.
+- Poisons are Nature damage: armor doesn't reduce them, and they grow with Attack Power and crit but not with weapon DPS, so a point of weapon DPS is worth about 5 Attack Power (main hand), not 14.
+- Haste speeds up Energy as well as swings, so it also buys more Mutilates. Hit and expertise make combo points too: a missed Mutilate gives none.
+- Past the 8% hit cap, dual-wield white swings still miss: hit keeps some value for 19% more.
+- With no measurements the weights are for a raid boss at 60 (3 min) and one mob your level below 60 (25 sec). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight (a dungeon is level 62 mobs: 6% hit and 6% expertise caps).
+- A set named "assa", "mutilate" or "dps" is used for this profile before one that only says "rogue".
 
 ## Fire Mage
 Chosen automatically with most points in Fire. Checked against MythicSim (16/32/3) and SixtySim at level 60. Per 1 spell damage: 1% hit about 14.7 (cap 17% vs raid bosses, Precision counted), 1% crit about 10.6 (a Fire crit plus Ignite is about 2.1 hits), 1% haste about 8, Intellect 0.38, Fire damage 0.92, spell piercing 2.1. With more points in Arcane than in Fire, the Arcane profile is used instead.

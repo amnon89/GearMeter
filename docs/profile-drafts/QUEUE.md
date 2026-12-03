@@ -17,7 +17,7 @@ instead of starting new ones.
 | 8 | bear | Feral Bear tank | running | ses_de45cd4daffertn7joG1VwWfw0 |
 | 9 | restodruid | Restoration Druid | landed (#232) | new |
 | 10 | arms | Arms Warrior | landed (#233) | new |
-| 11 | assassination | Assassination Rogue | queued | new |
+| 11 | assassination | Assassination Rogue | landed (#234) | new |
 | 12 | subtlety | Subtlety Rogue | queued | new |
 
 ## Revisions needed before landing
@@ -130,3 +130,12 @@ Other fixes found by later drafts:
   in order, spare to Heroic Strike, all to Execute below 20%. Within 20% of MythicSim on crit, haste, Agility and AP
   (after Kings); expertise 35% low (each dodge offers an Overpower). Not done: Forever's Mortal Strike cost and the
   Slam/Overpower/Rend ranks (Classic's used), mace Weaponmaster armor ignore, TALENT_CHECKS rows.
+- assassination: landed (#234, `tests/run234-assassination.lua`). No draft existed; built from research in
+  `assassination.md`. Fury's `hitTable` and `ctxFor` rule (raid at 60, solo below; `cal.ctx` only with
+  `/gm contexts on`), measured fight length blended with `Mix`. Energy model: Mutilate (dagger main hand; else
+  Sinister Strike) builds, Eviscerate at 5 spends, Slice and Dice kept up, Shank every 10 s; haste speeds Energy
+  (Forever). Poisons (Instant main hand, Deadly off hand, Venom after Shank) are Nature and skip armor. Their
+  Attack Power and crit scaling isn't published: fitted to WoWSims' crit and haste weights. No mana: Intellect,
+  Spirit, mp5 = 0. `AUTO.ROGUE[1] = "assassination"`, `WATCH` (Slice and Dice, Venom), `SET_HINT`, SCHOOLS gains
+  Mutilate, Shank, Rupture, Garrote, Ambush. Not done: TALENT_CHECKS rows (live tooltips first), Rupture/Envenom,
+  Forever's poison coefficients (measure in game).
