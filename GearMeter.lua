@@ -9661,6 +9661,14 @@ local function ShowText(text)
     y = y - win.weightH
   end
   winScrollChild:SetHeight(-y + 20)
+  -- a scroll bar only when the tab's content is taller than the window shows
+  local sc = win.scroll
+  local bar = sc and (sc.usBar or sc.ScrollBar or _G[(sc.GetName and sc:GetName() or "") .. "ScrollBar"])
+  if type(bar) == "table" and type(bar.SetShown) == "function" then
+    local fits = (-y + 20) <= ((sc.GetHeight and sc:GetHeight()) or 0) + 1
+    bar:SetShown(not fits)
+    if fits and sc.SetVerticalScroll then sc:SetVerticalScroll(0) end
+  end
 end
 
 local function RefreshWindow()
