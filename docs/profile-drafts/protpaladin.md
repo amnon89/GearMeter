@@ -22,7 +22,7 @@ for the armory build. ForeverDB still lists Improved Seal of Fury, which SixtySi
 ## 2. Mechanics used
 
 - **Threat sources** (each with Righteous Fury x1.9 if Holy): white hits (physical), Seal of Fury on each landed
-  swing (0.6 x level + 0.1 SP), Holy Strike (50% x normalized weapon + 1.55 x level + 0.21 SP, every 10 s, 6 s with
+  swing (0.6 x level + 0.1 SP; the swing must land and the seal makes its own spell roll), Holy Strike (50% x normalized weapon + 1.55 x level + 0.21 SP, every 10 s, 6 s with
   Shieldsworn, +10% a rank Iron Creed), Holy Shield on each block (3.68 x level + 0.05 SP, x1.2 threat, 4 charges a
   10 s, plus one free proc per Holy Strike with Shieldsworn), Consecration (6.4 x level + 0.336 SP over 8 s, up to 4
   targets), Judgement (2.0 x level + 0.429 SP, every 10 - Improved Judgement s, Swift Judgement once a minute).
@@ -50,12 +50,12 @@ Threat weights per 1 spell damage:
 
 | Encounter | TPS | need | expertise r | crit r | haste r | Agility | hit r (under 8%) | Strength | AP | Int | mp5 | block r |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Raid (180 s) | 575 | 0.11 | 1.52 | 0.62 | 0.40 | 0.30 | 1.72 | 0.59 | 0.30 | 0.07 | 0.06 | 1.67 |
+| Raid (180 s) | 572 | 0.11 | 1.78 | 0.63 | 0.40 | 0.31 | 1.86 | 0.60 | 0.30 | 0.07 | 0.06 | 1.69 |
 | Dungeon (3 mobs) | 982 | 0.11 | 1.13 | 0.54 | 0.39 | 0.24 | 1.67 | 0.53 | 0.26 | 0.08 | 0.05 | 0 (charges full) |
 | Solo | 644 | 0 | 1.53 | 0.73 | 0.48 | 0.34 | 1.71 | 0.69 | 0.34 | 0.07 | 0 | 2.35 |
 | Level 30 solo | 162 | 0.30 | 1.36 | 0.68 | 0.47 | 0.31 | 1.69 | 0.65 | 0.32 | 0.13 | 0.06 | 3.14 |
 
-Threat shares at raid: Holy Shield 33%, white 20%, Holy Strike 16%, Consecration 15%, Judgement 9%, seal 7%
+Threat shares at raid: Holy Shield 33%, white 20%, Holy Strike 16%, Consecration 15%, Judgement 9%, seal 6%
 (SixtySim's Horde 10/31/10: Holy Shield 18.7%). Dungeon: Consecration rises to 28%.
 
 Score (45% survival, x 1000; 10 = 1%), raid: Defense under 440 9.6, Stamina 0.64, hit rating 0.63, expertise
@@ -67,13 +67,13 @@ spell damage 0.84, Strength 0.60, crit 0.57.
 
 | Stat | Model (raid) | SixtySim (1 boss, 1 min) | Gap |
 | --- | --- | --- | --- |
-| Expertise rating | 1.52 | 1.56 | -3% |
-| Crit rating | 0.62 | 0.72 | -14% |
-| Agility | 0.30 | 0.39 | -22% |
+| Expertise rating | 1.78 | 1.56 | +14% |
+| Crit rating | 0.63 | 0.72 | -13% |
+| Agility | 0.31 | 0.39 | -21% |
 | Haste rating | 0.40 | 0.63 | -36% |
 | Hit rating past 8% (spells only) | 0.89 | 0.37 | +140% |
-| Strength | 0.59 | 0.30 | +98% |
-| Attack Power | 0.30 | 0.13 | +136% |
+| Strength | 0.60 | 0.30 | +100% |
+| Attack Power | 0.30 | 0.13 | +140% |
 | Intellect | 0.07 | 0.04 | small either way |
 
 Same order for expertise > spell damage > crit > haste > Agility > Attack Power. Gaps over 15%, and why:

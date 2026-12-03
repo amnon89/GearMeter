@@ -4131,7 +4131,7 @@ PROFILES.protpaladin = {
     local strikes = (L >= K.strike.level) and 1 / strikeCD or 0
     local sworn = (shield and c.t("Shieldsworn") > 0) and strikes * landM or 0
     local hsProcs = shield and (math.min(blocks, procCap) + sworn) or 0
-    local reckRate = math.min(blocks, 1 / 1.5) * K.reck * c.t("Reckoning")
+    local reckRate = math.min(blocks * K.reck * c.t("Reckoning"), 1 / 1.5)   -- extra swings: at most one per 1.5 sec
     local nSw = 1 / K.speed + reckRate                     -- swings a sec, Reckoning's extra ones included
 
     -- each source: T threat/s; dAP, dSP, dW per point; crit kind and bonus; hit kind; haste
@@ -4143,7 +4143,8 @@ PROFILES.protpaladin = {
     local perSwing = K.speed * (wd + ap / 14)
     add("white", nSw * perSwing * landM * cm, nSw * K.speed / 14 * landM * cm, 0, nSw * K.speed * landM * cm, "m", 1, "m", true)
     local sealDmg = K.seal.base * L + K.seal.coef * sp
-    add("seal", nSw * landM * sealDmg * h * cs, 0, nSw * landM * K.seal.coef * h * cs, 0, "s", 0.5, "s", true)
+    -- the seal rides on a landed swing, then makes its own spell roll: hit kind "ms" (both)
+    add("seal", nSw * landM * landS * sealDmg * h * cs, 0, nSw * landM * landS * K.seal.coef * h * cs, 0, "s", 0.5, "ms", true)
     local ic = 1 + 0.1 * c.t("Iron Creed")
     local sk = K.strike
     local stDmg = sk.wpn * sk.norm * (wd + ap / 14) + sk.base * L + sk.coef * sp
@@ -4165,12 +4166,13 @@ PROFILES.protpaladin = {
       U = U + s.T; dAP = dAP + s.ap; dSP = dSP + s.sp; dW = dW + s.w
       local cr = s.crit and 0.01 * s.T * CritMul(s.bonus, 100 * p) or 0
       if s.crit == "m" then critM = critM + cr elseif s.crit == "s" then critS = critS + cr end
-      if s.hit == "s" then
+      if s.hit == "s" or s.hit == "ms" then
         if hit < E.smiss then hitS = hitS + 0.01 * s.T / landS end   -- spells already at their cap: none
-      else
+      end
+      if s.hit ~= "s" then
         hitM = hitM + 0.01 * s.T / (s.hit == "r" and landR or landM)
         -- expertise: 1% off the mob's dodge, and off its parry for what can be parried
-        expP = expP + 0.01 * s.T * ((dodge > 0 and 1 or 0) + ((s.hit == "m" and parry > 0) and 1 or 0)) / (s.hit == "r" and landR or landM)
+        expP = expP + 0.01 * s.T * ((dodge > 0 and 1 or 0) + ((s.hit ~= "r" and parry > 0) and 1 or 0)) / (s.hit == "r" and landR or landM)
       end
       if s.haste then hasteP = hasteP + 0.01 * s.T end
     end
@@ -4179,7 +4181,7 @@ PROFILES.protpaladin = {
     if c.shield and blk < 1 - avoid then
       local more = 0.01 * swings
       if shield and blocks < procCap then blockP = blockP + more * landS * hs.threat * h * cs * (hs.base * L + hs.coef * sp) end
-      if blocks < 1 / 1.5 then blockP = blockP + more * K.reck * c.t("Reckoning") * landM * (perSwing * cm + sealDmg * h * cs) end
+      if reckRate < 1 / 1.5 then blockP = blockP + more * K.reck * c.t("Reckoning") * landM * (perSwing * cm + landS * sealDmg * h * cs) end
     end
     -- hit past the melee cap still helps the spells (softHit): keep both parts for ItemValue
     c.protHit = { full = hitM + hitS, spell = hitS, miss = E.miss, smiss = E.smiss }
@@ -4194,7 +4196,7 @@ PROFILES.protpaladin = {
     local spend = (coMul > 0 and E.cons * co.cost * L / co.dur or 0) + (shield and hs.cost * L / hs.cd or 0)
       + juRate * ju.cost * L + strikes * sk.cost * L
     local refund = K.ssMana * c.t("Shield Specialization") * pool
-      * math.min(blocks + ((c.t("Shieldsworn") > 0 and c.shield) and strikes or 0), 1 / K.ssICD)
+      * math.min(blocks + ((c.t("Shieldsworn") > 0 and c.shield) and strikes * landM or 0), 1 / K.ssICD)
     local need = (spend > 0) and math.max(0, math.min(1, 1 - refund / spend)) or 0
     local mana = manaW * need * dSP
     local spiMana = K.spi * (E.pulls * E.fight * E.out5 + (E.pulls - 1) * math.max(E.gap - K.lag, 0))
@@ -4221,12 +4223,14 @@ PROFILES.protpaladin = {
   end,
 
   -- Block chance without Holy Shield: the sheet's, less the 30% Holy Shield adds while it is up
-  -- (the model adds Holy Shield by its uptime). A hidden buff counts as down.
+  -- (the model adds Holy Shield by its uptime). A hidden buff (in combat) keeps the last state seen.
+  hsSeen = false,
   baseBlock = function(c)
+    local P = PROFILES.protpaladin
     local b = c.block or 5
-    if c.t("Holy Shield") > 0 and CalHook.HasBuff and CalHook.HasBuff("player", "Holy Shield") then
-      b = b - 100 * PROFILES.protpaladin.K.shield.block
-    end
+    local has = CalHook.HasBuff and CalHook.HasBuff("player", "Holy Shield")
+    if has ~= nil then P.hsSeen = has end
+    if c.t("Holy Shield") > 0 and P.hsSeen then b = b - 100 * P.K.shield.block end
     return math.max(b, 0)
   end,
 

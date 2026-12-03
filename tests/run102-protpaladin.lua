@@ -165,8 +165,8 @@ section("3 (reference level 60 raid character)", function()
   ok(c.sp == 150 and c.ap == 800, "setup: sp " .. tostring(c.sp) .. ", ap " .. tostring(c.ap))
   local r, x, _, U = perSP(prof, c)
   ok(x.enc.ctx == "raid" and x.horizon == 180, "level 60 with no data: raid, 180 s, got " .. tostring(x.enc.ctx) .. " " .. tostring(x.horizon))
-  rel(U, 575, 0.05, "threat per second")
-  local want = { critr = 0.621, haster = 0.404, agi = 0.301, hitr = 1.723, str = 0.593, ap = 0.297, expr = 1.521, wdps = 4.153 }
+  rel(U, 572, 0.05, "threat per second")
+  local want = { critr = 0.629, haster = 0.403, agi = 0.306, hitr = 1.860, str = 0.604, ap = 0.302, expr = 1.781, wdps = 4.227 }
   for k, v in pairs(want) do rel(r[k], v, 0.05, "per spell damage, " .. k) end
   -- where the threat comes from: Holy Shield the biggest part, then white hits and Holy Strike
   local p = x.parts
@@ -323,7 +323,19 @@ section("9 (sheet block, set block value, spell hit cap)", function()
   within(x1.blocks, x0.blocks, 1e-9, "Holy Shield up on the sheet: same blocks a second")
   rel(prof.survival(c).blockv, (function() HS = false; c.block = 25; return prof.survival(c).blockv end)(), 1e-9,
     "Holy Shield up on the sheet: same block value worth")
-  HS = false
+  -- in combat the Holy Shield buff can be hidden: the last state seen stands (no double count)
+  HS = true; c.block = 55; prof.threat(c, 0.015)
+  HIDDEN = true
+  local _, _, xh = prof.threat(c, 0.015)
+  HIDDEN = false
+  within(xh.blocks, x0.blocks, 1e-9, "hidden Holy Shield: last seen up, same blocks a second")
+  HS = false; c.block = 25; prof.threat(c, 0.015)
+  -- Opus review: the seal rides on a landed swing, so expertise and melee hit lift it too
+  local e0 = select(3, prof.threat(c, 0.015)).parts.seal
+  c.expNow = 3
+  local e1 = select(3, prof.threat(c, 0.015)).parts.seal
+  c.expNow = 0
+  ok(e1 > e0, "expertise should raise Seal of Fury threat")
   -- a saved set: Strength adds block value for a paladin (20 Strength = 1)
   UnitStat = function() return 300, 300 end
   local gear = {}
