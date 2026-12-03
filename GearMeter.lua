@@ -1399,6 +1399,301 @@ PROFILES.fury = {
   end,
 }
 
+------------------------------------------------------------------------
+-- Arms Warrior: a two-hander, Mortal Strike, Slam (Improved Slam: no swing delay), Overpower
+-- from dodges and Bloodthrill (needs Rend up), Spearing Strike, Heroic Strike with spare Rage,
+-- Execute below 20%, Deep Wounds, Weaponmaster. Research, sources and the comparison with
+-- published weights: docs/profile-drafts/arms.md (MythicSim's Forever Arms weights, 32/18/1).
+--
+-- Same method and Rage rules as Fury (the hit tables, ctxFor, Heroic Strike and Execute ranks
+-- are Fury's): damage per second before armor, each weight the extra damage from one point
+-- over the extra damage from 1 Attack Power. Rage pays for Rend, Overpower, Slam, Mortal
+-- Strike, Spearing Strike and Whirlwind in that order; what's left goes to Heroic Strike, and
+-- in the last 20% of a fight everything goes to Execute. Short of Rage, the last ones drop.
+------------------------------------------------------------------------
+PROFILES.arms = {
+  name = "Arms Warrior", class = "WARRIOR", tree = 1, unit = "Attack Power",
+  weapons = "2h", icon = "Ability_Warrior_SavageBlow",
+  agiCrit = 20,
+  wdpsWhy = "white swings, Mortal Strike, Slam, Overpower and Deep Wounds all use your weapon; Execute doesn't",
+  defaultCaps = function(level)
+    local F = PROFILES.fury
+    local h = F.hitTable(level, F.ctxFor(level, CalHook.For("arms")))
+    return { hit = h.miss, exp = h.dodge }
+  end,
+  -- Encounters until the Combat tab has measured yours (T sourced for raid: MythicSim's 3 min;
+  -- the rest guesses, as Fury's). tgt: enemies in reach (a dungeon pack keeps two, guess):
+  -- Sweeping Strikes and Whirlwind use it.
+  enc = {
+    raid    = { T = 180, charge = false, hurt = 0, tgt = 1, wf = 0.2 },
+    dungeon = { T = 40,  charge = true,  hurt = 0, tgt = 2, wf = 0 },
+    solo    = { T = 25,  charge = true,  hurt = 1, tgt = 1, wf = 0 },
+  },
+  encounter = function(c)
+    local P, F, cal = PROFILES.arms, PROFILES.fury, c.cal
+    local ctx = F.ctxFor(c.level, cal)
+    local d = P.enc[ctx] or P.enc.solo
+    if ctx == "raid" and (c.level or 0) < 60 then d = P.enc.dungeon end   -- a low-level "raid" is dungeon pulls
+    local e = { ctx = ctx, tbl = F.hitTable(c.level, ctx) }
+    for k, v in pairs(d) do e[k] = v end
+    if cal and (cal.fightLen or 0) > 0 then e.T = Mix(d.T, math.max(8, math.min(600, cal.fightLen)), cal.b or 0) end
+    return e
+  end,
+  -- { learned at level, bonus damage }. Mortal Strike: ForeverDB's tooltip gives rank 1 (+85);
+  -- ranks 2-4 are Classic's (guess). Slam, Overpower, Rend: Classic's ranks (Forever's values
+  -- not published). Rend = { level, total damage, seconds }.
+  MS_RANKS = { {40,85},{48,110},{54,135},{60,160} },
+  SLAM_RANKS = { {30,32},{38,43},{46,68},{54,87} },
+  OP_RANKS = { {12,5},{28,15},{44,25},{60,35} },
+  REND_RANKS = { {4,15,9},{10,28,12},{20,45,15},{30,66,18},{40,98,21},{50,126,21},{60,147,21} },
+  -- Rage costs and cooldowns. Sourced: Overpower 5 Rage, Spearing Strike 15 Rage / 20 sec,
+  -- Slam 15 Rage / 15 sec (-2.5 sec per Improved Slam rank), Mortal Strike 6 sec, Whirlwind
+  -- 10 sec (SixtySim, ForeverDB). Guesses (Classic): Mortal Strike 30, Rend 10, Overpower 5 sec.
+  cost = { ms = 30, slam = 15, op = 5, rend = 10, spear = 15, ww = 25, sweep = 30 },
+  assume = {
+    execute = 0.2, execExtra = 20, ibrRage = 0.083,   -- as Fury's
+    rsRage = 4 * 5 / 15,  -- Reckless Swings on every cooldown: ForeverDB's Arms priority puts it first
+    sweepCD = 30,        -- Sweeping Strikes: next 5 melee hits copied, every 30 sec (Classic; guess)
+  },
+  lookup = function(list, L, i)
+    local v
+    for _, r in ipairs(list) do if L >= r[1] then v = r end end
+    return v and v[i or 2] or 0, v
+  end,
+
+  input = function(c)
+    local t = c.t
+    local dual = (c.dualWield and (c.ohdps or 0) > 0) or false
+    local twoH, sword = false, false
+    local l = (c.gear and c.gear[16]) or GetInventoryItemLink("player", 16)
+    local f = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    if l and f then
+      local ok, _, _, sub, loc, _, _, subID = pcall(f, l)
+      if ok then
+        twoH = loc == "INVTYPE_2HWEAPON"
+        sword = subID == 7 or subID == 8 or (subID == nil and type(sub) == "string" and sub:find("Sword") ~= nil)
+      end
+    end
+    if not l then twoH = not dual end   -- nothing to read (a saved set): Arms means a two-hander
+    local sm, so = twoH and 3.6 or 2.6, 2.5
+    if UnitAttackSpeed then
+      local ok, a, b = pcall(function()
+        local x, y = UnitAttackSpeed("player")
+        return (x and x > 0) and x + 0 or nil, (y and y > 0) and y + 0 or nil
+      end)
+      if ok and a then sm = a end
+      if ok and b then so = b end
+    end
+    local e = PROFILES.arms.encounter(c)
+    local L = c.level or 60
+    return {
+      L = L, A = math.max(c.ap or 0, 0),
+      Wm = c.wdps or 0, Wo = dual and (c.ohdps or 0) or 0,
+      sm = sm, so = so, dual = dual, twoH = twoH,
+      hit = c.hitNow or 0, exp = c.expNow or 0, crit = c.crit or 5,
+      haste = 1, fu = 1,
+      tbl = e.tbl, T = e.T, ctx = e.ctx, hurt = e.hurt, tgt = e.tgt, wf = e.wf or 0,
+      start = (e.charge and KnowsSpell("Charge")) and (9 + 3 * t("Improved Charge")) or 0,
+      ww = KnowsSpell("Whirlwind"),
+      ms = t("Mortal Strike"),                            -- weapon (normalized) + 160 at rank 4, 6 sec
+      isl = t("Improved Slam"),                           -- Slam: -2.5 sec cooldown and -0.25 sec cast per rank; 2/2: no swing delay
+      iop = t("Improved Overpower"),                      -- +25% Overpower crit per rank
+      bth = t("Bloodthrill"),                             -- 10% per rank: a main-hand swing on a Rended target allows Overpower
+      spear = t("Spearing Strike"),                       -- 75% normalized weapon damage, 15 Rage, 20 sec
+      ss = t("Sweeping Strikes"),
+      ir = t("Improved Rend"),                            -- +35% Rend at 3/3
+      wm = sword and t("Weaponmaster") or 0,              -- swords: 1% per rank of an extra swing per hit
+      fl = t("Flurry"), dws = t("Dual Wield Specialization"),
+      uw = t("Unbridled Wrath"), imp = t("Impale"), dwd = t("Deep Wounds"),
+      ihs = t("Improved Heroic Strike"), ie = t("Improved Execute"),
+      rs = t("Reckless Swings"), am = t("Anger Management"), ibr = t("Improved Berserker Rage"),
+    }
+  end,
+
+  -- Damage per second before armor for input i: total, the flat part, the parts.
+  model = function(i)
+    local P, F = PROFILES.arms, PROFILES.fury
+    local S, tb, C = P.assume, i.tbl, P.cost
+    local max, min = math.max, math.min
+    local L = i.L
+    local mY, dg, g, gl, cs = tb.miss, tb.dodge, tb.glance, tb.gloss, tb.supp
+    local d = max(dg - i.exp, 0) / 100
+    local my = max(mY - i.hit, 0) / 100
+    local mwM = i.dual and max(mY + 19 - i.hit, 0) / 100 or my
+    local mwO = max(mY + 19 - i.hit, 0) / 100
+    local ce = max(i.crit - cs, 0) / 100
+    local cwM = min(ce, max(1 - mwM - d - g, 0))
+    local cwO = min(ce, max(1 - mwO - d - g, 0))
+    local cb = 1 + 0.1 * i.imp
+    local land = 1 - my - d                                     -- a yellow strike lands
+    local My = land * (1 + cb * ce)
+    local MwM = 1 - mwM - d - gl * g + cwM
+    local MwO = 1 - mwO - d - gl * g + cwO
+    local U = min(1, (1 - (1 - ce) ^ 3) * i.fu)
+    local H = (1 + 0.1 * i.fl * U) * i.haste
+    local A = i.A
+    local ns = i.twoH and 3.3 or 2.4
+    local sM = i.sm * (i.Wm + A / 14)                           -- a main-hand swing (Slam, Heroic Strike)
+    local nM = i.Wm * i.sm + A / 14 * ns                        -- a normalized strike (MS, Overpower, Spearing, WW)
+    local ohm = 0.5 * (1 + 0.05 * i.dws)
+    local sO = i.dual and i.so * (i.Wo + A / 14) * ohm or 0
+    local landM = 1 - mwM - d
+    local landO = i.dual and (1 - mwO - d) or 0
+    -- Slam without Improved Slam 2/2 holds the next swing for its cast (it's only used with 1+)
+    local ef = (L >= 24) and S.execute or 0                     -- the Execute phase's share of the fight
+    local slamOn = i.isl > 0 and L >= 30
+    local slamCD = 15 - 2.5 * i.isl
+    local hold = (slamOn and i.isl < 2) and (1 - ef) * (1.5 - 0.25 * i.isl) / slamCD or 0   -- no Slam below 20%
+    -- Weaponmaster (sword): an extra main-hand swing per landed white swing, 1% per rank
+    -- Windfury Totem in a raid (both SixtySim's and MythicSim's raid sims have it): 20% of landed
+    -- main-hand swings add one more, which makes Rage too (Nov 16 hotfix). Its +AP is left out.
+    local xw = 1 + (0.01 * i.wm + i.wf) * landM
+    local rM = H / i.sm * (1 - hold) * xw
+    local rO = i.dual and H / i.so or 0
+    local k2 = i.twoH and 4.5 / 3.46 or 1
+    local gen = 3.46 * k2 * i.sm * rM * (landM + cwM)
+      + (i.dual and 1.73 * (1 + 0.1 * i.dws) * H * (landO + cwO) or 0)
+      + 0.12 * i.uw * (rM * landM + rO * landO)
+      + i.am / 3 + (L >= 10 and 1 / 3 or 0)
+      + S.rsRage * i.rs + S.ibrRage * i.ibr
+      + i.hurt + i.start / max(i.T, 1)
+    -- the rotation, in priority order, while the target is above 20%
+    local R = gen
+    local function take(maxRate, cost)
+      local r = (maxRate > 0) and min(maxRate, max(R, 0) / cost) or 0
+      R = R - r * cost
+      return r
+    end
+    -- Sweeping Strikes first on a pack (30 Rage every 30 sec: Classic's, guess)
+    local ssRate = take((i.ss > 0 and i.tgt >= 2) and 1 / S.sweepCD or 0, C.sweep)
+    local rend, rendL = P.lookup(P.REND_RANKS, L, 2)
+    local rendRate = take(rend > 0 and 1 / rendL[3] or 0, C.rend)
+    local rendUp = rendL and min(1, rendRate * rendL[3]) or 0
+    -- Overpower: offered by a dodge of any of your attacks, or by Bloodthrill on a Rended target
+    local opB = P.lookup(P.OP_RANKS, L)
+    local swingsY = (i.ms > 0 and L >= 40 and 1 / 6 or 0) + (slamOn and 1 / slamCD or 0)
+    local offers = d * (rM + rO + swingsY) + 0.1 * i.bth * rendUp * rM * landM
+    -- 5 sec cooldown; an offer during it waits (the window lasts 5 sec), so after each Overpower
+    -- the next comes at the cooldown's end if one was offered meanwhile, else at the next offer
+    local opMax = (offers > 1e-9) and 1 / (5 + math.exp(-5 * offers) / offers) or 0
+    local opRate = take(opB > 0 and opMax or 0, C.op)
+    local slamRate = take(slamOn and 1 / slamCD or 0, C.slam)
+    local msRate = take((i.ms > 0 and L >= 40) and 1 / 6 or 0, C.ms)
+    local spRate = take((i.spear > 0 and L >= 25) and 1 / 20 or 0, C.spear)
+    local wwRate = take((i.ww and i.tgt >= 2) and 1 / 10 or 0, C.ww)   -- Berserker Stance: packs only
+    local E = R                                                 -- spare Rage per second (negative: short)
+    local hsB = P.lookup(F.HS_RANKS, L)
+    local hsC = (15 - i.ihs) + 3.46 * k2 * i.sm * (landM + cwM)
+    local hsRate = (E > 0) and min(E / hsC, rM) or 0
+    local fh = hsRate / max(rM, 1e-9)
+    local up = 1 - ef                                           -- the rotation's share of the fight
+    local opCrit = min(1, ce + 0.25 * i.iop)
+    local MHw = rM * (1 - fh * up) * sM * MwM
+    local OHw = rO * sO * MwO
+    local HSd = up * hsRate * (hsB + sM) * My
+    local MSb, SLb = P.lookup(P.MS_RANKS, L), P.lookup(P.SLAM_RANKS, L)
+    local MSd = up * msRate * (nM + MSb) * My
+    local SLd = up * slamRate * (sM + SLb) * My
+    local OPd = up * opRate * (nM + opB) * (1 - my) * (1 + cb * opCrit)   -- Overpower can't be dodged
+    local SPd = up * spRate * 0.75 * nM * My
+    local WWd = up * wwRate * nM * i.tgt * My
+    local REd = up * rendRate * rend * (1 + 0.35 * i.ir / 3) * land * tb.bleed
+    -- Execute: all Rage in the last 20%, flat damage (no Attack Power)
+    local EXd = 0
+    local _, ex = P.lookup(F.EXEC_RANKS, L)
+    if ef > 0 and ex then
+      local cost = 15 - 2.5 * i.ie
+      EXd = ef * max(gen, 0) * (ex[2] + ex[3] * S.execExtra) / (cost + S.execExtra) * My
+    end
+    -- Weaponmaster (sword) from yellow strikes: extra swings, damage only
+    local yl = up * (msRate + slamRate + spRate + hsRate + wwRate) * land + up * opRate * (1 - my)
+    local XWd = 0.01 * i.wm * yl * sM * MwM
+    -- Sweeping Strikes: on two or more targets, the next 5 landed hits copied every 30 sec
+    local hits = rM * landM + rO * landO + yl
+    local SWd = 0
+    if ssRate > 0 and hits > 0 then
+      SWd = up * min(1, 5 * ssRate / hits) * (MHw + OHw + HSd + MSd + SLd + OPd + SPd)
+    end
+    -- Deep Wounds: each crit bleeds 20% per rank of the main hand's average damage; ignores armor
+    local critsM = rM * (1 - fh * up) * cwM + ce * yl + up * opRate * (1 - my) * (opCrit - ce) + ce * land * ef * math.max(gen, 0) / (15 - 2.5 * i.ie + S.execExtra)
+    local critsO = rO * cwO
+    local DWd = 0.2 * i.dwd * tb.bleed * (critsM * i.Wm * i.sm + critsO * i.Wo * i.so)
+    local T = MHw + OHw + HSd + MSd + SLd + OPd + SPd + WWd + REd + EXd + XWd + SWd + DWd
+    local flat = up * (hsRate * hsB * My + msRate * MSb * My + slamRate * SLb * My + opRate * opB * (1 - my) * (1 + cb * opCrit))
+      + REd + EXd
+    return T, flat, { white = MHw + OHw + XWd, ms = MSd, slam = SLd, op = OPd, spear = SPd, ww = WWd, rend = REd,
+      hs = HSd, ex = EXd, dw = DWd, sweep = SWd, rage = E, gen = gen }
+  end,
+
+  weights = function(c, manaW)
+    local P = PROFILES.arms
+    local i = P.input(c)
+    local L, tb = i.L, i.tbl
+    local ce0 = math.max(i.crit - tb.supp, 0) / 100
+    local U0 = 1 - (1 - ce0) ^ 3
+    if i.fl > 0 and U0 > 0.01 then i.fu = Uptime(c, "Flurry", U0) / U0 end
+    local function at(k, v)
+      local j = {}
+      for a, b in pairs(i) do j[a] = b end
+      j[k] = v
+      return (P.model(j))
+    end
+    local T0, flat, parts = P.model(i)
+    local dA = (at("A", i.A + 10) - T0) / 10
+    if not (dA > 0) then dA = 1 / 14 end
+    local D = math.max(T0 / dA, 50)
+    local capY, dg = tb.miss, tb.dodge
+    local h0, e0 = math.min(i.hit, capY - 1), math.min(i.exp, dg - 1)
+    local hitp = (at("hit", h0 + 1) - at("hit", h0)) / dA
+    local expp = (at("exp", e0 + 1) - at("exp", e0)) / dA
+    local critp = (at("crit", i.crit + 1) - T0) / dA
+    local hasteP = (at("haste", 1.01) - T0) / dA
+    local wdps = (at("Wm", i.Wm + 1) - T0) / dA
+    local ohdps
+    if i.dual then
+      ohdps = (at("Wo", i.Wo + 1) - T0) / dA
+    else
+      ohdps = (L >= 20) and wdps * 0.5 * (1 + 0.05 * i.dws) * 1.08 or 0
+    end
+    -- dual-wielding: white swings keep missing for 19% past the ability cap
+    local soft = false
+    if i.dual then
+      local hs = math.min(math.max(i.hit, capY), capY + 18)
+      local gain = (at("hit", hs + 1) - at("hit", hs)) / dA
+      soft = { extra = 19, factor = (hitp > 0) and math.max(0, gain / hitp) or 0 }
+    end
+    c.armsSoft = soft
+    local w = {
+      ap = 1, str = 2,
+      agi = critp / 20 + 2 * ARMOR_W,
+      wdps = wdps, ohdps = ohdps,
+      critp = critp, critr = critp / ratingPer(14, L),
+      hitp = hitp, hitr = hitp / ratingPer(10, L),
+      expp = expp, expr = expp / ratingPer(10, L),
+      haster = hasteP / ratingPer(10, L),
+      sta = 0.15, armor = ARMOR_W, spi = 0.02,
+      int = 0, mp5 = 0, sp = 0, pierce = 0,                     -- Rage, not mana
+    }
+    return w, D, { soft = soft or nil, flat = (T0 > 0) and flat / T0 or 0, parts = parts, dmg = T0,
+      enc = i.ctx, T = i.T, miss = capY, dodge = dg, flurry = U0, tgt = i.tgt }
+  end,
+
+  softHit = function(c)
+    if c.armsSoft == nil then PROFILES.arms.weights(c, 0) end
+    return c.armsSoft or nil
+  end,
+
+  damageParts = function(c)
+    local _, _, x = PROFILES.arms.weights(c, 0)
+    local p = x.parts
+    return { { "White swings", p.white, "gold" }, { "Mortal Strike", p.ms, "orange" }, { "Slam", p.slam, "teal" },
+      { "Overpower", p.op, "blue" }, { "Execute", p.ex, "purple" }, { "Deep Wounds", p.dw, "green" },
+      { "Rend", p.rend, "green" }, { "Spearing Strike", p.spear, "teal" }, { "Heroic Strike", p.hs, "blue" },
+      { "Whirlwind", p.ww, "orange" }, { "Sweeping Strikes", p.sweep, "gold" } }, x.dmg,
+      "Execute doesn't use your weapon or Attack Power. Hit, expertise, crit and haste also make Rage: short of it, Spearing Strike and Heroic Strike are the first to go."
+  end,
+}
+
 PROFILES.elemental = {
   name = "Elemental", class = "SHAMAN", tree = 1, unit = "spell power",
   weapons = "caster", icon = "Spell_Nature_Lightning",
@@ -4515,7 +4810,7 @@ PROFILES.protpaladin = {
 }
 
 for k, p in pairs(PROFILES) do p.key = k end
-local ORDER = { "enhancement", "enhtank", "healing", "protection", "fury", "elemental", "feral", "affliction", "demonology", "destruction", "combat", "beastmastery", "survival", "arcane", "fire", "frost", "discipline", "holypriest", "shadow", "holypaladin", "retribution", "protpaladin", "restodruid" }
+local ORDER = { "enhancement", "enhtank", "healing", "protection", "fury", "arms", "elemental", "feral", "affliction", "demonology", "destruction", "combat", "beastmastery", "survival", "arcane", "fire", "frost", "discipline", "holypriest", "shadow", "holypaladin", "retribution", "protpaladin", "restodruid" }
 
 local function CharKey()
   return (UnitName("player") or "?") .. "-" .. (GetRealmName and GetRealmName() or "?")
@@ -4539,7 +4834,7 @@ do -- scoped: only ActiveProfile reads these (main chunk's 200-local cap, see CL
     WARLOCK = { "affliction", "demonology", "destruction" },
     ROGUE   = { "combat", "combat", "combat" },
     HUNTER  = { "beastmastery", "beastmastery", "survival" },   -- Marksmanship has no profile yet
-    WARRIOR = { false, "fury", "protection" },   -- Arms has no profile yet
+    WARRIOR = { "arms", "fury", "protection" },
     MAGE    = { "arcane", "fire", "frost" },
     PALADIN = { "holypaladin", "protpaladin", "retribution" },
     PRIEST  = { "discipline", "holypriest", "shadow" },
@@ -4643,6 +4938,7 @@ do
     protpaladin = { "tank", "prot", "def", "shield" },
     -- before the name's "warrior", which would also match a set called "Warrior tank"
     fury       = { "fury", "dps", "damage", "dmg" },
+    arms       = { "arms", "dps", "damage", "dmg" },
   }
   local DMG_HINT = { "dps", "damage", "dmg" }
   -- item IDs from a set that the client had not loaded yet. GET_ITEM_INFO_RECEIVED fires
@@ -6064,7 +6360,7 @@ local INFO = {
       { "Shield Specialization", 5, "flat block chance; little value because Shield Block already covers most hits" },
     },
     notes = {
-      "Chosen automatically with most points in Protection, or any time a warrior has a shield equipped (or /gm profile protection). Two-handers and off-hand weapons are skipped. Arms has no profile yet.",
+      "Chosen automatically with most points in Protection, or any time a warrior has a shield equipped (or /gm profile protection). Two-handers and off-hand weapons are skipped.",
       "Score = threat part + survival part. Default 45% survival / 55% threat, which is where the wowsims-based stat weights sit; /gm tank <survival %> changes it (more survival for progression, less when you outgear the content). 10 points = 1% of your score.",
       "Threat: white hits + Revenge (22.5% of Attack Power) + Shield Slam (2x block value every 6 sec) + Sunder Armor / Heroic Strike (scale with Attack Power in Forever) + flat ability threat that gear doesn't change. Checked against MythicSim's threat weights for 0/20/31: per point, expertise > Strength > crit > haste > block value > Agility > Attack Power.",
       "Hit is worth 1.24% threat per 1% up to the cap, expertise 2.48% per 1% (it removes a dodge and a parry). Caps at 60 vs bosses: 8% hit, 6.5% expertise. While leveling: 5% and 5%. Past the cap they score 0.",
@@ -6100,6 +6396,34 @@ local INFO = {
       "Checked against MythicSim's Forever Fury weights at 60 (per 1%, Strength = 1): expertise 15.3, hit 13.3, haste 8.7, Attack Power 0.45; the model is within 5% on these. Crit is 18.9 at 30% crit (MythicSim 14.3 near the crit cap).",
       "Weapon DPS: main hand worth about 7 Attack Power per DPS and off hand about 5, less than the usual 14 because Bloodthirst and Execute don't use your weapon.",
       "Not modeled: Windfury Totem, Recklessness, weapon skill, armor penetration, Cleave. Warrior Strength is 2 Attack Power; Blessing of Kings would add 10%.",
+    },
+  },
+  arms = {
+    talents = {
+      { "Mortal Strike", 1, "weapon damage + 160 every 6 sec: weapon damage and Attack Power both count" },
+      { "Improved Slam", 2, "Slam every 10 sec that no longer holds your swing; without it Slam isn't used" },
+      { "Bloodthrill", 2, "10% per rank: a main-hand swing on a target with your Rend allows Overpower" },
+      { "Improved Overpower", 2, "+25% Overpower crit per rank" },
+      { "Spearing Strike", 1, "75% weapon damage every 20 sec, if there's Rage for it" },
+      { "Weaponmaster", 5, "with a sword: 1% per rank of an extra swing per hit; axe crit is already on your character sheet; mace armor ignore multiplies everything" },
+      { "Impale", 2, "+10% ability crit damage per rank: crit worth more" },
+      { "Deep Wounds", 3, "crits bleed 20% of the weapon's average damage per rank: crit and weapon damage worth more" },
+      { "Improved Rend", 3, "+35% Rend at 3/3" },
+      { "Sweeping Strikes", 1, "the next 5 hits copied to a second enemy: counted in dungeons (two in reach)" },
+      { "Unbridled Wrath", 5, "12% chance per rank of +1 Rage per weapon hit" },
+      { "Anger Management", 1, "1 Rage every 3 sec" },
+      { "Improved Heroic Strike", 3, "-1 Rage per rank: spare Rage goes further" },
+      { "Two-Handed Weapon Specialization", 3, "+6% damage with a two-hander: multiplies everything" },
+      { "Cruelty", 5, "flat crit; doesn't change what stats are worth" },
+    },
+    notes = {
+      "Chosen automatically with most points in Arms (or /gm profile arms). A shield equipped switches to Protection.",
+      "The weights are for one kind of fight: a raid boss at 60 (level 63, 3 min, 8% to hit, 6.5% dodged) or one mob your level below 60 (25 sec, opened with Charge, it hits you: 5% / 5%). With /gm contexts on, /gm gear solo, dungeon or raid picks the fight instead (a dungeon is level 62 mobs, 6% / 6%, two in reach for Sweeping Strikes and Whirlwind). Once the Combat tab has 5 minutes of yours, your own fight length replaces the default.",
+      "Your score = your damage (white swings, Mortal Strike, Slam, Overpower, Spearing Strike, Rend, Heroic Strike with spare Rage, Execute below 20%, Deep Wounds) in Attack Power units: what it would take in Attack Power alone. 10 points = 1% of your score.",
+      "Rage comes from swings that land, not from how hard they hit: hit, expertise, crit and haste make Rage, Strength and weapon DPS don't. Rage goes to Rend, Overpower, Slam, Mortal Strike, Spearing Strike, Whirlwind, then Heroic Strike; short of it, the last ones drop. Intellect and mana score 0.",
+      "Caps: the hit table of the fight (8% hit and 6.5% expertise on a raid boss).",
+      "Checked against MythicSim's Forever Arms weights at 60 (32/18/1, per 1%, Strength = 1): crit 16.1, expertise 11.0, haste 8.5, Agility 0.87, Attack Power 0.45. SixtySim and ForeverDB disagree with each other by more than that (see docs/profile-drafts/arms.md).",
+      "Not modeled: Recklessness, Death Wish, weapon skill, armor penetration (Weaponmaster with a mace), Blessing of Kings. Weaponmaster follows the weapon you wear: a sword's extra swings stay in the weights when you look at an axe, and an axe's crit (on your character sheet) when you look at a sword. Mortal Strike's Rage cost and the Slam, Overpower and Rend ranks are Classic's until Forever's are published.",
     },
   },
   fire = {
@@ -7373,7 +7697,7 @@ do
       "Strider Kick", "Lacerating Strikes", "Counterattack", "Summon Hawk",
       "Claw", "Bite", "Gore", "Furious Howl", "Sinister Strike", "Eviscerate", "Backstab", "Shred", "Ferocious Bite", "Rake", "Rip", "Mangle", "Cleave",
       "Shield Slam", "Revenge", "Heroic Strike", "Sunder Armor", "Thunder Clap", "Rend", "Deep Wounds", "Execute", "Concussion Blow",
-      "Shield Bash", "Overpower", "Hamstring", "Mortal Strike", "Bloodthirst", "Whirlwind", "Slam", "Mocking Blow", "Pummel" },
+      "Shield Bash", "Overpower", "Hamstring", "Mortal Strike", "Bloodthirst", "Whirlwind", "Slam", "Mocking Blow", "Pummel", "Spearing Strike" },
     Nature = { "Earth Shock", "Lightning Bolt", "Chain Lightning", "Lightning Shield", "Serpent Sting", "Lightning Breath", "Scorpid Poison", "Wrath", "Thorns", "Instant Poison", "Deadly Poison" },
     Fire = { "Flame Shock", "Fire Nova", "Fire Nova Totem", "Searing Totem", "Magma Totem", "Flametongue Attack", "Flametongue Weapon", "Immolate", "Searing Pain",
       "Conflagrate", "Rain of Fire", "Hellfire", "Soul Fire", "Firebolt", "Fire Shield", "Immolation Trap", "Explosive Trap", "Fire Breath", "Incinerate",
@@ -7399,6 +7723,7 @@ do
     enhtank = { { "player", "Flurry" }, { "player", "Lightning Shield" } },
     protection = { { "player", "Shield Block" }, { "player", "Enrage" } },
     fury = { { "player", "Flurry" }, { "player", "Enrage" } },
+    arms = { { "player", "Enrage" }, { "player", "Sweeping Strikes" } },
     fire = { { "player", "Heating Up" }, { "player", "Combustion" }, { "player", "Clearcasting" } },
     frost = { { "player", "Fingers of Frost" }, { "player", "Missile Barrage" }, { "player", "Clearcasting" } },
     arcane = { { "player", "Arcane Blast" }, { "player", "Missile Barrage" }, { "player", "Clearcasting" }, { "player", "Arcane Power" } },
