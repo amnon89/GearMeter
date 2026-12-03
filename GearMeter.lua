@@ -6196,12 +6196,19 @@ do
         if id and not Equip.mailPending[id] then
           Equip.mailPending[id] = true
           local before = itemCount(link)
-          C_Timer.After(1.5, function()
-            Equip.mailPending[id] = nil
+          -- the server may take a few seconds to deliver: look up to 3 times, 1.5 s apart
+          local tries = 0
+          local function look()
+            tries = tries + 1
             local now = itemCount(link)
-            if before and now and now <= before then return end
+            if before and now and now <= before then
+              if tries < 3 then C_Timer.After(1.5, look) else Equip.mailPending[id] = nil end
+              return
+            end
+            Equip.mailPending[id] = nil
             SafeCall("emote", Equip.EmoteItem, link)
-          end)
+          end
+          C_Timer.After(1.5, look)
         end
       end
     end
