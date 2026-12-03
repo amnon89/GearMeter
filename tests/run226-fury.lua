@@ -242,6 +242,18 @@ section("5 (encounters)", function()
   local _, _, xs = prof.weights(c, 0)
   ok(xs.miss == 5 and xs.dodge == 5 and xs.T == 25, "solo at 60: 5% / 5%, 25 s")
   ok(xs.parts.rage > xr.parts.rage, "solo: more spare Rage than a raid boss (Charge, being hit)")
+  -- a "raid" below 60 is dungeon pulls: the dungeon's table and its fight
+  local cl = A.GetChar(prof); cl.level = 50; cl.cal = { ctx = "raid", b = 0 }
+  local _, _, xl = prof.weights(cl, 0)
+  ok(xl.miss == 6 and xl.T == 40, "level 50 raid: dungeon table and 40 s pulls, got " .. tostring(xl.miss) .. " / " .. tostring(xl.T))
+  -- the Flurry calibration note compares measured uptime with the model's own (it follows crit), not 0.6
+  c.cal = { ctx = "raid", b = 0.5, time = 1800, buffs = { Flurry = 0.95 } }
+  A.Weights("fury", prof, c)
+  local _, _, xf = prof.weights(c, 0)
+  local note
+  for _, nt in ipairs(c.calNotes or {}) do if nt[1] == "Flurry up" then note = nt end end
+  ok(note and math.abs(note[2] - xf.flurry) < 1e-9 and math.abs(note[2] - 0.6) > 0.01,
+    "Flurry note: model uptime should be the profile's own, got " .. tostring(note and note[2]))
   DB.contexts = nil
   local c30 = A.GetChar(prof); c30.level = 30; c30.cal = nil
   local _, _, x30 = prof.weights(c30, 0)

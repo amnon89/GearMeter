@@ -1165,6 +1165,7 @@ PROFILES.fury = {
     local P, cal = PROFILES.fury, c.cal
     local ctx = P.ctxFor(c.level, cal)
     local d = P.enc[ctx] or P.enc.solo
+    if ctx == "raid" and (c.level or 0) < 60 then d = P.enc.dungeon end   -- a low-level "raid" is dungeon pulls
     local e = { ctx = ctx, tbl = P.hitTable(c.level, ctx) }
     for k, v in pairs(d) do e[k] = v end
     if cal and (cal.fightLen or 0) > 0 then e.T = Mix(d.T, math.max(8, math.min(600, cal.fightLen)), cal.b or 0) end
