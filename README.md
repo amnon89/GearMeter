@@ -68,6 +68,7 @@ On login, GearMeter reads the in-game tooltip of every talent its math uses and 
 
 ## Notes
 - English game client only (it reads tooltip text).
+- Percentage equip stats count, in either wording: "Improves your chance to hit by 1.0%", "...a Critical Strike with Melee and Ranged attacks by 1%", and dodge, parry and block chance. Hit is counted only up to your hit cap.
 - Enchants, set bonuses, "Use:" effects and chance-on-hit procs aren't counted.
 - Any stat that only applies in some situation isn't counted, whichever stat it is: "+N Attack Power against/when/while fighting Beasts" (Dog Training Gloves), "+N Spell Power against Undead", "+N Agility while in Westfall", "+N Critical Strike Rating in X only". These are real, but not true on every pull, so counting them as flat and always-on would overstate the item outside that situation. The tooltip and breakdown both call this out when it applies.
 - Small differences of a few score are close calls; large ones are reliable.

@@ -108,9 +108,9 @@ do -- scoped: only ParseItem reads these (main chunk's 200-local cap, see CLAUDE
   local PATTERNS = {
     -- (spell power and healing are handled before this list; see ParseItem)
     -- defensive stats (tank profile)
-    { "chance to dodge[^%%]-by (%d+)%%",               "dodgep" },
-    { "chance to parry[^%%]-by (%d+)%%",               "parryp" },
-    { "chance to block[^%%]-by (%d+)%%",               "blockp" },
+    { "chance to [Dd]odge[^%%]-by (%d+%.?%d*)%%",     "dodgep" },
+    { "chance to [Pp]arry[^%%]-by (%d+%.?%d*)%%",     "parryp" },
+    { "chance to [Bb]lock[^%%]-by (%d+%.?%d*)%%",     "blockp" },
     { "block value[^%d]-by (%d+)",                     "blockv" },
     { "[Dd]efense rating by (%d+)",                    "defr" },
     { "[Dd]odge rating by (%d+)",                      "dodger" },
@@ -127,9 +127,10 @@ do -- scoped: only ParseItem reads these (main chunk's 200-local cap, see CLAUDE
     { "^%+(%d+) Parry$",                               "parryr" },
     -- school-specific spell damage -> sp_Shadow, sp_Fire, ...
     { "damage done by (%a+) spells and effects by up to (%d+)", "school" },
-    -- percentages ("Improves your chance to ... by 1%")
-    { "chance to hit[^%%]-by (%d+)%%",                 "hitp" },
-    { "critical strike[^%%]-by (%d+)%%",               "critp" },
+    -- percentages ("Improves your chance to ... by 1%"; Forever writes "by 1.0%" and
+    -- "a Critical Strike with Melee and Ranged attacks by 1%")
+    { "chance to hit[^%%]-by (%d+%.?%d*)%%",           "hitp" },
+    { "[Cc]ritical [Ss]trike[^%%]-by (%d+%.?%d*)%%",  "critp" },
     { "[Ee]xpertise[^%%]-by (%d+%.?%d*)%%",            "expp" },
     { "^%+?(%d+%.?%d*)%% [Ee]xpertise",                "expp" },
     -- ratings
@@ -1880,9 +1881,9 @@ local function Describe(k, a, b, c, prof)
   elseif k == "mp5" then return string.format("%+d mana per 5", n)
   elseif k == "armor" then return string.format("%+d armor", n)
   elseif k == "pierce" then return string.format("%+d spell pierce", n)
-  elseif k == "dodgep" then return string.format("%+d%% dodge", n)
-  elseif k == "parryp" then return string.format("%+d%% parry", n)
-  elseif k == "blockp" then return string.format("%+d%% block", n)
+  elseif k == "dodgep" then return string.format("%+.1f%% dodge", n)
+  elseif k == "parryp" then return string.format("%+.1f%% parry", n)
+  elseif k == "blockp" then return string.format("%+.1f%% block", n)
   elseif k == "blockv" then return string.format("%+d block value", n)
   elseif k == "def" then return string.format("%+d defense", n)
   elseif k == "dodger" then return string.format("%+d dodge rating (%+.2f%% dodge)", n, n / ratingPer(12, L))
