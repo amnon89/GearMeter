@@ -197,6 +197,13 @@ section("3 (encounters)", function()
   c.cal = { ctx = "solo", b = 0 }
   local _, _, xs = prof.weights(c, 0)
   ok(xs.miss == 5 and xs.dodge == 5 and xs.T == 25, "solo at 60: 5% / 5%, 25 s")
+  -- the last Rupture of a fight runs past it: a 25 sec fight keeps 1 - 8/25 of it
+  local i = prof.input(c)
+  i.T = 25
+  local _, _, ps = prof.model(i)
+  i.T = 1e6
+  local _, _, pl = prof.model(i)
+  between(ps.rupt / pl.rupt, (1 - 8 / 25) * 0.98, (1 - 8 / 25) * 1.02, "Rupture kept in a 25 s fight")
   local cl = A.GetChar(prof); cl.level = 50; cl.cal = { ctx = "raid", b = 0 }
   local _, _, xl = prof.weights(cl, 0)
   ok(xl.miss == 6 and xl.T == 40, "level 50 raid: dungeon table and 40 s pulls")
@@ -243,6 +250,8 @@ section("5 (layouts)", function()
   local w1, _, c1 = weigh()
   local _, _, x1 = p1.weights(c1, 0)
   ok(not c1.dualWield and x1.parts.shank == 0 and p1.softHit(c1) == nil and w1.ohdps > 0, "one weapon: no Shank or soft band; off-hand DPS still priced")
+  -- an off hand adds white swings, Shank and Deadly Poison, not Hemorrhage: well under half the main hand's value
+  ok(w1.ohdps < w1.wdps * 0.45, string.format("one weapon: off-hand DPS %.2f should be under 0.45 x main hand %.2f", w1.ohdps, w1.wdps))
   -- level 1, nothing: still returns
   setup(1, {}, 0, { crit = 0, hit = 0, mh = 0, oh = false })
   local wl, Dl = weigh()
