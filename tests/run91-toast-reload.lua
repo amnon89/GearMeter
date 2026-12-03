@@ -31,7 +31,7 @@ UI.slash("toast unlock")
 local f = GearMeterEquipDiff
 local t = f.title:GetText() .. f.delta:GetText()
 ok(not t:find("(empty)", 1, true), "unlock shows (empty): " .. t)
-ok(f.title:GetText():find("replaces", 1, true), "unlock preview lacks sample: " .. t)
+ok(f.repl:GetText() == "replaces", "unlock preview lacks sample: " .. t)
 -- a real swap after the grace is still reported
 Q.grace = 0
 E[10] = item(7758, "INVTYPE_HAND", { "+10 Agility" })
