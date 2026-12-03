@@ -187,9 +187,10 @@ local cb = _G.GearMeterOptEmote
 ok(cb, "no GearMeterOptEmote checkbox in settings")
 UI.check(cb, false); ok(DB.upgradeEmote == false, "unticking the emote box did not switch it off")
 UI.check(cb, true); ok(DB.upgradeEmote == true, "ticking the emote box did not switch it on")
-local box = _G.GearMeterOptEmoteMin
-ok(box, "no GearMeterOptEmoteMin box in settings")
-UI.enter(box, "3"); ok(DB.upgradeEmoteMin == 3, "threshold box -> " .. tostring(DB.upgradeEmoteMin))
+ok(not _G.GearMeterOptEmoteMin, "emote threshold row should be gone from settings")
+local lbl = cb.lbl
+ok(lbl and lbl:GetText() == "Emote upgrades", "emote checkbox label: " .. tostring(lbl and lbl:GetText()))
+DB.upgradeEmoteMin = 3
 
 -- an item the client hasn't cached yet (GetItemInfo nil): retried once a second later
 DB.upgradeEmote = true; DB.upgradeEmoteMin = 1
