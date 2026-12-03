@@ -7,7 +7,7 @@
     "medium": "Forever guide OR sim/tier-list support, with some community discussion",
     "low": "community anecdotes only, or only vanilla/SoD sources"
   },
-  "counts": { "models": 29, "exists": 20, "missing": 9, "missing_excluding_low_confidence": 8 },
+  "counts": { "models": 29, "exists": 21, "missing": 8, "missing_excluding_low_confidence": 7 },
 
   "models": [
     { "model": "arms", "class": "WARRIOR", "role": "melee dps", "trees": ["Arms"], "detect": "most points in Arms", "status": "exists", "existingKey": "arms", "confidence": "medium",
@@ -53,7 +53,7 @@
     { "model": "combat", "class": "ROGUE", "role": "melee dps", "trees": ["Combat"], "detect": "most points in Combat", "status": "exists", "existingKey": "combat", "confidence": "medium",
       "evidence": ["https://forever-hub.com/en/guides/rogue-guide", "https://hackverso.com/en/wowforever/rogue/"],
       "notes": "Check against Forever: Hack and Slash replaces weapon specs (sword/axe +5% extra attack, dagger/fist +5% crit, mace 15% armor pen). AUTO currently sends all 3 trees here." },
-    { "model": "subtlety", "class": "ROGUE", "role": "melee dps", "trees": ["Subtlety"], "detect": "most points in Subtlety", "status": "missing", "confidence": "medium",
+    { "model": "subtlety", "class": "ROGUE", "role": "melee dps", "trees": ["Subtlety"], "detect": "most points in Subtlety", "status": "exists", "existingKey": "subtlety", "confidence": "medium",
       "split": "bleeds + Death Mark stored burst; dagger main hand raises Hemorrhage to 145%",
       "evidence": ["https://forever-hub.com/en/guides/rogue-guide", "https://news.blizzard.com/en-us/article/24310968/world-of-warcraft-forever-class-deep-dives-rogue-and-warlock"],
       "notes": "Raid confidence low-medium (mainly a PvP spec, S in PvP)." },
