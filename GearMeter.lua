@@ -1602,7 +1602,8 @@ PROFILES.shadow = {
       if a.arcane then Car = Car + a.C end
       if a.k ~= "mf" and a.k ~= "ss" then hs = hs + a.secs end   -- time haste can shorten
     end
-    if C <= 0 then C, B = 0.1, 2 * L end   -- levels 1-3: nothing learned yet but Smite (rough)
+    local smite = C <= 0                   -- levels 1-3: nothing learned yet but Smite (Holy; rough)
+    if smite then C, B = 0.1, 2 * L end
     local SP = math.max(c.sp or 0, 0)
     local Dsp = SP + B / C                 -- spell damage in spell power units
 
@@ -1675,7 +1676,8 @@ PROFILES.shadow = {
     local hastePct = 0.01 * hs * fill * (1 - 0.5 * f)
 
     local w = {
-      sp = 1, sp_Shadow = (C - Car) / C, sp_Arcane = Car / C, sp_Holy = 0, sp_Fire = 0, sp_Frost = 0, sp_Nature = 0,
+      sp = 1, sp_Shadow = smite and 0 or (C - Car) / C, sp_Arcane = Car / C, sp_Holy = smite and 1 or 0,
+      sp_Fire = 0, sp_Frost = 0, sp_Nature = 0,
       int = intMul * (15 * manaV + critPct / ratingPer(59.5, L)),
       spi = manaV * (diM / 8 * n * (e.T * perSpi + e.gapW * e.G) + ((ds > 0) and 1 or 0))
         + 0.016 * t("Spiritual Guidance") + 0.02,
