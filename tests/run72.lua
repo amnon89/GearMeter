@@ -41,18 +41,18 @@ ok(title == "GearMeter", "window title is not GearMeter: " .. tostring(title))
 ok(portrait and portrait:find("GearMeter-icon", 1, true), "portrait does not show the addon icon")
 ok(tint and tint[1] == 1 and math.abs(tint[2] - 0.84) < 1e-6, "border is not tinted gold")
 
--- the seven tabs are Forever top tabs
+-- the three tabs are Forever top tabs
 local tabs = {}
 for _, f in ipairs(frames) do if rawget(f, "__template") == "PanelTopTabButtonTemplate" then tabs[#tabs + 1] = f end end
-ok(#tabs == 7, "expected 7 top tabs, got " .. #tabs)
-ok(resized >= 7, "top tabs were not sized to their labels")
+ok(#tabs == 3, "expected 3 top tabs, got " .. #tabs)
+ok(resized >= 3, "top tabs were not sized to their labels")
 for _, t in ipairs(templates) do ok(t ~= "BasicFrameTemplateWithInset", "classic frame template still used") end
 
 -- the open tab is the selected one; switching tabs moves the selection
-A.SetTab(3); A.RefreshWindow()
-ok(selected[tabs[3]] == true and selected[tabs[1]] == false, "tab 3 is not the only selected tab")
-UI.click(tabs[5])
-ok(selected[tabs[5]] == true and selected[tabs[3]] == false, "clicking tab 5 did not select it")
+A.SetTab(2); A.RefreshWindow()
+ok(selected[tabs[2]] == true and selected[tabs[1]] == false, "tab 2 is not the only selected tab")
+UI.click(tabs[3])
+ok(selected[tabs[3]] == true and selected[tabs[2]] == false, "clicking tab 3 did not select it")
 
 -- the template's close button hides the window
 UI.click(win.CloseButton)

@@ -296,16 +296,9 @@ section("8 (Vengeance, finite, tabs)", function()
   -- tabs open
   setup(60, REF)
   local key, prof3 = A.ActiveProfile()
-  local okT, eT = pcall(A.TabTalents, key, prof3)
-  ok(okT, "Talents tab: " .. tostring(eT))
-  local okM, eM = pcall(A.TabMath, key, prof3)
-  ok(okM and eM:find("10 points = 1%% of your score"), "Math tab opens and words the score as a share: " .. tostring(eM))
-  ok(not eM:find("%% damage"), "Math tab never says % damage")
   local c4 = A.GetChar(prof3)
   local w4 = A.Weights(key, prof3, c4)
   local hc, ec = A.Caps(key, prof3)
-  local okW, eW = pcall(A.TabWeights, key, prof3, c4, w4, hc, ec)
-  ok(okW, "Weights tab: " .. tostring(eW))
 end)
 
 if os.getenv("PROBE") then

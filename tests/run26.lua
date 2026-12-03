@@ -19,7 +19,6 @@ GearMeterDB.cal["Tester-PvE"].affliction.raid = { time=1900, fights=5, src={ Cor
 A.Invalidate(); print("-- solo 60 min + raid data"); H.hover(fire)
 A.HandleSlash("gear raid"); H.hover(fire)
 local key, prof, man = A.ActiveProfile(); local c = A.GetChar(prof); local w, D = A.Weights(key, prof, c); local hc, ec = A.Caps(key, prof)
-print(clean(A.TabWeights(key, prof, c, w, hc, ec)):sub(1, 900))
 A.HandleSlash("gear auto"); A.HandleSlash("log apply off"); H.hover(fire); A.HandleSlash("log apply on")
 print(clean(A.Cal.Tab(key, prof, c)):sub(1, 1100))
 print("errors", #A.Errs()); for _, e in ipairs(A.Errs()) do print(e) end
