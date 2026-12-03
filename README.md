@@ -2,17 +2,17 @@
 
 Gear comparison for **WoW Forever**. Hover any item and GearMeter tells you whether it's an upgrade for your spec, using your actual level, talents and gear:
 
-    [icon] GearMeter (Affliction)
-      Upgrade: +1.3% of your score (+12.4)
-      vs [Your Current Item]
-      hold Shift for breakdown
+    GearMeter ([icon] Affliction)
+    Upgrade: +1.3% of your score (+12.4)
+    vs [Your Current Item]
+    hold Shift for breakdown
 
 **Bag marks:** items in your bags that are an upgrade of at least 1% of your score get marked. With Baganator, GearMeter becomes Baganator's upgrade-detection source (its green arrow); you can also enable the "GearMeter: upgrade %" corner in Baganator's icon settings to see the %. With the default bags, a green "+X%" appears on the icon. Change the threshold with `/gm threshold <pct>`.
 
 **Score** turns every stat into one number so different stats can be added up: 1 score = 1 Attack Power for melee specs, 1 spell power for casters. The % shown is the item's share of your total score. Hold **Shift** while hovering to see what each stat difference is worth.
 
 ## Supported specs
-Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery Hunter, Protection Warrior, Arcane, Fire and Frost Mage, Holy Priest, Holy Paladin, Enhancement tank, shaman Healing.
+Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery Hunter, Protection Warrior, Arcane, Fire and Frost Mage, Discipline and Holy Priest, Holy Paladin, Enhancement tank, shaman Healing.
 Racial passives that change stat values are counted automatically (Dwarf hit, Human Spirit, Gnome mana, Orc pet damage).
 The profile is picked automatically from your class and the talent tree with the most points. Change it with `/gm profile <name>`.
 
@@ -37,9 +37,9 @@ Type `/gm` to open the GearMeter window:
 - **Weights** also shows a recommended stat priority for your character right now
 
 ## Settings
-The **Settings** tab holds every option, so you rarely need chat commands: tick boxes for the addon, bag marks, character pane numbers, minimap button, level scaling and combat measurements; number boxes for the bag-mark threshold, tank mix and equipment set (press Enter or click away to apply; bad input is ignored); buttons for the profile, mana importance and resetting the character pane panel position. Changes made by chat commands show up in the window too.
+The **Settings** tab holds every option, so you rarely need chat commands: tick boxes for the addon, bag marks, character pane numbers, minimap button, level scaling and combat measurements (hover a box for what it does); sliders for the bag-mark threshold and tank mix; a box for the equipment set (press Enter or click away to apply; bad input is ignored); dropdowns for the profile and mana importance; and a button for resetting the character pane panel position. Changes made by chat commands show up in the window too.
 
-A collapsed **Danger zone** at the bottom holds the things that delete data: clearing combat measurements (this character or all) and clearing manual weights. Each one asks you to confirm first, in plain words, and can't be undone.
+The **Danger Zone** checkbox at the bottom (off every time you open the window) reveals the buttons that delete data: clearing combat measurements (this character or all) and clearing manual weights. Each one asks you to confirm first, in plain words, and can't be undone.
 
 The **Weights** tab has an editor for individual stat weights. It starts locked; you confirm once to unlock it (it locks again whenever the window is reopened). Type a number to override a stat, clear the box or press Default to go back to the calculated value, or Clear all to drop every override for the profile.
 
@@ -112,13 +112,22 @@ Chosen automatically with most points in Demonology. The demon is priced as part
 - Life Tap is your mana: Spirit adds to every tap, and solo the health you tap is a second bar, so Stamina is worth more than Spirit while leveling.
 
 ## Holy Priest
-Chosen automatically with most points in Holy or Discipline (Discipline has no profile of its own yet) and on a priest with no talents yet, or with `/gm profile holypriest`. A priest with most points in Shadow gets no automatic profile until the Shadow profile lands. 10 points = 1% of your score; heals never miss, so hit and expertise score 0.
+Chosen automatically with most points in Holy and on a priest with no talents yet, or with `/gm profile holypriest`. A priest with most points in Shadow gets no automatic profile until the Shadow profile lands. 10 points = 1% of your score; heals never miss, so hit and expertise score 0.
 
 - Your healing is split across your heals (from 40: Greater Heal, Renew, Heal, Flash Heal, Prayer of Mending, Prayer of Healing), each with its own base and share of healing power. Once the Combat tab has seen your heals, your own mix takes over.
 - Forever cuts a low rank's share of healing power 5% a level once you are 12 levels past it, so Heal rank 4 keeps about half its share at 60.
 - With no measurements the weights are for a raid boss at 60 (3 min) and for one mob at a time below 60 (25 sec fights, 25 sec between them). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight instead (a dungeon is three 40 sec pulls per mana bar).
 - Intellect, Spirit and mp5 are priced over how long one mana bar lasts in those fights. Spirit counts Spiritual Guidance's healing power, regen while casting (Meditation) and between pulls.
 - At 60 against a raid boss, per point of healing power at `/gm mana high`: mp5 about 1.27, Intellect 0.75, Spirit 0.72, crit rating 0.67 (Inspiration included), haste rating 0.53, Stamina 0.3.
+
+## Discipline Priest
+Chosen automatically with most points in Discipline, or with `/gm profile discipline`. 10 points = 1% of your score, shields included; heals never miss, so hit and expertise score 0. No sim publishes Discipline healing weights, so the split from Holy rests on the talents: checked against SixtySim's crit structure and the guides' stat orders.
+
+- Power Word: Shield is a big part of your healing but takes only 10% of your healing power, so a point of healing power is worth less in % than for Holy (about +28 healing per 1% at 60, Holy about +20).
+- Crit is worth more than for Holy: a crit heal also leaves a Divine Aegis shield, Renewed Hope adds crit on shielded targets, and Inspiration armors the tank.
+- Intellect is above Spirit (no Spiritual Guidance). Intellect, Spirit and mp5 are priced over how long one mana bar lasts, as for Holy: a raid boss at 60, one mob at a time below 60, or with `/gm contexts on` a dungeon.
+- Once the Combat tab has seen your heals, your own spell mix takes over. If the game's meter shows no shields, the assumed shield share is kept.
+- At 60 against a raid boss, per point of healing power at `/gm mana high`: mp5 about 1.26, crit rating 0.91, Intellect 0.81, haste rating 0.50, Spirit 0.46, Stamina 0.3.
 
 ## Checked against sims
 Every damage profile's level 60 weights are compared with MythicSim's published stat weights (the Talents tab lists the numbers per spec). What that changed in 0.12:
@@ -291,13 +300,13 @@ GearMeter records where your damage comes from, per character. From 0.13 those m
 - The Weights tab lists model vs measured vs used. `/gm log apply off` goes back to the model only.
 
 ## Character pane
-Open your character window (C): each equipped slot shows how much of your score you'd lose if it were empty, as a plain "12.3%" (a negative one, an item that costs you more than it gives, shows "-1.2%"), and mousing over any slot lights coloured borders on all of them at once (red = weak, amber = ok, green = strong; weapons and empty slots aren't coloured). Borders stay off until you hover. A green glow and "+X%" mean a bag item beats that slot. The panel beside the window lists bag upgrades (drag it to move it). Hovering an equipped item shows a verdict: red **! Upgrade** (weak slot, or a bag item beats it), or a yellow/green ✓ **Keep**. How slots are ranked weak/ok/strong:
+Open your character window (C): each equipped slot shows how much of your score you'd lose if it were empty, as a plain "12.3%" (a negative one, an item that costs you more than it gives, shows "-1.2%"), and mousing over any slot lights coloured borders on all of them at once (red = weak, amber = ok, green = strong; weapons and empty slots aren't coloured). Borders stay off until you hover. A green glow and "+X%" mean a bag item beats that slot. The panel under the window (beside it if there is no room below) lists bag upgrades, with the same "GearMeter ([icon] spec)" title as the tooltip (drag it to move it). Hovering an equipped item shows a verdict: red **! Upgrade** (weak slot, or a bag item beats it), or a yellow/green ✓ **Keep**. How slots are ranked weak/ok/strong:
 - **Adjusted**: each item vs. what its slot normally gives (a wrist is about half of a chest), so it shows which slot is most worth replacing.
 - **Raw**: plain % of your score; small slots usually come last.
 Hovering an equipped item shows what it's worth: N% of your score (M points). `/gm doll on|off|adjusted|raw`.
 
 ## Minimap button
-Left-click opens the GearMeter window, right-click turns the character pane numbers on or off, drag moves it around the minimap. Works with minimap button collector addons. `/gm minimap off` hides it.
+Left-click opens the GearMeter window, right-click turns the character pane numbers on or off, drag moves it around the minimap. Works with minimap button collector addons. `/gm minimap off` hides it. The icon is a plain gold gauge with a needle on a dark field, so it stays readable at minimap size.
 
 ## Measurements tab
 GearMeter measures how you actually play (damage sources from the game's own damage meter after each fight, buff uptime, mana) and adjusts your weights to it. The tab shows what hit you, your own hits (solo only), whether item scores are adjusted yet, and combat time, fights and time per fight with a confidence level. The measured damage split ("Where your damage really comes from": white hits, weapon attacks, spells by school, pet, totems, next to what the math assumes) is in the Character tab. `/gm log reset` clears this character.

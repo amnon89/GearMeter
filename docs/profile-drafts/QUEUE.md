@@ -9,7 +9,7 @@ instead of starting new ones.
 |---|---|---|---|---|
 | 1 | arcane | Arcane Mage | landed (#220) | ses_de5bdaf7affeuO8Do69mXL7w8k |
 | 2 | demonology | Demonology Warlock | landed (#221) | ses_de5bd9632ffed2ugXhGna3t9w9 |
-| 3 | discipline | Discipline Priest | drafted | ses_de5bdc9a7ffeGuGUPRneu6K2B9 |
+| 3 | discipline | Discipline Priest | landed (#223) | ses_de5bdc9a7ffeGuGUPRneu6K2B9 |
 | 4 | holypaladin | Holy Paladin (owns TREES.PALADIN) | landed (#225) | ses_de5bd7f30ffeDZB4ttbl1Zu5up |
 | 5 | protpaladin | Protection Paladin | queued, after holypaladin | ses_de5bd62b5ffeepBnmJ6tQFymZ4 |
 | 6 | retribution | Retribution Paladin (+ Shockadin branch) | queued, after holypaladin | ses_de5bd49b0ffeqxO8XX7ki7G2Mg |
@@ -41,7 +41,7 @@ Other fixes found by later drafts:
 - **Party row.** discipline and arcane add a `party` encounter row. It only takes effect once
   the party context exists (phase 2 of the context-weights plan).
 - **Priest with no talents (levels 1-9):** decided: Shadow (tree 3). Until #224 lands it falls back to
-  holypriest; Discipline maps to holypriest until #223, Shadow to no profile.
+  holypriest; Discipline has its own profile since #223, Shadow maps to no profile.
 
 ## Landed
 
@@ -74,3 +74,9 @@ Other fixes found by later drafts:
   until #223, Shadow -> none until #224), the 0-talent Shadow slot (holypriest fallback until #224),
   `SCHOOLS.Holy`, `prof.healNote` in TabCharacter. Not done: the draft's `TALENT_CHECKS.PRIEST` rows
   (needs the live tooltips read first, as arcane).
+- discipline: landed on main (#223, `tests/run100-discipline.lua`). Follows holypriest's `ctxFor` (raid at 60,
+  solo below; `cal.ctx` only with `/gm contexts on`), not the draft's dungeon default and `CalHook.Ctx`.
+  Reuses holypriest's heal `RANKS` and low-rank rule (`keep`); only Power Word: Shield and Penance ranks
+  are its own. `party` row kept, inert. `AUTO.PRIEST[1] = "discipline"`, `SET_HINT`, `WATCH` (Spirit Tap),
+  Penance in `SCHOOLS.Holy`. Numbers match the draft's §1 table at raid and dungeon. Not done: the
+  draft's TALENT_CHECKS rows (live tooltips first) and its `HealType()` / Absorbs change (verify in game).
