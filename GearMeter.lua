@@ -3200,16 +3200,25 @@ PROFILES.assassination = {
       local ok, _, _, sub, _, _, _, subID = pcall(f, l)
       dagger = (ok and (sub == "Daggers" or subID == 15)) or false
     end
-    local sm, so = 1.8, 1.5
-    if UnitAttackSpeed then
+    -- weapon speeds: the game reports them hasted by Slice and Dice (and in-fight buffs), which the
+    -- model adds itself. Read out of combat only, Slice and Dice taken back out; in combat (or when the
+    -- game gives a secret value) the last clean reading stands.
+    local P = PROFILES.assassination
+    local fight = (InCombatLockdown and InCombatLockdown()) or (UnitAffectingCombat and UnitAffectingCombat("player"))
+    if UnitAttackSpeed and not fight then
       local ok, a, b = pcall(function()
         local x, y = UnitAttackSpeed("player")
         return (x and x > 0) and x + 0 or nil, (y and y > 0) and y + 0 or nil
       end)
-      if ok and a then sm = a end
-      if ok and b then so = b end
+      -- a hidden buff (nil) can't be taken out: keep the last reading
+      local has = CalHook.HasBuff and CalHook.HasBuff("player", "Slice and Dice")
+      if ok and a and has ~= nil then
+        local k = has and (1 + P.assume.snd) or 1
+        P._sm, P._so = a * k, b and b * k or nil
+      end
     end
-    local e = PROFILES.assassination.encounter(c)
+    local sm, so = P._sm or 1.8, P._so or 1.5
+    local e = P.encounter(c)
     local L = c.level or 60
     return {
       L = L, A = math.max(c.ap or 0, 0),
@@ -3217,9 +3226,11 @@ PROFILES.assassination = {
       sm = sm, so = so, dual = dual, dagger = dagger,
       hit = c.hitNow or 0, exp = c.expNow or 0, crit = c.crit or 5, haste = 1,
       tbl = e.tbl, T = e.T, ctx = e.ctx, arm = e.arm,
-      mut = (t("Mutilate") > 0 and dagger) and 1 or 0,   -- 90% weapon damage + 40, both weapons, 2 combo points
+      mut = (t("Mutilate") > 0 and dagger and dual) and 1 or 0,   -- 90% weapon damage + 40, both weapons, 2 combo points
       shank = (L >= 24 and dual) and 1 or 0,               -- off hand, 50% weapon damage, 10 sec, +15 Energy
       snd = (L >= 10) and 1 or 0,
+      sndUp = Uptime(c, "Slice and Dice", 1),             -- measured once the Combat tab has some
+      venomUp = Uptime(c, "Venom", 0.6),                   -- 6 sec of every 10 (Shank on cooldown)
       venom = t("Venom"),                                  -- after Shank: poisons +30% damage, +20% chance, 6 sec
       vile = t("Vile Poisons"),                            -- +4% poison damage a rank
       ipoi = t("Improved Poisons"),                        -- +2% poison chance a rank
@@ -3253,7 +3264,7 @@ PROFILES.assassination = {
     local cw = min(ce, max(1 - mw - d - g, 0))                -- white crits fit in what the table leaves
     local Mw = 1 - mw - d - gl * g + cw
     local ohm = 0.5 * (1 + 0.25 * i.dws)
-    local H = (1 + S.snd * i.snd) * i.haste
+    local H = (1 + S.snd * i.snd * i.sndUp) * i.haste
     local rM, rO = H / i.sm, i.dual and H / i.so or 0
     local wM = i.Wm * i.sm + A / 14 * i.sm                    -- one main-hand swing
     local wO = i.Wo * i.so + A / 14 * i.so
@@ -3289,7 +3300,7 @@ PROFILES.assassination = {
     local evC = (35 - 15 * i.fe) - 5 * 0.04 * i.rs * 25
     local sCP = S.sndCP
     local sDur = (6 + 3 * sCP) * (1 + 0.15 * i.isnd)
-    local s = i.snd / sDur
+    local s = i.snd * i.sndUp / sDur
     local sC = 25 - sCP * 0.04 * i.rs * 25
     -- Energy a second: 10 (haste speeds it up in Forever, Icy Veins S4), Shank's +15 for 5 every
     -- 10 sec, the opening bar over the fight
@@ -3303,7 +3314,7 @@ PROFILES.assassination = {
     local B, EV = x * bDmg, e * evD
     local SH = i.shank * 0.1 * 0.5 * (i.Wo * i.so + A / 14 * (i.so < 2 and 1.7 or 2.4)) * ohm * (1 + ce) * (1 - d)
     -- poisons: Instant on the main hand (from 20), Deadly on the off hand (from 30; Instant before)
-    local vU = (i.venom > 0 and i.shank > 0) and 0.6 or 0     -- 6 sec of every 10
+    local vU = (i.venom > 0 and i.shank > 0) and i.venomUp or 0
     local pk = (1 + 0.04 * i.vile) * (1 + S.poisonCrit * ce)
     local function chance(p) return (1 - vU) * p + vU * (p + 0.2) * 1.3 end   -- damage-weighted
     local function apps(p) return (1 - vU) * p + vU * (p + 0.2) end

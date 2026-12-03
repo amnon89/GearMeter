@@ -248,6 +248,31 @@ section("6 (layouts and levels)", function()
   local w1, D1, c1 = weigh()
   local _, _, x1 = prof.weights(c1, 0)
   ok(not c1.dualWield and finite(D1) and x1.parts.shank == 0 and w1.ohdps > 0, "one weapon: no Shank, an off hand still priced for Pair")
+  -- one dagger and no off hand: Mutilate needs both weapons, so Sinister Strike
+  ok(not x1.mutilate, "one weapon: no Mutilate")
+  -- review: Slice and Dice up when the speed is read (1.7 / 1.3 shows as 1.42 / 1.08) must not count twice
+  setup(60, REF)
+  local w0, D0 = weigh()
+  UnitExists = function() return true end
+  UnitBuff = function(_, i) return ({ "Slice and Dice" })[i] end
+  SPEED_MH, SPEED_OH = 1.7 / 1.2, 1.3 / 1.2
+  A.Invalidate()
+  local ws, Ds = weigh()
+  ok(math.abs(Ds - D0) < 1e-6 and math.abs(ws.haster - w0.haster) < 1e-9, string.format("Slice and Dice up: D %.1f -> %.1f", D0, Ds))
+  UnitBuff, UnitExists = nil, nil
+  -- in combat the game's (hasted) speed is not read: the last clean reading stands
+  InCombatLockdown = function() return true end
+  SPEED_MH, SPEED_OH = 1.0, 1.0
+  A.Invalidate()
+  local _, Dc = weigh()
+  ok(math.abs(Dc - D0) < 1e-6, string.format("in combat: speed kept, D %.1f -> %.1f", D0, Dc))
+  InCombatLockdown = nil
+  -- measured uptimes replace the defaults: little Venom means poisons worth less
+  local _, _, cv = weigh()
+  local _, _, xv0 = prof.weights(cv, 0)
+  cv.cal = { b = 1, buffs = { Venom = 0.1, ["Slice and Dice"] = 0.5 } }
+  local _, _, xv = prof.weights(cv, 0)
+  ok(xv.parts.poison < xv0.parts.poison and xv.parts.white < xv0.parts.white, "measured Venom and Slice and Dice uptime used")
   -- level 1, no Attack Power, no weapon: still returns
   setup(1, {}, 0, { crit = 0, hit = 0, mh = false, oh = false })
   local wl, Dl = weigh()
