@@ -190,7 +190,6 @@ UI.check(cb, true); ok(DB.upgradeEmote == true, "ticking the emote box did not s
 ok(not _G.GearMeterOptEmoteMin, "emote threshold row should be gone from settings")
 local lbl = cb.lbl
 ok(lbl and lbl:GetText() == "Emote upgrades", "emote checkbox label: " .. tostring(lbl and lbl:GetText()))
-DB.upgradeEmoteMin = 3
 
 -- an item the client hasn't cached yet (GetItemInfo nil): retried once a second later
 DB.upgradeEmote = true; DB.upgradeEmoteMin = 1
