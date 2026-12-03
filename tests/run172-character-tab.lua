@@ -81,6 +81,7 @@ A.SetTab(2)
 
 -- #185 healer: no damage split
 H.set("PRIEST", "Human", 40, 0, 300)
+A.HandleSlash("profile holypriest") -- main has Shadow now; pick the healer explicitly
 A.Invalidate(); A.ResetTalents(); A.SetTab(2); A.RefreshWindow()
 local k2, p2 = A.ActiveProfile()
 ok(p2 and p2.healing, "setup: expected a healing profile, got " .. tostring(k2))
