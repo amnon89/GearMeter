@@ -90,7 +90,7 @@
     { "model": "fire", "class": "MAGE", "role": "caster dps", "trees": ["Fire"], "detect": "most points in Fire", "status": "exists", "existingKey": "fire", "confidence": "high",
       "evidence": ["https://www.wowhead.com/forever/guide/classes/tier-lists/dps-pve-rankings", "https://www.icy-veins.com/wow-forever/fire-mage-ranged-dps-pve-stat-priority"],
       "notes": "Frostfire Bolt 29/22 variant is -6%. Hit cap a true 17%; Precision and Arcane Wrath apply to all schools." },
-    { "model": "frost", "class": "MAGE", "role": "caster dps", "trees": ["Frost"], "detect": "most points in Frost", "status": "missing", "confidence": "high",
+    { "model": "frost", "class": "MAGE", "role": "caster dps", "trees": ["Frost"], "detect": "most points in Frost", "status": "exists", "confidence": "high",
       "split": "Frost coefficient 0.814; Shatter / Fingers of Frost / Winter's Chill procs; no Ignite or Arcane Mind crit bonus",
       "evidence": ["https://www.icy-veins.com/wow-forever/frost-mage-ranged-dps-pve-guide", "https://mobalytics.gg/wow-forever/classes/frost-mage-guide"],
       "notes": "B-tier, weakest Mage spec. Frost stat page not read; how far its weights differ is unconfirmed." },

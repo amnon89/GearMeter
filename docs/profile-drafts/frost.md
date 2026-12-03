@@ -1,6 +1,6 @@
 # Frost Mage (`frost`): weight model draft
 
-Status: draft, 26 Nov 2026. Code: `docs/profile-drafts/frost.lua` (block [1] drops in after
+Status: landed on main in #219 (3 Dec 2026); the one change from this draft is in `QUEUE.md`. Draft of 26 Nov 2026. Code: `docs/profile-drafts/frost.lua` (block [1] drops in after
 `PROFILES.fire`; blocks [2] to [7] are the changes outside PROFILES). Nothing in the addon, tests or
 tools was changed.
 
