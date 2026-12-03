@@ -58,6 +58,7 @@ for _, kind in ipairs({ "loot", "equip" }) do
       seen[kind][i] = true
       ok(t:find("+12% upgrade", 1, true), kind .. " template " .. i .. " lacks '+12% upgrade': " .. t)
       ok(t:find("GearMeter", 1, true), kind .. " template " .. i .. " lacks GearMeter: " .. t)
+      ok(t:find("|Hitem:", 1, true), kind .. " template " .. i .. " lacks the item link: " .. t)
       ok(not t:find("%s", 1, true) and not t:find("{", 1, true), kind .. " template " .. i .. " has a placeholder left: " .. t)
       if kind == "loot" then ok(not t:find("^equips"), "equip wording on loot: " .. t) end
       if kind == "equip" then ok(not t:find("^just looted"), "loot wording on equip: " .. t) end
@@ -171,6 +172,11 @@ DB.upgradeEmoteLast = now
 UI.slash("emote test")
 ok(#sent == 1, "/gm emote test sent " .. #sent)
 ok(sent[1].kind == "EMOTE" and sent[1].text:find("|Hitem:", 1, true), "test emote lacks an equipped item link: " .. tostring(sent[1].text))
+-- random template pick: every test emote must show the item (CI flaked on the itemless one)
+for _ = 1, 60 do
+  clear(); UI.slash("emote test")
+  ok(sent[1] and sent[1].text:find("|Hitem:", 1, true), "test emote lacks an equipped item link: " .. tostring(sent[1] and sent[1].text))
+end
 UI.slash("emote on"); ok(DB.upgradeEmote == true, "/gm emote on")
 DB.upgradeEmoteMin = 1
 
