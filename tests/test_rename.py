@@ -20,23 +20,19 @@ class Rename(unittest.TestCase):
         for f in ("UpgradeScout.lua", "UpgradeScout.toc", "Media/UpgradeScout-icon.tga"):
             self.assertFalse(os.path.exists(os.path.join(ROOT, f)), f)
 
-    def test_lua_has_no_old_name_except_migration(self):
-        # the old name may appear only in InitDB's migration block (its comment and code)
+    def test_lua_has_no_old_name(self):
+        # the UpgradeScoutDB migration was dropped (0.32): no old name anywhere in the addon
         lines = read("GearMeter.lua").splitlines()
-        start = next(i for i, l in enumerate(lines) if "function InitDB()" in l)
-        end = next(i for i in range(start, len(lines)) if "GearMeterDB = GearMeterDB or {}" in lines[i])
-        left = [(i + 1, l) for i, l in enumerate(lines) if OLD.search(l) and not start < i < end]
+        left = [(i + 1, l) for i, l in enumerate(lines) if OLD.search(l)]
         self.assertEqual(left, [])
-        code = [l for l in lines[start:end] if "UpgradeScoutDB" in l and not l.strip().startswith("--")]
-        self.assertTrue(code, "migration from UpgradeScoutDB is missing")
 
     def test_toc(self):
         toc = read("GearMeter.toc")
         self.assertRegex(toc, r"(?m)^## Title: GearMeter\s*$")
         self.assertRegex(toc, r"(?m)^GearMeter\.lua\s*$")
-        self.assertRegex(toc, r"(?m)^## SavedVariables: GearMeterDB, UpgradeScoutDB\s*$")
+        self.assertRegex(toc, r"(?m)^## SavedVariables: GearMeterDB\s*$")
         self.assertRegex(toc, r"(?m)^## IconTexture: Interface\\AddOns\\GearMeter\\Media\\GearMeter-icon\s*$")
-        left = [l for l in toc.splitlines() if OLD.search(l) and not l.startswith("## SavedVariables:")]
+        left = [l for l in toc.splitlines() if OLD.search(l)]
         self.assertEqual(left, [])
 
     def test_slash_commands(self):

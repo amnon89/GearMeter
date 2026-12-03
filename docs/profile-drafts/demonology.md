@@ -1,6 +1,6 @@
 # Demonology Warlock (`demonology`): weight model draft
 
-Status: draft, 27 Nov 2026. Code: `docs/profile-drafts/demonology.lua`. Block [1] drops in after
+Status: landed on main in #221 (3 Dec 2026); changes from this draft are in `QUEUE.md`. Draft of 27 Nov 2026. Code: `docs/profile-drafts/demonology.lua`. Block [1] drops in after
 `PROFILES.destruction`. Blocks [2] to [8] are changes outside PROFILES. Nothing in the addon, tests or
 tools was changed.
 
