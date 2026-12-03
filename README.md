@@ -3,13 +3,13 @@
 Gear comparison for **WoW Forever**. Hover any item and GearMeter tells you whether it's an upgrade for your spec, using your actual level, talents and gear:
 
     [icon] GearMeter (Affliction)
-      Upgrade: +12.4 score (+1.3% dmg)
+      Upgrade: +1.3% of your score (+12.4)
       vs [Your Current Item]
       hold Shift for breakdown
 
-**Bag marks:** items in your bags that are an upgrade of at least 1% damage get marked. With Baganator, GearMeter becomes Baganator's upgrade-detection source (its green arrow); you can also enable the "GearMeter: upgrade %" corner in Baganator's icon settings to see the %. With the default bags, a green "+X%" appears on the icon. Change the threshold with `/gm threshold <pct>`.
+**Bag marks:** items in your bags that are an upgrade of at least 1% of your score get marked. With Baganator, GearMeter becomes Baganator's upgrade-detection source (its green arrow); you can also enable the "GearMeter: upgrade %" corner in Baganator's icon settings to see the %. With the default bags, a green "+X%" appears on the icon. Change the threshold with `/gm threshold <pct>`.
 
-**Score** turns every stat into one number so different stats can be added up: 1 score = 1 Attack Power for melee specs, 1 spell power for casters. Hold **Shift** while hovering to see what each stat difference is worth.
+**Score** turns every stat into one number so different stats can be added up: 1 score = 1 Attack Power for melee specs, 1 spell power for casters. The % shown is the item's share of your total score. Hold **Shift** while hovering to see what each stat difference is worth.
 
 ## Supported specs
 Enhancement and Elemental Shaman, Feral Druid (cat), Affliction, Demonology and Destruction Warlock, Combat Rogue, Beast Mastery Hunter, Protection Warrior, Arcane, Fire and Frost Mage, Holy Priest, Holy Paladin, Enhancement tank, shaman Healing.
@@ -75,10 +75,10 @@ On login, GearMeter reads the in-game tooltip of every talent its math uses and 
 - Small differences of a few score are close calls; large ones are reliable.
 
 ## Enhancement tank
-With a shield equipped as Enhancement, GearMeter switches to the **Enhancement Tank** profile automatically (or `/gm profile enhtank`), unless your equipped gear is healing gear (more healing, Intellect and mp5 than attack power, Strength and Agility): then it picks **Healing**, since shamans heal with a shield too. Its score mixes threat and survival (effective health); `/gm tank <survival %>` sets the mix (default 50). 10 score = 1% overall.
+With a shield equipped as Enhancement, GearMeter switches to the **Enhancement Tank** profile automatically (or `/gm profile enhtank`), unless your equipped gear is healing gear (more healing, Intellect and mp5 than attack power, Strength and Agility): then it picks **Healing**, since shamans heal with a shield too. Its score mixes threat and survival (effective health); `/gm tank <survival %>` sets the mix (default 50). 10 points = 1% of your score.
 
 ## Protection Warrior
-Chosen automatically with most points in Protection, or whenever a warrior has a shield on. Score = 45% survival + 55% threat by default (`/gm tank <survival %>`); 10 score = 1% overall.
+Chosen automatically with most points in Protection, or whenever a warrior has a shield on. Score = 45% survival + 55% threat by default (`/gm tank <survival %>`); 10 points = 1% of your score.
 
 Checked against the wowsims-based stat weights (Pre-BiS, defense cap, 5/15/31) and MythicSim's threat weights (0/20/31). At level 60, per 1 Stamina: Strength 0.47, Agility 0.48, block value 0.53, crit 6 per 1%, hit 9.9 per 1% (cap 8%), expertise 19.7 per 1% (cap 6.5%), Defense 15 per point up to 440 and 0.26 after.
 
@@ -112,7 +112,7 @@ Chosen automatically with most points in Demonology. The demon is priced as part
 - Life Tap is your mana: Spirit adds to every tap, and solo the health you tap is a second bar, so Stamina is worth more than Spirit while leveling.
 
 ## Holy Priest
-Chosen automatically with most points in Holy or Discipline (Discipline has no profile of its own yet) and on a priest with no talents yet, or with `/gm profile holypriest`. A priest with most points in Shadow gets no automatic profile until the Shadow profile lands. 10 score = 1% more healing; heals never miss, so hit and expertise score 0.
+Chosen automatically with most points in Holy or Discipline (Discipline has no profile of its own yet) and on a priest with no talents yet, or with `/gm profile holypriest`. A priest with most points in Shadow gets no automatic profile until the Shadow profile lands. 10 points = 1% of your score; heals never miss, so hit and expertise score 0.
 
 - Your healing is split across your heals (from 40: Greater Heal, Renew, Heal, Flash Heal, Prayer of Mending, Prayer of Healing), each with its own base and share of healing power. Once the Combat tab has seen your heals, your own mix takes over.
 - Forever cuts a low rank's share of healing power 5% a level once you are 12 levels past it, so Heal rank 4 keeps about half its share at 60.
@@ -132,7 +132,7 @@ Every damage profile's level 60 weights are compared with MythicSim's published 
 ## Healing (shaman)
 Written for an off-spec healer: it reads the talents you actually have, so it works on Enhancement or Elemental points, not just Restoration ones. Chosen automatically with most points in Restoration, or with Enhancement points, a shield and healing gear on; otherwise pick it with `/gm profile healing`, which sticks even with a shield on.
 
-- 10 score = 1% more healing. Heals never miss, so hit and expertise score 0.
+- 10 points = 1% of your score. Heals never miss, so hit and expertise score 0.
 - One cast heals for the spell's own base plus your healing power times the spell's share of it (Healing Wave's is about 86% — its 3 second cast / 3.5). The highest Healing Wave rank your level allows sets the base.
 - `+healing` and `+spell power` both count; spell damage on its own scores nothing.
 - Intellect is strong with Mental Quickness 2/2: 30% of it becomes healing power, on top of mana and spell crit.
@@ -141,7 +141,7 @@ Written for an off-spec healer: it reads the talents you actually have, so it wo
 
 ## Holy Paladin
 Chosen automatically with most points in Holy (31/5/15, 34/5/12 and the like), or `/gm profile holypaladin`. Checked against SixtySim's Holy weights for 1, 2 and 3 minute boss fights (within 15% per stat at 3 min, same order) and MythicSim's engine. Per 1 healing power, a level 60 Holy paladin on a raid boss at `/gm mana high`: mp5 about 1.2, crit rating 1.1, Intellect 0.9, haste rating 0.5, Spirit 0.3.
-- 10 score = 1% more healing. Heals never miss, so hit and expertise score 0; spell damage on its own scores nothing.
+- 10 points = 1% of your score. Heals never miss, so hit and expertise score 0; spell damage on its own scores nothing.
 - Four heals, each with its own share of healing power: Holy Light 71%, Flash of Light and Holy Shock 43%, Light's Vigil 14% on each of five. The mix is a guess (45/38/7/10 on a raid boss) until the game's meter has measured yours.
 - Crit: Holy Power makes a crit heal 225%, Illumination refunds half a crit heal's base cost, Infusion of Light speeds up the next Holy Light. Part of a crit's extra is counted as overhealing.
 - Intellect, Spirit and mp5 are priced over how long one mana bar lasts: a 3 minute boss at 60, a few short fights below it (`/gm contexts on` and `/gm gear solo|dungeon|raid` pick the fight). Spirit is the weakest mana stat: only Reverence's 30% keeps running while you cast.
@@ -286,10 +286,10 @@ GearMeter records where your damage comes from, per character. From 0.13 those m
 - The Weights tab lists model vs measured vs used. `/gm log apply off` goes back to the model only.
 
 ## Character pane
-Open your character window (C): each equipped slot shows how much damage you'd lose if it were empty, and mousing over any slot lights coloured borders on all of them at once (red = weak, amber = ok, green = strong; weapons and empty slots aren't coloured). Borders stay off until you hover. A green glow and "+X%" mean a bag item beats that slot. The panel beside the window lists bag upgrades (drag it to move it). Hovering an equipped item shows a verdict: red **! Upgrade** (weak slot, or a bag item beats it), or a yellow/green ✓ **Keep**. How slots are ranked weak/ok/strong:
+Open your character window (C): each equipped slot shows how much of your score you'd lose if it were empty, and mousing over any slot lights coloured borders on all of them at once (red = weak, amber = ok, green = strong; weapons and empty slots aren't coloured). Borders stay off until you hover. A green glow and "+X%" mean a bag item beats that slot. The panel beside the window lists bag upgrades (drag it to move it). Hovering an equipped item shows a verdict: red **! Upgrade** (weak slot, or a bag item beats it), or a yellow/green ✓ **Keep**. How slots are ranked weak/ok/strong:
 - **Adjusted**: each item vs. what its slot normally gives (a wrist is about half of a chest), so it shows which slot is most worth replacing.
-- **Raw**: plain % damage; small slots usually come last.
-Hovering an equipped item shows what it's worth. `/gm doll on|off|adjusted|raw`.
+- **Raw**: plain % of your score; small slots usually come last.
+Hovering an equipped item shows what it's worth: N% of your score (M points). `/gm doll on|off|adjusted|raw`.
 
 ## Minimap button
 Left-click opens the GearMeter window, right-click turns the character pane numbers on or off, drag moves it around the minimap. Works with minimap button collector addons. `/gm minimap off` hides it.
