@@ -11,8 +11,8 @@ local CK = "Tester-PvE"
 UI.slash("")
 ok(GearMeterFrame and GearMeterFrame:IsShown(), "/gm did not open the window")
 A.SetTab(1); A.RefreshWindow()
-ok(GearMeterOptDangerToggle, "criterion 9: no danger zone toggle on the Overview")
-UI.click(GearMeterOptDangerToggle)
+ok(GearMeterOptDanger, "criterion 9: no danger zone checkbox on the Overview")
+UI.check(GearMeterOptDanger, true)
 
 -- the dialog exists and cancelling does nothing
 ok(StaticPopupDialogs["GEARMETER_CONFIRM"] and type(StaticPopupDialogs["GEARMETER_CONFIRM"].OnAccept) == "function",
