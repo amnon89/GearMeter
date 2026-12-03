@@ -4171,6 +4171,323 @@ PROFILES.assassination = {
   end,
 }
 
+-- Subtlety Rogue (#236). Research and derivation: docs/profile-drafts/subtlety.md.
+-- Hemorrhage builds combo points (145% weapon damage with a dagger in the main hand) and makes
+-- the target take 15% more from Rupture and Garrote; Rupture is kept up at 5 combo points, Death
+-- Mark (5 points, every 10 sec) stores part of your damage and releases it 6 sec later, capped;
+-- Eviscerate takes the rest. Ghostly Strike every 20 sec lets Garrote be cast out of Stealth.
+-- Bleeds ignore armor; Serrated Blades ignores 9% of it for the rest. Checked against WoWSims'
+-- Forever "Subtlety Hemo" weights (12/8/31, wowforeverbislist.com, S1).
+PROFILES.subtlety = {
+  name = "Subtlety Rogue", class = "ROGUE", tree = 3, unit = "Attack Power",
+  weapons = "dual", icon = "Ability_Stealth",
+  agiCrit = 29, agiAP = 1,
+  wdpsWhy = "white swings, Hemorrhage, Ghostly Strike and Shank use your weapons; bleeds, poisons, Eviscerate and Death Mark don't",
+  -- caps = the hit table of the encounter the weights are for (Fury's tables: level 63 boss
+  -- 8% / 6.5%, level 62 dungeon mobs 6% / 6%, your level 5% / 5%)
+  defaultCaps = function(level)
+    local F = PROFILES.fury
+    local h = F.hitTable(level, F.ctxFor(level, CalHook.For("subtlety")))
+    return { hit = h.miss, exp = h.dodge }
+  end,
+  -- What each kind of encounter looks like until the Combat tab has measured your own:
+  --   T    fight length, sec (raid: WoWSims' 3 min default, sourced; others guesses)
+  --   arm  share of physical damage left after the target's armor (guesses, as Assassination's:
+  --        a debuffed raid boss keeps ~10%, mobs ~30%). Bleeds ignore armor.
+  -- Every fight opens with a full Energy bar (+Vigor), spread over T. Rupture and Death Mark
+  -- need a target that lives: a 25 sec solo mob still gets one Rupture (16 sec at 5 points).
+  enc = {
+    raid    = { T = 180, arm = 0.90 },
+    dungeon = { T = 40,  arm = 0.70 },
+    solo    = { T = 25,  arm = 0.70 },
+  },
+  encounter = function(c)
+    local P, F, cal = PROFILES.subtlety, PROFILES.fury, c.cal
+    local ctx = F.ctxFor(c.level, cal)
+    local d = P.enc[ctx] or P.enc.solo
+    if ctx == "raid" and (c.level or 0) < 60 then d = P.enc.dungeon end   -- a low-level "raid" is dungeon pulls
+    local e = { ctx = ctx, tbl = F.hitTable(c.level, ctx) }
+    for k, v in pairs(d) do e[k] = v end
+    if cal and (cal.fightLen or 0) > 0 then e.T = Mix(d.T, math.max(8, math.min(600, cal.fightLen)), cal.b or 0) end
+    return e
+  end,
+
+  -- { learned at level, value }. Eviscerate = average at 5 combo points, Sinister Strike = bonus
+  -- damage, Instant Poison = average hit, Deadly Poison = one stack over 12 sec: Assassination's
+  -- tables (1.12 at 60, Forever's rank 1 poisons, interpolated between). Rupture = total at 5
+  -- combo points over 16 sec: Forever's rank 1 (87, warcraft.wiki.gg), the rest Classic-shaped
+  -- guesses. Garrote = total over 18 sec: Classic's ranks (guess).
+  EVIS = { {1,28},{8,58},{16,128},{24,208},{32,318},{40,478},{48,618},{56,758},{60,958} },
+  SS   = { {1,3},{6,6},{14,10},{22,15},{30,22},{38,33},{46,52},{54,68} },
+  IP   = { {20,15},{28,30},{36,50},{44,72},{52,100},{60,130} },
+  DP   = { {30,24},{38,52},{46,80},{54,108},{60,136} },
+  RUPT = { {20,87},{28,150},{36,230},{44,330},{52,450},{60,580} },
+  GAR  = { {14,144},{22,204},{30,282},{38,354},{46,462},{54,576} },
+  rank = function(t, L)
+    local v = 0
+    for _, r in ipairs(t) do if L >= r[1] then v = r[2] end end
+    return v
+  end,
+  -- What the sources don't fix (subtlety.md, open questions)
+  assume = {
+    snd = 0.2,           -- Slice and Dice: +20% attack speed (1.12; Forever's tooltip unread), as Assassination
+    sndCP = 2,           -- Slice and Dice refreshed with 2 combo points (as few as possible: Method)
+    evisAP = 0.03,       -- Eviscerate: 3% of Attack Power per combo point (TBC's), as Assassination
+    ruptAP = 0.24,       -- Rupture at 5 combo points: 24% of Attack Power over its 16 sec (TBC's; guess)
+    garAP = 0.18,        -- Garrote: 18% of Attack Power over 18 sec (TBC's; guess)
+    ipAP = 0.15, dpAP = 0.06, poisonCrit = 1,   -- Assassination's fitted poison values
+    dmStore = 0.6,       -- Death Mark at 5 combo points: stores 60% of your damage for 6 sec (bleeds twice) ...
+    dmCap = 578, dmCapAP = 0.04,   -- ... released, at most 578 + 4% of Attack Power (warcraft.wiki.gg, Forever)
+  },
+
+  input = function(c)
+    local t = c.t
+    local dual = (c.dualWield and (c.ohdps or 0) > 0) or false
+    -- Hemorrhage and Ghostly Strike hit harder with a dagger in the main hand. Sets and WEAPON_KIND
+    -- come after PROFILES, so the main hand is read here (a saved set's own link first)
+    local dagger = false
+    local l = (c.gear and c.gear[16]) or GetInventoryItemLink("player", 16)
+    local f = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    if l and f then
+      local ok, _, _, sub, _, _, _, subID = pcall(f, l)
+      dagger = (ok and (sub == "Daggers" or subID == 15)) or false
+    end
+    -- weapon speeds: read live inside a pcall, so a secret value in combat can't throw
+    local sm, so = 1.8, 1.5
+    if UnitAttackSpeed then
+      local ok, a, b = pcall(function()
+        local x, y = UnitAttackSpeed("player")
+        return (x and x > 0) and x + 0 or nil, (y and y > 0) and y + 0 or nil
+      end)
+      if ok and a then sm = a end
+      if ok and b then so = b end
+    end
+    local e = PROFILES.subtlety.encounter(c)
+    local L = c.level or 60
+    return {
+      L = L, A = math.max(c.ap or 0, 0),
+      Wm = c.wdps or 0, Wo = dual and (c.ohdps or 0) or 0,
+      sm = sm, so = so, dual = dual, dagger = dagger,
+      hit = c.hitNow or 0, exp = c.expNow or 0, crit = c.crit or 5, haste = 1,
+      tbl = e.tbl, T = e.T, ctx = e.ctx, arm = e.arm,
+      hemo = t("Hemorrhage"),                              -- 35 Energy, 100% weapon damage (145% dagger), 1 combo point
+      gs = t("Ghostly Strike"),                            -- 40 Energy, 20 sec, 125% (180% dagger), 1 combo point; Garrote out of Stealth
+      sb = t("Serrated Blades"),                           -- ignore 3% armor and +10% Rupture a rank
+      opp = t("Opportunity"),                              -- +4% Garrote, Ambush and Backstab a rank
+      init = t("Initiative"),                              -- Garrote: an extra combo point (certain at 3/3)
+      dd = t("Dirty Deeds"),                               -- Garrote -10 Energy a rank (Classic's; guess) and from the front
+      bk = t("Boot Knife"),                                -- Shank: 20% a rank to add 2 combo points
+      dm = (t("Death Mark") > 0 and L >= 40) and 1 or 0,
+      shank = (L >= 24 and dual) and 1 or 0,               -- off hand, 50% weapon damage, 10 sec, +15 Energy
+      snd = (L >= 10) and 1 or 0,
+      leth = t("Lethality"),                               -- +10% builder crit damage a rank
+      rs = t("Relentless Strikes"),                        -- 4% per combo point a rank: 25 Energy back
+      ruth = t("Ruthlessness"),                            -- 20% a rank: a finisher leaves a combo point
+      isnd = t("Improved Slice and Dice"),                 -- +15% duration a rank
+      es = t("Efficient Strikes"),                         -- Sinister Strike -3 / -5 Energy
+      dws = t("Dual Wield Specialization"),                -- +25% off-hand damage a rank
+      vigor = t("Vigor"),                                  -- +5 max Energy a rank
+    }
+  end,
+
+  -- Damage per second for an input table i: the total, the flat part (grows with neither Attack
+  -- Power nor weapon damage), and the parts.
+  model = function(i)
+    local P = PROFILES.subtlety
+    local S, tb = P.assume, i.tbl
+    local max, min = math.max, math.min
+    local L, A = i.L, i.A
+    local mY, dg, g, gl, cs = tb.miss, tb.dodge, tb.glance, tb.gloss, tb.supp
+    local d = max(dg - i.exp, 0) / 100
+    local my = max(mY - i.hit, 0) / 100                       -- abilities
+    local mw = i.dual and max(mY + 19 - i.hit, 0) / 100 or my -- white swings
+    local land, landW = 1 - my - d, 1 - mw - d
+    local ce = max(i.crit - cs, 0) / 100
+    local cw = min(ce, max(1 - mw - d - g, 0))
+    local Mw = 1 - mw - d - gl * g + cw
+    local ohm = 0.5 * (1 + 0.25 * i.dws)
+    -- armor: Serrated Blades ignores 3% of it a rank; bleeds ignore all of it
+    local arm = 1 - (1 - i.arm) * (1 - 0.03 * i.sb)
+    local H = (1 + S.snd * i.snd) * i.haste
+    local rM, rO = H / i.sm, i.dual and H / i.so or 0
+    local white = rM * (i.Wm + A / 14) * i.sm * Mw + rO * (i.Wo + A / 14) * i.so * ohm * Mw
+    local norm = i.dagger and 1.7 or 2.4
+    local nM = i.Wm * i.sm + A / 14 * norm                    -- one normalized main-hand strike
+    local lk = 1 + 0.1 * i.leth
+    -- builder: Hemorrhage, else Sinister Strike
+    local bCost, bHit, bFlat
+    if i.hemo > 0 then
+      local k = (i.dagger and 1.45 or 1) * (1 + lk * ce) * land
+      bHit, bFlat, bCost = nM * k, 0, 35
+    else
+      local ssB = P.rank(P.SS, L)
+      local k = (1 + lk * ce) * land
+      bHit, bFlat = (nM + ssB) * k, ssB * k
+      bCost = 45 - ({ 0, 3, 5 })[min(i.es, 2) + 1]
+    end
+    -- Ghostly Strike every 20 sec, and the Garrote it allows (Method's rotation)
+    local gsR = (i.gs > 0) and 1 / 20 or 0
+    local GSd = gsR * nM * (i.dagger and 1.8 or 1.25) * (1 + ce) * land
+    local garB = P.rank(P.GAR, L)
+    local gaR = (gsR > 0 and garB > 0) and gsR or 0
+    local shR = i.shank * 0.1
+    local fixE = gsR * 40 + gaR * (50 - 10 * min(i.dd, 2))
+    local cpF = gsR * land + gaR * land * (1 + i.init / 3) + shR * (1 - d) * 0.2 * i.bk * 2
+    -- finishers: Slice and Dice at 2 points, Rupture kept up at 5, Death Mark at 5 every 10 sec, Eviscerate the rest
+    local r = 0.2 * i.ruth
+    local rsBack = 5 * 0.04 * i.rs * 25                       -- Relentless Strikes on a 5-point finisher
+    local sCP = S.sndCP
+    local sDur = (6 + 3 * sCP) * (1 + 0.15 * i.isnd)
+    local s = i.snd / sDur
+    local sC = (25 - sCP * 0.04 * i.rs * 25) / max(land, 0.01)
+    local need = max(sCP - r, 0)
+    local ruR = (L >= 20) and 1 / 16 or 0
+    local dmR = i.dm / 10
+    -- a finisher that misses or is dodged keeps its combo points but not its Energy: it is cast
+    -- again, so a missed finisher costs Energy, not damage
+    local evC = (35 - rsBack) / max(land, 0.01)
+    local fin5 = (25 - rsBack) / max(land, 0.01)              -- Rupture and Death Mark
+    -- Energy a second: 10 (haste speeds it up in Forever, as Assassination), Shank's +15 for 5
+    -- every 10 sec, the opening bar over the fight
+    local R = 10 * i.haste + shR * 10 + (100 + 5 * i.vigor) / max(i.T, 1)
+    -- x builders a second; F 5-point finishers a second take what Slice and Dice leaves.
+    -- Energy: x * bCost + fixE + s * sC + F * avgC = R, F = (x * land + cpF - s * need) / (5 - r)
+    local avgC, x, F, ru, dm, ev = fin5, 0, 0, 0, 0, 0
+    for _ = 1, 8 do
+      x = (R - fixE - s * sC - avgC * (cpF - s * need) / (5 - r)) / (bCost + avgC * land / (5 - r))
+      x = max(x, 0)
+      F = max(x * land + cpF - s * need, 0) / (5 - r)
+      ru = min(ruR, F)
+      dm = min(dmR, F - ru)
+      ev = F - ru - dm
+      avgC = (F > 0) and ((ru + dm) * fin5 + ev * evC) / F or fin5
+    end
+    -- bleeds: no armor, no crit; Hemorrhage's debuff (+15% Rupture and Garrote, 15 sec) by uptime
+    local hU = (i.hemo > 0) and min(1, x * land * 15) or 0
+    local bleedK = 1 + 0.15 * hU
+    -- the last Rupture and Garrote of a fight run past it: about half their length is lost per fight
+    local Tf = max(i.T, 1)
+    local ruptB = P.rank(P.RUPT, L)
+    local ruK = max(0, 1 - 8 / Tf) * (1 + 0.1 * i.sb) * bleedK
+    local gaK = max(0, 1 - 9 / Tf) * (1 + 0.04 * i.opp) * bleedK * land
+    local RUd = ru * (ruptB + S.ruptAP * A) * ruK
+    local GAd = gaR * (garB + S.garAP * A) * gaK
+    local evB = P.rank(P.EVIS, L)
+    local evK = 1 + ce
+    local EVd = ev * (evB + S.evisAP * 5 * A) * evK
+    local Bd = x * bHit
+    local SHd = shR * 0.5 * (i.Wo * i.so + A / 14 * (i.so < 2 and 1.7 or 2.4)) * ohm * (1 + ce) * (1 - d)
+    -- poisons: Instant on the main hand (from 20), Deadly on the off hand (from 30; Instant before)
+    local pk = 1 + S.poisonCrit * ce
+    local hM = rM * landW + (x + gsR) * land
+    local hO = rO * landW + shR * (1 - d)
+    local ipD = (L >= 20) and P.rank(P.IP, L) + S.ipAP * A or 0
+    local IPd = hM * ipD * 0.2 * pk
+    local DPd, dpFlat = 0, 0
+    if L >= 30 then
+      -- each landed application adds a stack (up to 5) and refreshes them all for 12 sec, so the
+      -- stacks only fall off after 12 sec without one; the first 5 / rate sec ramp up
+      local ra = hO * 0.3
+      local stacks = (ra > 0) and 5 * (1 - math.exp(-12 * ra)) * max(0, 1 - 2.5 / (ra * max(i.T, 1))) or 0
+      DPd = stacks * (P.rank(P.DP, L) + S.dpAP * A) / 12 * pk
+      dpFlat = stacks * P.rank(P.DP, L) / 12 * pk
+    else
+      IPd = IPd + hO * ipD * 0.2 * pk
+    end
+    local phys = (white + Bd + GSd + EVd + SHd) * arm
+    local bleed = RUd + GAd
+    -- Death Mark: 60% of 6 sec of damage stored (bleeds twice), released up to its cap. The
+    -- tooltip says the cap grows with crit too: taken as one crit roll on the release (guess).
+    local DMd = 0
+    if dm > 0 then
+      local stored = S.dmStore * 6 * (phys + IPd + DPd + 2 * bleed)
+      local cap = (S.dmCap + S.dmCapAP * A) * (1 + ce)
+      DMd = dm * min(stored, cap)
+    end
+    local T = phys + bleed + IPd + DPd + DMd
+    local ipFlat = (ipD > 0) and IPd * P.rank(P.IP, L) / ipD or 0
+    local flat = (bFlat * x + evB * evK * ev) * arm + ru * ruptB * ruK
+      + gaR * garB * gaK + ipFlat + dpFlat + dm * S.dmCap * (1 + ce)
+    return T, flat, { white = white * arm, builder = Bd * arm, gs = GSd * arm, evis = EVd * arm, shank = SHd * arm,
+      rupt = RUd, gar = GAd, dm = DMd, ip = IPd, dp = DPd, builders = x, ruptures = ru, marks = dm, evisc = ev,
+      hemoUp = hU }
+  end,
+
+  weights = function(c, manaW)
+    local P = PROFILES.subtlety
+    local i = P.input(c)
+    local L, tb = i.L, i.tbl
+    local function at(k, v)
+      local j = {}
+      for a, b in pairs(i) do j[a] = b end
+      j[k] = v
+      return (P.model(j))
+    end
+    local T0, flat, parts = P.model(i)
+    local dA = (at("A", i.A + 10) - T0) / 10
+    if not (dA > 0) then dA = 1 / 14 end
+    local D = math.max(T0 / dA, 50)
+    local capY, dg = tb.miss, tb.dodge
+    local h0, e0 = math.min(i.hit, capY - 1), math.min(i.exp, dg - 1)
+    local hitp = (at("hit", h0 + 1) - at("hit", h0)) / dA
+    local expp = (at("exp", e0 + 1) - at("exp", e0)) / dA
+    local critp = (at("crit", i.crit + 1) - T0) / dA
+    local hasteP = (at("haste", 1.01) - T0) / dA
+    local wdps = (at("Wm", i.Wm + 1) - T0) / dA
+    local ohdps
+    if i.dual then
+      ohdps = (at("Wo", i.Wo + 1) - T0) / dA
+    elseif L >= 10 then
+      -- one weapon: what an off hand would add (white swings, Shank, Deadly Poison), priced on a
+      -- dual-wield copy holding a 1.5 sec off hand of 80% the main hand's DPS
+      local j = {}
+      for a, b in pairs(i) do j[a] = b end
+      j.dual, j.so, j.Wo, j.shank = true, 1.5, 0.8 * i.Wm, (L >= 24) and 1 or 0
+      local o0 = P.model(j)
+      j.Wo = j.Wo + 1
+      ohdps = math.max((P.model(j) - o0) / dA, 0)
+    else
+      ohdps = 0
+    end
+    -- past the ability cap, dual-wield white swings miss up to 19% more
+    local soft = false
+    if i.dual then
+      local hs = math.min(math.max(i.hit, capY), capY + 18)
+      local gain = (at("hit", hs + 1) - at("hit", hs)) / dA
+      soft = { extra = 19, factor = (hitp > 0) and math.max(0, gain / hitp) or 0 }
+    end
+    c.subSoft = soft
+    local w = {
+      ap = 1, str = 1,                                       -- rogues: 1 Attack Power per Strength
+      agi = 1 + critp / 29 + 2 * ARMOR_W,
+      wdps = wdps, ohdps = ohdps,
+      critp = critp, critr = critp / ratingPer(14, L),
+      hitp = hitp, hitr = hitp / ratingPer(10, L),
+      expp = expp, expr = expp / ratingPer(10, L),
+      haster = hasteP / ratingPer(10, L),
+      sta = 0.15, armor = ARMOR_W, spi = 0.02,
+      int = 0, mp5 = 0, sp = 0, pierce = 0,                  -- Energy, not mana
+    }
+    return w, D, { soft = soft or nil, flat = (T0 > 0) and flat / T0 or 0, parts = parts, dmg = T0,
+      enc = i.ctx, T = i.T, miss = capY, dodge = dg, hemo = i.hemo > 0, dagger = i.dagger }
+  end,
+  talentHit = function(c) return c.t("Precision") end,
+  talentExp = function(c) return c.t("Weapon Expertise") end,
+  softHit = function(c)
+    if c.subSoft == nil then PROFILES.subtlety.weights(c, 0) end
+    return c.subSoft or nil
+  end,
+  damageParts = function(c)
+    local _, _, x = PROFILES.subtlety.weights(c, 0)
+    local p = x.parts
+    return { { "White swings", p.white, "gold" }, { x.hemo and "Hemorrhage" or "Sinister Strike", p.builder, "orange" },
+      { "Rupture", p.rupt, "green" }, { "Garrote", p.gar, "green" }, { "Death Mark", p.dm, "purple" },
+      { "Eviscerate", p.evis, "purple" }, { "Ghostly Strike", p.gs, "blue" }, { "Shank", p.shank, "blue" },
+      { "Instant Poison", p.ip, "teal" }, { "Deadly Poison", p.dp, "teal" } }, x.dmg,
+      "Rupture and Garrote ignore armor and can't crit; Death Mark's release is capped, so past the cap more damage doesn't add to it."
+  end,
+}
+
 PROFILES.beastmastery = {
   name = "Beast Mastery", class = "HUNTER", tree = 1, unit = "ranged Attack Power",
   weapons = "hunter", icon = "Ability_Hunter_BeastTaming",
@@ -5346,8 +5663,208 @@ PROFILES.protpaladin = {
   end,
 }
 
+-- Balance Druid. Checked against MythicSim (Rust engine 89a501bf7, the 38/0/13 board reference,
+-- one level 63 boss, 2 min, pinned 3 Dec 2026: per spell power, hit rating 1.16, haste rating
+-- 1.00, crit rating 0.71, Intellect 0.21, Arcane 0.62 / Nature 0.38). The spell mix is its
+-- wowsims fixture production-balance-druid (41/0/10, 2 min, 3000 runs). Derivation and the
+-- Forever talent changes of 25 Nov 2026: docs/profile-drafts/balance.md. Its tables and helpers
+-- hang off the profile itself (no new top-level local).
+PROFILES.balance = {
+  name = "Balance Druid", class = "DRUID", tree = 1, unit = "spell power",
+  weapons = "caster", icon = "Spell_Nature_StarFall",
+  spSchool = 7, intCrit = 60,   -- school 7 = Arcane (Starfire and Moonfire, the larger share)
+  -- The hit cap is the encounter's miss chance less 1: a spell never lands more than 99% of the
+  -- time (16% on a raid boss, as MythicSim has it; 5% on dungeon mobs, 3% on your level).
+  defaultCaps = function(level)
+    local prof = PROFILES.balance
+    return { hit = prof.cap(level, prof.ctxFor(level, CalHook.For("balance"))), exp = 0 }
+  end,
+  -- What each kind of encounter looks like until the Combat tab has measured your own:
+  --   T     fight length, sec            G     time out of combat before the next fight, sec
+  --   gapW  how much of G goes to getting back mana you will need (0 = every fight starts full)
+  --   miss  your spell miss chance before hit
+  --   sf wr mfd mft is hu: damage share of Starfire, Wrath, Moonfire's hit, Moonfire's DoT, Insect
+  --   Swarm, Hurricane
+  -- raid:    one level 63 boss, 2 min, both DoTs up, Wrath to bank Eclipse, Starfire on the charges.
+  --          Sourced: the wowsims fixture (Starfire 54.6%, Moonfire 5.0% + 13.1%, Insect Swarm
+  --          15.0%, Wrath 12.2%) and MythicSim's 2 min boss.
+  -- dungeon: 5-man pulls of level 61-62 mobs, 40 sec, Hurricane on packs. Guess.
+  -- solo:    one mob of your level, 25 sec, then 20 sec of walking or drinking; mostly Wrath, a
+  --          Starfire to open, Moonfire, Insect Swarm. Guess (Icy Veins' leveling advice).
+  enc = {
+    raid    = { T = 120, G = 0,  gapW = 0,   miss = 17, sf = 0.55, wr = 0.12, mfd = 0.05, mft = 0.13, is = 0.15, hu = 0 },
+    dungeon = { T = 40,  G = 15, gapW = 0.5, miss = 6,  sf = 0.38, wr = 0.14, mfd = 0.07, mft = 0.11, is = 0.12, hu = 0.18 },
+    solo    = { T = 25,  G = 20, gapW = 1,   miss = 4,  sf = 0.15, wr = 0.50, mfd = 0.14, mft = 0.11, is = 0.10, hu = 0 },
+  },
+  -- the game meter's spell names -> the parts below (Moonfire's hit and DoT share one name);
+  -- anything else (forms' melee, Thorns, Entangling Roots, trinket procs) is "other"
+  spells = { ["Starfire"] = "sf", ["Wrath"] = "wr", ["Moonfire"] = "mf", ["Insect Swarm"] = "is", ["Hurricane"] = "hu" },
+
+  -- Which encounter the weights are for: the gear context you score for when solo, dungeon and
+  -- raid are kept apart (/gm contexts on), else raid at 60 and solo below it (as PROFILES.frost).
+  ctxFor = function(level, cal)
+    return (cal and DB.contexts and cal.ctx) or (((level or 0) >= 60) and "raid" or "solo")
+  end,
+  miss = function(level, ctx)
+    if (level or 0) < 60 and ctx == "raid" then return 6 end   -- a low-level "raid" is dungeon mobs
+    return (PROFILES.balance.enc[ctx] or PROFILES.balance.enc.solo).miss
+  end,
+  cap = function(level, ctx) return PROFILES.balance.miss(level, ctx) - 1 end,
+  encounter = function(c)
+    local prof, cal = PROFILES.balance, c.cal
+    local ctx = prof.ctxFor(c.level, cal)
+    local d = prof.enc[ctx] or prof.enc.solo
+    local e = { ctx = ctx }
+    for k, v in pairs(d) do e[k] = v end
+    if cal and (cal.fightLen or 0) > 0 then e.T = Mix(d.T, math.max(8, math.min(600, cal.fightLen)), cal.b or 0) end
+    if cal and cal.gap then e.G = Mix(d.G, math.max(0, math.min(180, cal.gap)), cal.b or 0) end
+    e.miss = prof.miss(c.level, ctx)
+    e.cap = e.miss - 1
+    return e
+  end,
+
+  -- Your damage, split by spell. Each spell's own base is its base damage / its spell-power
+  -- coefficient at 60: Starfire rank 7 533 / 1.0, Wrath rank 8 251 / 0.571, Moonfire rank 10
+  -- 212 / 0.15 on hit and 384 / 0.52 over the DoT, Insect Swarm rank 5 186 / 0.948, Hurricane
+  -- rank 3 1340 / 0.333 a target. Lower ranks scale with PROFILES.frost's Frostbolt fit.
+  -- Spells you don't have yet (Moonfire 4, Starfire 20, Hurricane 40, the Insect Swarm talent)
+  -- hand their share to Starfire and Wrath. Returns the shares, D (damage in spell-power units:
+  -- +1 spell power = +1/D of your damage) and the Arcane part of what spell power adds.
+  parts = function(c, e)
+    local prof = PROFILES.balance
+    local L, sp = c.level, math.max(c.sp or 0, 0)
+    local s = { sf = e.sf, wr = e.wr, mfd = e.mfd, mft = e.mft, is = e.is, hu = e.hu, other = 0 }
+    local free = 0
+    if L < 4 then free = free + s.mfd + s.mft; s.mfd, s.mft = 0, 0 end
+    if L < 20 or c.t("Insect Swarm") == 0 then free = free + s.is; s.is = 0 end
+    if L < 40 then free = free + s.hu; s.hu = 0 end
+    if L < 20 then s.wr = s.wr + s.sf; s.sf = 0 end
+    local f = s.sf + s.wr
+    if f > 0 then s.sf, s.wr = s.sf + free * s.sf / f, s.wr + free * s.wr / f else s.wr = free end
+    -- your own spell mix, once the Combat tab has seen enough of it
+    local cal = c.cal
+    if cal and cal.srcShare then
+      local meas, seen = { sf = 0, wr = 0, mf = 0, is = 0, hu = 0, other = 0 }, 0
+      for name, v in pairs(cal.srcShare) do
+        if type(v) == "number" then
+          local k = prof.spells[name] or "other"
+          meas[k] = meas[k] + v
+          seen = seen + v
+        end
+      end
+      if seen > 0.5 then
+        local b = cal.b or 0
+        local mf = s.mfd + s.mft
+        local hitPart = (mf > 0) and s.mfd / mf or 0.28
+        for _, k in ipairs({ "sf", "wr", "is", "hu", "other" }) do s[k] = Mix(s[k], meas[k] / seen, b) end
+        mf = Mix(mf, meas.mf / seen, b)
+        s.mfd, s.mft = mf * hitPart, mf * (1 - hitPart)
+      end
+    end
+    local sc = math.max(0.162 * L * L, 5.5 * L) / 583
+    local base = { sf = 533 * sc, wr = 440 * sc, mfd = 1413 * sc, mft = 738 * sc, is = 196 * sc, hu = 4020 * sc }
+    local inv, arc = 0, 0
+    for k, b in pairs(base) do
+      local x = (s[k] or 0) / (b + sp)
+      inv = inv + x
+      if k == "sf" or k == "mfd" or k == "mft" then arc = arc + x end
+    end
+    inv = math.max(inv, 1e-6)
+    return s, 1 / inv, arc / inv
+  end,
+
+  weights = function(c, manaW)
+    local prof = PROFILES.balance
+    local L = c.level
+    local e = prof.encounter(c)
+    local s, D, arc = prof.parts(c, e)
+    local p = D / 100
+    local other = s.other or 0
+    local dot = s.mfd + s.mft + s.is
+    local fill = s.sf + s.wr + s.hu
+    local ecl = math.min(3, c.t("Eclipse"))
+    local iw = c.t("Improved Wrath")
+
+    -- Haste speeds every cast and the global cooldown, not the DoT ticks: the time it frees goes
+    -- to Starfire and Wrath. The DoTs' recasts (Moonfire every 12 sec, Insect Swarm every 12, +1
+    -- tick each with Nature's Splendor) hold their global cooldowns of the fight.
+    local spl = c.t("Nature's Splendor")
+    local mfOn, isOn = (s.mfd + s.mft) > 0, s.is > 0
+    local gcdDot = (mfOn and 1.5 / (12 + 3 * spl) or 0) + (isOn and 1.5 / (12 + 2 * spl) or 0)
+    local fillT = math.max(0.3, 1 - gcdDot)
+    local hasteV = p * fill / fillT                     -- 1% haste, in spell power
+
+    -- Crit. Vengeance: +20% crit bonus a rank on every Balance spell, ticks included (a crit
+    -- hits for 200% at 5/5). Improved Moonfire +5% crit a point on Moonfire; Eclipse +7/13/20%
+    -- crit on Wrath (25 Nov). Nature's Grace: a crit from a cast (not a tick) gives 10% cast
+    -- speed for 3 sec, worth what that haste buys (the fixture: up 23% of a boss fight).
+    local b = 0.5 * (1 + 0.2 * c.t("Vengeance"))
+    local cr = c.crit or 0
+    local function cm(x) return (cr + x < 100) and CritMul(b, cr + x) or 0 end
+    local wrX = ({ 7, 13, 20 })[ecl] or 0
+    local mfX = 5 * c.t("Improved Moonfire")
+    local fsf = (s.sf + s.wr > 0) and s.sf / (s.sf + s.wr) or 0
+    local csf = 3.5 - 0.1 * iw - ((ecl > 0) and 0.5 or 0)   -- Starlight Wrath and Eclipse's charges
+    local cwr = 2.0 - 0.1 * iw
+    local casts = fillT / (fsf * csf + (1 - fsf) * cwr) + (mfOn and 1 / (12 + 3 * spl) or 0)
+    local ng = 0
+    if c.t("Nature's Grace") > 0 then
+      ng = hasteV * 0.3 * casts * (1 - Uptime(c, "Nature's Grace", 0.23))
+    end
+    local critPct = p * (s.sf * cm(0) + s.wr * cm(wrX) + (s.mfd + s.mft) * cm(mfX) + (s.is + s.hu) * cm(0)) + ng
+
+    -- Hit, against this encounter's miss chance, up to 1% short of it (99% is the most a spell
+    -- lands). A missed Starfire, Wrath or Hurricane is lost; a missed DoT costs its recast (about
+    -- 60% of what the cast deals). A Wrath that misses banks no Eclipse charges either: about 1 sec
+    -- of Starfire casting lost with it, as much again as the Wrath itself (at 3/3).
+    local hn = c.hitNow or 0
+    local hitPct = 0
+    if hn < e.cap then
+      hitPct = p / (1 - (e.miss - hn) / 100) * (fill + 0.6 * dot + (ecl / 3) * s.wr)
+    end
+
+    -- Mana, priced over how long one mana bar lasts in this encounter (as PROFILES.frost).
+    -- About 2 mana a level a second while casting (Starfire rank 7 is 340 a 2.5 sec cast at 60);
+    -- Moonglow -3% a rank, Improved Wrath -10% a rank on Wrath, Omen of Clarity a free Starfire
+    -- now and then (twice as often in Moonkin Form). Spirit: 0.1 mana/sec a point out of combat,
+    -- and Reflection's 5% a rank of it while casting. Intellect: 15 mana and 1/60% crit, Heart of
+    -- the Wild +4% Intellect a rank.
+    local pool = 30 * L + 1.2 * L * L
+    if UnitPowerMax then
+      local ok, v = pcall(UnitPowerMax, "player", 0)
+      if ok and not (issecretvalue and issecretvalue(v)) and type(v) == "number" and v > 0 then pool = v end
+    end
+    local intMul = 1 + 0.04 * c.t("Heart of the Wild")
+    if c.gearDelta and c.gearDelta.int then pool = math.max(100, pool + 15 * intMul * c.gearDelta.int) end
+    local wrT = fillT * (1 - fsf) * cwr / (fsf * csf + (1 - fsf) * cwr)   -- Wrath's share of casting time
+    local rate = 2.0 * L * (1 - 0.03 * c.t("Moonglow")) * (1 - 0.1 * iw * wrT)
+      * (1 - 0.065 * (1 + c.t("Moonkin Form"))) * (1 + 0.5 * s.hu)
+    local n = e.gapW > 0 and math.max(1, math.min(8, pool / (rate * e.T))) or 1
+    local H = n * (e.T + e.gapW * e.G)
+    local castRegen = math.min(1, 0.05 * c.t("Reflection"))
+    local SPI = 0.1
+
+    local w = {
+      sp = 1, sp_Arcane = arc, sp_Nature = 1 - arc, sp_Fire = 0, sp_Frost = 0,
+      int = intMul * (15 * manaW + critPct / ratingPer(60, L)),
+      spi = manaW * SPI * n * (castRegen * e.T + e.gapW * e.G) + 0.02,
+      mp5 = manaW * H / 5, sta = 0.1,
+      critp = critPct, critr = critPct / ratingPer(14, L),
+      hitp = hitPct, hitr = hitPct / ratingPer(10, L),
+      -- 1% more casts, and 1% more of the mana a bar's worth of fights costs
+      haster = math.max(0.3 * p * fill, hasteV - manaW * 0.01 * rate * n * e.T) / ratingPer(10, L),
+      pierce = p * 0.185 * (1 - other), armor = ARMOR_W * 0.5,
+      wanddps = 0, str = 0, agi = 0, ap = 0, wdps = 0, expp = 0, expr = 0,
+    }
+    -- third value: for display/tests only (Weights() only reads x.model, which is absent here)
+    return w, D, { enc = e.ctx, T = e.T, G = e.G, bars = n, horizon = H, shares = s, miss = e.miss,
+      cap = e.cap, arcane = arc, hasteV = hasteV, ng = ng }
+  end,
+  talentHit = function(c) return 2 * c.t("Nature's Reach") end,   -- 2/4% spell hit
+}
+
 for k, p in pairs(PROFILES) do p.key = k end
-local ORDER = { "enhancement", "enhtank", "healing", "protection", "fury", "arms", "elemental", "feral", "bear", "affliction", "demonology", "destruction", "assassination", "combat", "beastmastery", "survival", "arcane", "fire", "frost", "discipline", "holypriest", "shadow", "holypaladin", "retribution", "protpaladin", "restodruid" }
+local ORDER = { "enhancement", "enhtank", "healing", "protection", "fury", "arms", "elemental", "balance", "feral", "bear", "affliction", "demonology", "destruction", "assassination", "combat", "subtlety", "beastmastery", "survival", "arcane", "fire", "frost", "discipline", "holypriest", "shadow", "holypaladin", "retribution", "protpaladin", "restodruid" }
 
 local function CharKey()
   return (UnitName("player") or "?") .. "-" .. (GetRealmName and GetRealmName() or "?")
@@ -5367,9 +5884,9 @@ do -- scoped: only ActiveProfile reads these (main chunk's 200-local cap, see CL
   -- class -> tree index -> profile key (most points decides)
   local AUTO = {
     SHAMAN  = { "elemental", "enhancement", "healing" },
-    DRUID   = { "feral", "feral", "restodruid" },
+    DRUID   = { "balance", "feral", "restodruid" },
     WARLOCK = { "affliction", "demonology", "destruction" },
-    ROGUE   = { "assassination", "combat", "combat" },   -- Subtlety has no profile yet
+    ROGUE   = { "assassination", "combat", "subtlety" },
     HUNTER  = { "beastmastery", "beastmastery", "survival" },   -- Marksmanship has no profile yet
     WARRIOR = { "arms", "fury", "protection" },
     MAGE    = { "arcane", "fire", "frost" },
@@ -5431,9 +5948,10 @@ do -- scoped: only ActiveProfile reads these (main chunk's 200-local cap, see CL
     if pts[best] == 0 then
       -- no talents yet: pick the class's main damage profile
       -- (a priest levels by dealing damage: Shadow;
-      -- a paladin under 10 melees with Seal of Righteousness: Retribution)
+      -- a paladin under 10 melees with Seal of Righteousness: Retribution;
+      -- a druid has no Cat Form before 20 and levels on Wrath: Balance)
       best = (class == "SHAMAN" and 2) or (class == "WARLOCK" and 1) or (class == "HUNTER" and 1)
-        or (class == "PRIEST" and 3) or (class == "PALADIN" and 3) or 2
+        or (class == "PRIEST" and 3) or (class == "PALADIN" and 3) or (class == "DRUID" and 1) or 2
     end
     local key = map[best]
     -- a warrior with a shield on is tanking, whatever the talents say
@@ -5441,7 +5959,6 @@ do -- scoped: only ActiveProfile reads these (main chunk's 200-local cap, see CL
     -- a paladin with a shield and Righteous Fury on is tanking, whatever the talents say.
     -- The shield alone doesn't say it: Holy paladins wear one too (as shamans, #119).
     if class == "PALADIN" and key ~= "protpaladin" and ShieldEquipped() and RighteousFury() then key = "protpaladin" end
-    if class == "DRUID" and key == "feral" and BearSeen() then key = "bear" end
     if not key then return nil end
     -- Enhancement with a shield equipped = tanking, unless the gear is healing gear:
     -- shamans heal with a shield too, so the shield alone doesn't say which (#119)
@@ -5449,6 +5966,8 @@ do -- scoped: only ActiveProfile reads these (main chunk's 200-local cap, see CL
     -- Heart of the Wild is Restoration tier 1: a leveling cat or bear can have most points there.
     -- Under 31 points in Restoration, only with healing gear on (#232); else the class's Feral profile
     if key == "restodruid" and pts[3] < 31 and not HealGeared() then key = map[2] end
+    -- a Feral druid (or that leveling cat/bear) in Bear Form is tanking
+    if class == "DRUID" and key == "feral" and BearSeen() then key = "bear" end
     return key, PROFILES[key], false
   end
 end
@@ -5477,6 +5996,7 @@ do
     holypaladin = { "heal", "holy" },
     restodruid = { "heal", "resto" },
     retribution = { "ret", "dps", "damage", "dmg" },
+    balance    = { "balance", "boomkin", "moonkin", "dps", "damage", "dmg" },
     holypriest = { "heal", "holy" },
     discipline = { "heal", "disc", "shield" },
     -- before the name's "priest", which would also match a set called "Priest heal"
@@ -5488,6 +6008,7 @@ do
     fury       = { "fury", "dps", "damage", "dmg" },
     bear       = { "tank", "bear", "def" },
     assassination = { "assa", "mutilate", "dps", "damage", "dmg" },
+    subtlety   = { "sub", "hemo", "dps", "damage", "dmg" },
     arms       = { "arms", "dps", "damage", "dmg" },
   }
   local DMG_HINT = { "dps", "damage", "dmg" }
@@ -7316,6 +7837,33 @@ local INFO = {
       "Water Shield returns mana on spell crits, so crit also has a small mana value.",
     },
   },
+  balance = {
+    talents = {
+      { "Nature's Reach", 2, "+2% spell hit per rank, counted toward your hit cap" },
+      { "Vengeance", 5, "+20% crit bonus per rank on every Balance spell, DoT ticks too: a crit hits for 200% at 5/5" },
+      { "Eclipse", 3, "each Wrath that lands banks 2 faster Starfires, and Wrath gets +7/13/20% crit: a missed Wrath costs about twice its own damage, so hit is worth more" },
+      { "Nature's Grace", 1, "a crit from a cast gives 10% cast speed for 3 sec: crit also buys haste (measured uptime once seen)" },
+      { "Improved Wrath", 5, "Starlight Wrath: Wrath and Starfire 0.1 sec faster and Wrath 10% cheaper per rank" },
+      { "Improved Moonfire", 2, "+5% crit on Moonfire per point" },
+      { "Insect Swarm", 1, "a Nature DoT, about 15% of your damage on a boss: more of your spell damage is Nature" },
+      { "Nature's Splendor", 1, "one more tick on Moonfire and Insect Swarm: fewer recasts, more time for Starfire" },
+      { "Moonglow", 3, "-3% mana cost per rank" },
+      { "Moonkin Form", 1, "Omen of Clarity procs twice as often: cheaper casting" },
+      { "Heart of the Wild", 5, "+4% Intellect per rank: more mana and crit" },
+      { "Reflection", 3, "5% of your Spirit regen per rank keeps running while you cast" },
+    },
+    notes = {
+      "Chosen automatically with most points in Balance, and on a druid with no talents yet (or /gm profile balance).",
+      "Your score = your rotation (Moonfire and Insect Swarm kept up, Wrath to bank Eclipse, Starfire on the charges) in spell power units: each spell's own base damage over its spell power, plus spell power. About 1100 at 60 with 600 spell power. 10 points = 1% of your score.",
+      "The weights are for one kind of fight: a raid boss at 60 (2 min, 16% to hit) or one mob your level below 60 (25 sec fights, 20 sec between them, 3% to hit). With /gm contexts on, /gm gear solo, dungeon or raid picks the fight instead. Your own fight length, downtime and spell mix replace those once measured.",
+      "Spell damage: Starfire and Moonfire are Arcane (about 62% of what spell damage adds on a boss), Wrath, Insect Swarm and Hurricane Nature. Arcane-only or Nature-only spell damage counts for that part only.",
+      "Crit: every spell crits, DoT ticks too; with Vengeance a crit hits for 200%. Nature's Grace adds the haste a crit buys. Hit: a missed Starfire or Wrath is lost, a missed Wrath also loses its Eclipse charges, a missed DoT costs a recast. Hit past 1% short of the target's miss chance is worth 0.",
+      "Haste: speeds every cast, not the DoT ticks; the time it frees goes to Starfire and Wrath.",
+      "Mana: Intellect, Spirit and mana per 5 are priced over how long one mana bar lasts in your fights (a 2 min boss, or a few pulls), not a fixed 3 minutes. How much mana matters at all is /gm mana (or measured).",
+      "Checked at 60 against MythicSim (38/0/13, one boss, 2 min; per spell power: hit rating 1.16, haste rating 1.00, crit rating 0.71, Intellect 0.21, Arcane 0.62 / Nature 0.38).",
+      "Not modeled: Dreamstate, Innervate, Faerie Fire, Moonkin Aura's raid value, Improved Starfire's stun, Omen of Clarity beyond mana, which rank you actually cast.",
+    },
+  },
   feral = {
     talents = {
       { "Heart of the Wild", 5, "+4% Strength per rank in Cat Form" },
@@ -7471,6 +8019,35 @@ local INFO = {
       "Caps: while leveling 5% hit and 5% expertise (mobs your level). At level 60 they are for raid bosses: 8% hit, 6.5% expertise from behind. Past the cap they score 0.",
       "Crit is valued with the crit you already have: the more crit, the less each extra 1% adds in %.",
       "Two-handers are skipped: the build dual-wields.",
+    },
+  },
+  subtlety = {
+    talents = {
+      { "Hemorrhage", 1, "the builder: 100% weapon damage, 145% with a dagger in the main hand; the target takes 15% more from Rupture and Garrote (else Sinister Strike)" },
+      { "Ghostly Strike", 1, "every 20 sec: 125% weapon damage (180% with a main-hand dagger), and Garrote without Stealth" },
+      { "Serrated Blades", 3, "ignores 3% of armor and +10% Rupture damage per rank" },
+      { "Death Mark", 1, "a 5-point finisher every 10 sec: stores 60% of your damage for 6 sec, released up to 578 + 4% of Attack Power" },
+      { "Boot Knife", 5, "Shank: 20% per rank to add 2 combo points" },
+      { "Opportunity", 5, "+4% Garrote damage per rank" },
+      { "Initiative", 3, "Garrote adds a combo point (certain at 3/3)" },
+      { "Dirty Deeds", 2, "Garrote costs less Energy (10 per rank, guess)" },
+      { "Ruthlessness", 3, "finishers leave a combo point behind" },
+      { "Relentless Strikes", 5, "finishers give Energy back" },
+      { "Improved Slice and Dice", 3, "Slice and Dice lasts longer: less Energy spent on it" },
+      { "Lethality", 2, "+10% Hemorrhage and Sinister Strike crit damage per rank: crit worth more" },
+      { "Efficient Strikes", 2, "Sinister Strike costs less (only without Hemorrhage)" },
+      { "Precision", 3, "+1% hit per rank, counted toward your hit cap" },
+      { "Malice", 5, "flat crit; doesn't change what stats are worth" },
+    },
+    notes = {
+      "Chosen automatically with most points in Subtlety (or /gm profile subtlety).",
+      "The weights are for one kind of fight: a raid boss at 60 (level 63, 3 min, 8% to hit, 6.5% dodged) or one mob your level below 60 (25 sec, 5% / 5%). With /gm contexts on, /gm gear solo, dungeon or raid picks the fight instead (a dungeon is level 62 mobs, 6% / 6%). Once the Combat tab has 5 minutes of yours, your own fight length replaces the default.",
+      "Your score = your damage (white swings, Hemorrhage, Ghostly Strike, Garrote, Rupture at 5 combo points, Death Mark, Shank, Eviscerate with what's left, Instant Poison on the main hand, Deadly Poison on the off hand) in Attack Power units: what it would take in Attack Power alone. About 2600 at 60 in pre-raid gear. 10 points = 1% of your score.",
+      "Rupture and Garrote are about a quarter of it. They ignore armor and don't crit, so crit is worth less than for Assassination; hit and expertise are worth more (a missed builder gives no combo point).",
+      "Energy: haste speeds up Energy as well as swings (Forever), so it buys more Hemorrhages. Combo points run short before Death Mark's cooldown does, so anything that lands more builders feeds Death Mark. Intellect and mana score 0.",
+      "Caps: the hit table of the fight (8% hit and 6.5% expertise on a raid boss). Past the hit cap, dual-wield white swings keep missing for 19% more; hit there counts at a reduced rate.",
+      "Checked against WoWSims' Forever Subtlety weights at 60 (12/8/31 Hemorrhage, per 1 Attack Power): expertise 24.2, hit 21.2, crit 22.8, haste 14.3 per 1%, Agility 1.93. The model is within 20% on each but haste (about 30% high: the Energy from haste). Raid confidence is low to medium: Subtlety is mostly played in PvP and its raid numbers are thin.",
+      "Not modeled: Ambush and Premeditation openers, Backstab, Setup, Preparation and Vanish resets, armor penetration, Felstriker-style procs. Rupture's and Garrote's level 60 ranks are guesses.",
     },
   },
 }
@@ -8328,10 +8905,11 @@ do
   local SCHOOLS = {
     Physical = { "Stormstrike", "Windfury Attack", "Windfury Weapon", "Raptor Strike", "Mongoose Bite", "Multi-Shot", "Aimed Shot", "Wing Clip",
       "Strider Kick", "Lacerating Strikes", "Counterattack", "Summon Hawk",
-      "Claw", "Bite", "Gore", "Furious Howl", "Sinister Strike", "Eviscerate", "Backstab", "Mutilate", "Shank", "Rupture", "Garrote", "Ambush", "Shred", "Ferocious Bite", "Rake", "Rip", "Mangle", "Cleave",
+      "Claw", "Bite", "Gore", "Furious Howl", "Sinister Strike", "Eviscerate", "Backstab", "Mutilate", "Shank", "Rupture", "Garrote", "Ambush", "Hemorrhage", "Ghostly Strike", "Death Mark", "Shred", "Ferocious Bite", "Rake", "Rip", "Mangle", "Cleave",
       "Shield Slam", "Revenge", "Heroic Strike", "Sunder Armor", "Thunder Clap", "Rend", "Deep Wounds", "Execute", "Concussion Blow",
       "Shield Bash", "Overpower", "Hamstring", "Mortal Strike", "Bloodthirst", "Whirlwind", "Slam", "Mocking Blow", "Pummel", "Spearing Strike" },
-    Nature = { "Earth Shock", "Lightning Bolt", "Chain Lightning", "Lightning Shield", "Serpent Sting", "Lightning Breath", "Scorpid Poison", "Wrath", "Thorns", "Instant Poison", "Deadly Poison" },
+    Nature = { "Earth Shock", "Lightning Bolt", "Chain Lightning", "Lightning Shield", "Serpent Sting", "Lightning Breath", "Scorpid Poison", "Wrath", "Thorns", "Instant Poison", "Deadly Poison",
+      "Insect Swarm", "Hurricane", "Entangling Roots" },
     Fire = { "Flame Shock", "Fire Nova", "Fire Nova Totem", "Searing Totem", "Magma Totem", "Flametongue Attack", "Flametongue Weapon", "Immolate", "Searing Pain",
       "Conflagrate", "Rain of Fire", "Hellfire", "Soul Fire", "Firebolt", "Fire Shield", "Immolation Trap", "Explosive Trap", "Fire Breath", "Incinerate",
       "Fireball", "Pyroblast", "Scorch", "Fire Blast", "Flamestrike", "Blast Wave", "Ignite", "Frostfire Bolt" },
@@ -8339,7 +8917,7 @@ do
     Shadow = { "Shadow Bolt", "Corruption", "Curse of Agony", "Curse of Doom", "Bane of Agony", "Bane of Doom", "Bane of Havoc", "Drain Life", "Drain Soul", "Siphon Life", "Death Coil", "Shadowburn",
       "Lash of Pain", "Unstable Affliction", "Haunt", "Wrack", "Dark Pact", "Shadow Bite", "Torment", "Suffering", "Seed of Corruption",
       "Mind Flay", "Mind Blast", "Shadow Word: Pain", "Devouring Plague", "Shadow Word: Death", "Shadowguard", "Touch of Weakness" },
-    Arcane = { "Arcane Shot", "Volley", "Arcane Blast", "Arcane Missiles", "Arcane Explosion", "Arcane Wrath", "Starshards" },
+    Arcane = { "Arcane Shot", "Volley", "Arcane Blast", "Arcane Missiles", "Arcane Explosion", "Arcane Wrath", "Starshards", "Starfire", "Moonfire" },
     Holy = { "Smite", "Holy Fire", "Holy Nova", "Penance",
       "Seal of Command", "Seal of Righteousness", "Seal of Fury", "Judgement", "Judgement of Command",
       "Judgement of Righteousness", "Judgement of Fury", "Holy Strike", "Consecration", "Hammer of Wrath",
@@ -8357,6 +8935,7 @@ do
     protection = { { "player", "Shield Block" }, { "player", "Enrage" } },
     fury = { { "player", "Flurry" }, { "player", "Enrage" } },
     assassination = { { "player", "Slice and Dice" }, { "player", "Venom" } },
+    subtlety = { { "player", "Slice and Dice" } },
     arms = { { "player", "Enrage" }, { "player", "Sweeping Strikes" } },
     fire = { { "player", "Heating Up" }, { "player", "Combustion" }, { "player", "Clearcasting" } },
     frost = { { "player", "Fingers of Frost" }, { "player", "Missile Barrage" }, { "player", "Clearcasting" } },
@@ -8366,6 +8945,7 @@ do
     holypaladin = { { "player", "Infusion of Light" } },
     restodruid = { { "player", "Innervate" }, { "player", "Clearcasting" } },
     retribution = { { "player", "Vengeance" } },
+    balance = { { "player", "Eclipse" }, { "player", "Nature's Grace" }, { "player", "Clearcasting" } },
     protpaladin = { { "player", "Holy Shield" }, { "player", "Redoubt" } },
     holypriest = { { "player", "Spirit Tap" } },
     discipline = { { "player", "Spirit Tap" } },
