@@ -71,13 +71,15 @@ assert(u and u:find("Upgrade: %+[%d%.]+%% of your score %(%+[%d%.]+%)"), "bag: w
 noDmg(t, "bag")
 print("run98 score wording OK")
 -- character tab and profile notes: the score is not called a damage/healing base anywhere a player reads
-local f = assert(io.open("../GearMeter.lua")); local src = f:read("*a"); f:close()
-for line in src:gmatch("[^\n]+") do
-  local code = line:gsub("^%s*%-%-.*", "")
-  for _, str in ipairs({ code }) do -- the whole line, so escaped quotes can't hide a phrase
-    local l = str:lower()
-    assert(not l:find("damage base") and not l:find("1%% more healing") and not l:find("1%% overall") and not l:find("%% dmg"),
-      "score described as damage/healing: " .. str)
+for _, path in ipairs(AddonFiles()) do -- GearMeter.lua and every Profiles/*.lua
+  local f = assert(io.open("../" .. path)); local src = f:read("*a"); f:close()
+  for line in src:gmatch("[^\n]+") do
+    local code = line:gsub("^%s*%-%-.*", "")
+    for _, str in ipairs({ code }) do -- the whole line, so escaped quotes can't hide a phrase
+      local l = str:lower()
+      assert(not l:find("damage base") and not l:find("1%% more healing") and not l:find("1%% overall") and not l:find("%% dmg"),
+        "score described as damage/healing: " .. path .. ": " .. str)
+    end
   end
 end
 print("run98 source wording OK")

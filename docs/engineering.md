@@ -3,10 +3,19 @@
 Read on demand; CLAUDE.md points here. Moved out of CLAUDE.md so it isn't loaded into
 every session.
 
-## Navigating GearMeter.lua
+## Navigating the source
 
-One 6k-line file organized into tables (`Cal`, `Sets`, `Pair`, `Doll`, `PROFILES`) and
-`do ... end` blocks. Don't read it whole and don't grep it blind:
+Each spec's profile is its own file, `Profiles/<key>.lua` (`PROFILES.fury` is
+`Profiles/fury.lua`); work on one spec reads only that file. The .toc loads them after
+`GearMeter.lua`, which owns `PROFILES` and passes it and the shared helpers (`ratingPer`,
+`Mix`, `CalHook`, `ArmorDR`, ...) through the addon namespace: each profile file starts
+with `local _, ns = ...` and imports what it uses. A new shared helper is exported in the
+`ns.*` block (search `ns.PROFILES = PROFILES`). `DB` is assigned at ADDON_LOADED, after
+the profiles load, so they get a read-through view of it (`ns.DB`). A new profile is a new
+file plus one `Profiles\<key>.lua` line in `GearMeter.toc`.
+
+`GearMeter.lua` is the rest: one 6.6k-line file organized into tables (`Cal`, `Sets`,
+`Pair`, `Doll`) and `do ... end` blocks. Don't read it whole and don't grep it blind:
 
 ```
 python tools/map.py              # every definition with its line range
@@ -17,8 +26,9 @@ Then read only the range you'll change.
 
 ## The 200-local ceiling
 
-Lua 5.1 (the client's Lua) caps a chunk's main function at 200 locals. This file sits
-close to it on purpose and has hit it twice. `tests/check_locals.py` fails past 190.
+Lua 5.1 (the client's Lua) caps a chunk's main function at 200 locals. Each file is its
+own chunk. `GearMeter.lua` sits close to the cap (157 after the profiles moved out) and has
+hit it twice. `tests/check_locals.py` checks every file and fails past 190.
 
 Don't add a top-level `local`. Hang new code off an existing table
 (`function Cal.MyNewThing() ... end`). If no table fits, add one `do ... end` block that

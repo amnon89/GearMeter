@@ -1,7 +1,7 @@
 """I/O wrapper for the workflows. Python stdlib + `gh`/`git` only.
   cli.py toc-check          validate .toc (interface, version, listed files)
   cli.py package [OUTDIR]   build GearMeter-<ver>.zip (addon files only)
-  cli.py weight-check BASE  list >15% numeric moves in GearMeter.lua vs BASE
+  cli.py weight-check BASE  list >15% numeric moves in GearMeter.lua and Profiles/ vs BASE
   cli.py merge-gate PR [--done]  decide merge|blocked|wait for a PR (needs gh auth);
                             --done = the Done drag is the approval (poller; run from a trusted checkout)
   cli.py board-move PR|ID STATUS   move the card (needs PROJECT_PAT as GH_TOKEN)
@@ -41,11 +41,14 @@ def sh(*cmd, check=True):
 def toc():
     t = open(os.path.join(ROOT, "GearMeter.toc"), encoding="utf-8").read()
     meta = dict(re.findall(r"^## (\w[\w-]*):\s*(.+)$", t, re.M))
-    files = [l.strip() for l in t.splitlines() if l.strip() and not l.startswith("#")]
+    # the .toc writes Profiles\x.lua (client style); as repo paths they need "/" on Linux CI
+    files = [l.strip().replace("\\", "/") for l in t.splitlines() if l.strip() and not l.startswith("#")]
     return meta, files
 
 
 MINIMAP_ICON = "Media/GearMeter-minimap.tga"
+ADDON_LUA = ("GearMeter.lua", "Profiles/")  # where the weights and the saved-variable code live
+ADDON_LUA = ("GearMeter.lua", "Profiles/")  # where the weights and the saved-variable code live
 
 
 def icon_file(meta):
@@ -90,7 +93,7 @@ def package(outdir=None):
 
 
 def weight_check(base):
-    d = sh("git", "diff", "-U0", f"{base}...HEAD", "--", "GearMeter.lua")
+    d = sh("git", "diff", "-U0", f"{base}...HEAD", "--", *ADDON_LUA)
     mv = gates.weight_moves(d)
     for n, o, v, p in mv:
         print(f"{n}: {o} -> {v} ({p}%)")
@@ -112,7 +115,7 @@ def merge_gate(pr, done=False):
     if done:
         head = f"refs/gate/pr-{pr}"  # named ref: FETCH_HEAD is ambiguous after a multi-ref fetch
         sh("git", "fetch", "origin", base, f"+pull/{pr}/head:{head}")
-    diff = sh("git", "diff", "-U0", f"origin/{base}...{head}", "--", "GearMeter.lua", check=done)  # done: a missing ref must fail loudly, not pass as an empty diff
+    diff = sh("git", "diff", "-U0", f"origin/{base}...{head}", "--", *ADDON_LUA, check=done)  # done: a missing ref must fail loudly, not pass as an empty diff
     mv = gates.weight_moves(diff)
     schema = bool(re.search(r"^[+-].*(DEFAULTS|InitDB|GearMeterDB)", diff, re.M))
     verdict, cycles = gates.latest_verdict(info["reviews"])

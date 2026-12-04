@@ -7,3 +7,31 @@
 ## SavedVariables: GearMeterDB
 
 GearMeter.lua
+Profiles\enhancement.lua
+Profiles\enhtank.lua
+Profiles\protection.lua
+Profiles\fury.lua
+Profiles\arms.lua
+Profiles\elemental.lua
+Profiles\healing.lua
+Profiles\holypriest.lua
+Profiles\shadow.lua
+Profiles\discipline.lua
+Profiles\feral.lua
+Profiles\bear.lua
+Profiles\restodruid.lua
+Profiles\affliction.lua
+Profiles\destruction.lua
+Profiles\demonology.lua
+Profiles\fire.lua
+Profiles\frost.lua
+Profiles\arcane.lua
+Profiles\combat.lua
+Profiles\assassination.lua
+Profiles\subtlety.lua
+Profiles\beastmastery.lua
+Profiles\survival.lua
+Profiles\holypaladin.lua
+Profiles\retribution.lua
+Profiles\protpaladin.lua
+Profiles\balance.lua

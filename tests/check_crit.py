@@ -4,7 +4,7 @@
 # figures, so Hunter is 53 and not the 33 that every post-TBC table prints -- exactly the
 # kind of value a future patch pass could "correct" in one place and not the other.
 import re, sys
-src = open(sys.argv[1]).read()
+src = "\n".join(open(p, encoding="utf-8").read() for p in sys.argv[1:])  # CRIT_PER and the profiles
 
 tbl = re.search(r'local CRIT_PER = \{(.*?)\n\}', src, re.S).group(1)
 allowed = set()
