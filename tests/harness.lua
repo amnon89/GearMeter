@@ -47,11 +47,24 @@ C_Traits = {
   GetEntryInfo = function(_, n) return { definitionID = n } end,
   GetDefinitionInfo = function(n) return { overrideName = n } end,
 }
+-- The addon's Lua files, in the order GearMeter.toc loads them (paths relative to the repo root).
+function AddonFiles()
+  local t = {}
+  for line in io.lines("../GearMeter.toc") do
+    local l = line:gsub("%s+$", "")
+    if l:find("%.lua$") and not l:find("^#") then t[#t + 1] = (l:gsub("\\", "/")) end
+  end
+  return t
+end
 local addon = loadfile("./ec_test.lua")
 local evHandler
 local realCF = CreateFrame
 CreateFrame = function(...) local f = realCF(); f.SetScript = function(self, what, fn) if what == "OnEvent" then evHandler = fn end end; f.RegisterEvent = function() end; return f end
-addon("GearMeter")
+local ns = {}  -- the addon namespace the client passes every file of the addon
+addon("GearMeter", ns)
+for _, f in ipairs(AddonFiles()) do  -- Profiles/*.lua, in .toc order, as the client loads them
+  if f ~= "GearMeter.lua" then assert(loadfile("../" .. f))("GearMeter", ns) end
+end
 evHandler(CreateFrame(), "ADDON_LOADED", "GearMeter")
 
 unpack = unpack or table.unpack

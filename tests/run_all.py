@@ -22,6 +22,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ADDON_LUA = os.path.join(HERE, "..", "GearMeter.lua")
 
 
+def addon_lua_files():
+    """GearMeter.lua and Profiles/*.lua, in the order GearMeter.toc loads them."""
+    toc = open(os.path.join(HERE, "..", "GearMeter.toc"), encoding="utf-8").read().splitlines()
+    return [os.path.join(HERE, "..", *l.strip().split("\\")) for l in toc
+            if l.strip().endswith(".lua") and not l.startswith("#")]
+
+
 VERBOSE = "-v" in sys.argv[1:]
 
 
@@ -66,7 +73,7 @@ def main():
 
     checks_failed = False
     for check in ["check_locals.py", "check_client_globals.py","check_crit.py", "check_pipes.py", "test_ci_gates.py", "test_rename.py", "test_map.py", "test_release_check.py", "test_automerge.py", "test_discord_bugs.py", "test_public_tree.py"]:
-        r = subprocess.run([sys.executable, os.path.join(HERE, check), ADDON_LUA],
+        r = subprocess.run([sys.executable, os.path.join(HERE, check), *addon_lua_files()],
                            capture_output=not VERBOSE, text=True)
         if r.returncode != 0:
             checks_failed = True

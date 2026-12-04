@@ -17,7 +17,7 @@ Racial passives that change stat values are counted automatically (Dwarf hit, Hu
 The profile is picked automatically from your class and the talent tree with the most points. Change it with `/gm profile <name>`.
 
 ## Install
-1. Unzip so you get a folder called `GearMeter` containing `GearMeter.toc` and `GearMeter.lua`.
+1. Unzip so you get a folder called `GearMeter` containing `GearMeter.toc`, `GearMeter.lua` and the `Profiles` and `Media` folders.
 2. Put that folder in your WoW Forever AddOns folder:
    - Mac: `/Applications/World of Warcraft/_forever_/Interface/AddOns/`
    - Windows: `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\`

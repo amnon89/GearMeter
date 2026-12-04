@@ -221,9 +221,11 @@ class Package(unittest.TestCase):
             r = self.run_cli("package", d)
             self.assertEqual(r.returncode, 0, r.stderr)
             names = zipfile.ZipFile(r.stdout.strip()).namelist()
+            profiles = sorted("GearMeter/Profiles/" + f for f in os.listdir(os.path.join(ROOT, "Profiles")))
+            self.assertTrue(profiles)
             self.assertEqual(sorted(names), ["GearMeter/GearMeter.lua", "GearMeter/GearMeter.toc",
                                            "GearMeter/Media/GearMeter-icon.tga",
-                                           "GearMeter/Media/GearMeter-minimap.tga"])
+                                           "GearMeter/Media/GearMeter-minimap.tga"] + profiles)
 
 
 if __name__ == "__main__":
