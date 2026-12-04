@@ -17,6 +17,13 @@ for i, l in ipairs(lines) do
     end
   end
 end
+-- Player report: GearMeter.lua:9062, GetTotemInfo's `have` is a secret boolean in combat and
+-- `if have` throws ("attempt to perform boolean test on local 'have'").
+for i, l in ipairs(lines) do
+  if l:find("pcall%(GetTotemInfo") and not (lines[i + 1] .. (lines[i + 2] or "")):find("not secret%(have%)") then
+    bad[#bad + 1] = i .. ": " .. l:gsub("^%s+", "") .. "  (test secret(have) before `have`)"
+  end
+end
 if #bad > 0 then
   error("run272 FAIL: unguarded live reads (secret in combat):\n  " .. table.concat(bad, "\n  "))
 end

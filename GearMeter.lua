@@ -9059,7 +9059,8 @@ do
     -- a damaging fire totem hits your target too, and isn't a pet
     if GetTotemInfo then
       local ok, have, name = pcall(GetTotemInfo, 1)
-      if ok and have and type(name) == "string" and not secret(name)
+      -- in combat `have` is a secret boolean: testing it throws, so skip the check (as for a secret name)
+      if ok and not secret(have) and have and type(name) == "string" and not secret(name)
         and (name:find("Searing") or name:find("Magma") or name:find("Fire Nova")) then return false end
     end
     return true
