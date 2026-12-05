@@ -35,7 +35,8 @@ $Script:ShippedFiles = @(
     @(Get-Content -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'GearMeter.toc') |
         ForEach-Object { $_.Trim() } | Where-Object { $_ -match '\.lua$' -and $_ -notmatch '^#' } |
         ForEach-Object { $_ -replace '\\', '/' }) +
-    @('GearMeter.toc', 'Media/GearMeter-icon.tga', 'Media/GearMeter-minimap.tga'))
+    @('GearMeter.toc', 'Media/GearMeter-icon.tga', 'Media/GearMeter-minimap.tga',
+      'Media/GearMeter-upgrade.tga', 'Media/GearMeter-keep.tga', 'Media/GearMeter-keep-green.tga'))
 
 # Shipped files for an addon folder name.
 function Get-ShippedFilesFor([string]$Addon) {

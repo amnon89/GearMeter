@@ -68,7 +68,7 @@ local sawNonWeapon, sawMH = false, false
 for _, s in ipairs(ups) do
   if s == 16 or not d.rows[s].weapon then
     local t = hov(s)
-    local bag, badge, worth = req(t, "a bag item beats it", "slot "..s), req(t, "! Upgrade", "slot "..s), req(t, "Worth", "slot "..s)
+    local bag, badge, worth = req(t, "a bag item beats it", "slot "..s), req(t, "GearMeter-upgrade", "slot "..s), req(t, "Worth", "slot "..s)
     assert(badge == bag - 1, "slot "..s..": '! Upgrade' (line "..badge..") must come immediately before 'a bag item beats it' (line "..bag..")")
     assert(worth < badge, "slot "..s..": 'Worth' (line "..worth..") must come before the badge (line "..badge..")")
     if s ~= 16 then sawNonWeapon = true else sawMH = true end
@@ -92,7 +92,7 @@ do
   local s = pick(1, false)
   assert(s, "no non-weapon slot with tier 1 and no bag upgrade")
   local t = hov(s)
-  local badge, worth = req(t, "! Upgrade", "tier 1"), req(t, "Worth", "tier 1")
+  local badge, worth = req(t, "GearMeter-upgrade", "tier 1"), req(t, "Worth", "tier 1")
   assert(badge == #t.lines, "tier 1 slot "..s..": '! Upgrade' is line "..badge.." of "..#t.lines..", must be the last line")
   assert(worth < badge, "tier 1 slot "..s..": Worth must come before the badge")
 end

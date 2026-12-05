@@ -72,14 +72,14 @@ local function check(t, what)
 end
 local t = newtip(); A.AddCompare(t, d.rows[s].link); check(t, "equipped")
 t = newtip(); A.AddCompare(t, BAG[1]); check(t, "bag")
--- #206 window title uses the same header; #205 thick border; #204 below the character frame
+-- #206 window title uses the same header; #205 toast-style tooltip border; #204 below the character frame
 rawset(CharacterFrame, "GetBottom", function() return 500 end)
 A.RefreshDoll()
 assert(panel, "no panel")
 local title; for i = #log, 1, -1 do if log[i]:find("GearMeter") and log[i]:find("%(") then title = log[i]; break end end
 assert(title and title:find("|cffe6c36aGearMeter|r |cff999999%(|T[^|]+|t [^|]+%)|r"), "panel title: " .. tostring(title))
-assert(panel.bd and panel.bd.edgeFile:find("UI%-DialogBox%-Border"), "panel border is not the bronze dialog border")
-assert(panel.bd.edgeSize >= 24, "panel border not thick")
+assert(panel.bd and panel.bd.edgeFile:find("UI%-Tooltip%-Border"), "panel border is not the grey tooltip border (toast look)")
+assert(panel.bd.edgeSize == 16, "panel border size is not the toast one")
 assert(panel.pt == "TOPLEFT>BOTTOMLEFT", "panel not below the character frame: " .. tostring(panel.pt))
 -- #204 fallback: no room below the frame, so it sits flush beside it
 rawset(CharacterFrame, "GetBottom", function() return 5 end)
