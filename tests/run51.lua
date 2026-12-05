@@ -71,15 +71,15 @@ assert(rawget(panel, "h") == want, "panel height " .. tostring(rawget(panel, "h"
 -- criteria 3,4,5
 local s1 = pick(1, false); print("weak slot", s1)
 assert(s1, "no equipped non-weapon slot with tier 1 and no bag upgrade in test gear")
-assert(has(hov(s1), "|cffc0473aUpgrade"), "weak tier, no upgrade: expected red '! Upgrade' line")
+assert(has(hov(s1), "|cffca4835Upgrade"), "weak tier, no upgrade: expected red '! Upgrade' line")
 local s2 = pick(2, false); print("middle slot", s2)
 assert(s2, "no equipped non-weapon slot with tier 2 and no bag upgrade in test gear")
 local t2 = hov(s2)
-assert(has(t2, "GearMeter-keep") and has(t2, "|cffd4a03aKeep"), "middle tier: expected keep icon and yellow Keep")
+assert(has(t2, "GearMeter-keep") and has(t2, "|cffc28d29Keep"), "middle tier: expected keep icon and yellow Keep")
 local s3 = pick(3, false); print("strong slot", s3)
 assert(s3, "no equipped non-weapon slot with tier 3 and no bag upgrade in test gear")
 local t3 = hov(s3)
-assert(has(t3, "GearMeter-keep-green") and has(t3, "|cff4fbf5fKeep"), "strong tier: expected keep icon and green Keep")
+assert(has(t3, "GearMeter-keep-green") and has(t3, "|cff3cb145Keep"), "strong tier: expected keep icon and green Keep")
 
 -- criterion 6
 local s6

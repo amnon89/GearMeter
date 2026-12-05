@@ -2044,11 +2044,11 @@ local function AddCompare(tt, link)
       -- Colours match TIER_COL and the bag-upgrade green in the Doll section,
       -- repeated here because those are declared later in the file than this function.
       if up or info.tier == 1 then
-        tt:AddLine("|T" .. "Interface\\AddOns\\GearMeter\\Media\\GearMeter-upgrade:14:14|t|cffc0473aUpgrade|r")
+        tt:AddLine("|T" .. "Interface\\AddOns\\GearMeter\\Media\\GearMeter-upgrade:16:16|t|cffca4835Upgrade|r")
       elseif info.tier == 2 then
-        tt:AddLine("|T" .. "Interface\\AddOns\\GearMeter\\Media\\GearMeter-keep:14:14|t|cffd4a03aKeep|r")
+        tt:AddLine("|T" .. "Interface\\AddOns\\GearMeter\\Media\\GearMeter-keep:16:16|t|cffc28d29Keep|r")
       elseif info.tier == 3 then
-        tt:AddLine("|T" .. "Interface\\AddOns\\GearMeter\\Media\\GearMeter-keep-green:14:14|t|cff4fbf5fKeep|r")
+        tt:AddLine("|T" .. "Interface\\AddOns\\GearMeter\\Media\\GearMeter-keep-green:16:16|t|cff3cb145Keep|r")
       end
       if up then tt:AddLine(string.format("|cff7fe08aa bag item beats it: %+.1f%%|r", up.pct)) end
       -- why the slot percentages on the character pane do not add up to 100 (#268)
