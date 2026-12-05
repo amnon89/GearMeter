@@ -384,6 +384,27 @@ if ($DryRun) {
 
 if ($refusal) { Refuse $refusal }
 
+# --- WoWSync guard --------------------------------------------------------
+# WoWSync (scheduled task) git-syncs the whole game folder, AddOns included,
+# between machines. If the other machine is ahead, the next sync pulls ITS copy
+# of GearMeter over this deploy (it did on 2026-12-05: deploy verified, then the
+# old build came back). Refuse while behind; syncing first makes the deploy stick.
+$wsGit = Join-Path $env:USERPROFILE '.wowsync\repo.git'
+if (Test-Path -LiteralPath $wsGit) {
+    $prevEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try {
+        & git "--git-dir=$wsGit" fetch --quiet origin main 2>$null | Out-Null
+        if ($LASTEXITCODE -eq 0) {
+            $behind = [int]((& git "--git-dir=$wsGit" rev-list --count 'main..origin/main' 2>$null) -join '')
+            if ($behind -gt 0) {
+                $ErrorActionPreference = $prevEap
+                Refuse "WoWSync is $behind commit(s) behind the other machine; it would pull its older GearMeter over this deploy. Run '& `"$($Destination)\..\..\..\.wowsync\wowsync.ps1`" sync' (or quit the game at character select so it pulls), then deploy again."
+            }
+        } else { Write-Host '  wowsync: could not fetch; skipping the behind-check' }
+    } catch { Write-Host "  wowsync: check failed ($($_.Exception.Message)); skipping" }
+    $ErrorActionPreference = $prevEap
+}
+
 # --- back up saved variables (before any game file changes) ---------------
 if ($WtfDir) {
     try {

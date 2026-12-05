@@ -34,14 +34,8 @@ ok(f.title:GetText() == big, "line 1 is not the new item: " .. tostring(f.title:
 ok(f.repl:GetText() == "replaces", "line 2: " .. tostring(f.repl:GetText()))
 ok(f.old:GetText() == plain, "line 3 is not the old item: " .. tostring(f.old:GetText()))
 
--- #211: no border, gradient background
-ok(not f.__backdrop, "toast has a backdrop/border")
-local g = f.bgL and f.bgR
-ok(g, "no gradient textures")
-local grads = {}
-for _, t in ipairs({ f.bgL, f.bgR }) do ok(t.__gradient, "texture without gradient") ; grads[#grads + 1] = t.__gradient end
-ok(grads[1][1] == "HORIZONTAL" and grads[1][5] == 0 and grads[1][9] == 0.5, "left half not 0 -> 50%")
-ok(grads[2][1] == "HORIZONTAL" and grads[2][5] == 0.5 and grads[2][9] == 0, "right half not 50% -> 0")
+-- WoW look: dark dialog backdrop with a tooltip border (replaced the #211 flat gradient)
+ok(f.__backdrop and f.__backdrop.edgeFile and f.__backdrop.bgFile, "toast has no WoW backdrop/border")
 
 -- #210: fade in from 0 and count the percent up over ~0.5s
 local alpha = -1

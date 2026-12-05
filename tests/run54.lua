@@ -71,13 +71,13 @@ local function check(s, t, what)
     assert(not l:find("%f[%a]Rank%f[%A]"), msg)
   end
   local worth, badge = req(t, "Worth", what.." slot "..s), nil
-  badge = idx(t, "! Upgrade") or idx(t, "Keep")
+  badge = idx(t, "GearMeter-upgrade") or idx(t, "Keep")
   assert(badge, what.." slot "..s..": no '! Upgrade' or 'Keep' badge\n"..dumpt(s, t))
   assert(badge == worth + 1, what.." slot "..s..": badge (line "..badge..") must directly follow Worth (line "..worth..")\n"..dumpt(s, t))
   local bag = idx(t, "a bag item beats it")
   if bag then
     assert(bag == badge + 1 and bag == #t.lines, what.." slot "..s..": bag line must directly follow badge and be last\n"..dumpt(s, t))
-    assert(t.lines[badge]:find("! Upgrade", 1, true), what.." slot "..s..": bag line must follow '! Upgrade'")
+    assert(t.lines[badge]:find("GearMeter-upgrade", 1, true), what.." slot "..s..": bag line must follow '! Upgrade'")
   else
     assert(badge == #t.lines, what.." slot "..s..": badge must be the last line\n"..dumpt(s, t))
   end
@@ -95,7 +95,7 @@ for s = 1, 19 do
     n = n + 1
     if d.ups[s] ~= nil then sawUp = true else sawNoUp = true end
     if idx(t, "Keep") then sawKeep = true end
-    if idx(t, "! Upgrade") and d.ups[s] == nil then sawWeak = true end
+    if idx(t, "GearMeter-upgrade") and d.ups[s] == nil then sawWeak = true end
     if r.weapon or s == 16 then sawW = true end
   end
 end

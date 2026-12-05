@@ -2044,11 +2044,11 @@ local function AddCompare(tt, link)
       -- Colours match TIER_COL and the bag-upgrade green in the Doll section,
       -- repeated here because those are declared later in the file than this function.
       if up or info.tier == 1 then
-        tt:AddLine("|cffc0473a! Upgrade|r")
+        tt:AddLine("|T" .. "Interface\\AddOns\\GearMeter\\Media\\GearMeter-upgrade:14:14|t|cffc0473aUpgrade|r")
       elseif info.tier == 2 then
-        tt:AddLine("|T" .. "Interface\\Buttons\\UI-CheckBox-Check:14:14|t |cffd4a03aKeep|r")
+        tt:AddLine("|T" .. "Interface\\AddOns\\GearMeter\\Media\\GearMeter-keep:14:14|t|cffd4a03aKeep|r")
       elseif info.tier == 3 then
-        tt:AddLine("|T" .. "Interface\\RaidFrame\\ReadyCheck-Ready:14:14|t |cff4fbf5fKeep|r")
+        tt:AddLine("|T" .. "Interface\\AddOns\\GearMeter\\Media\\GearMeter-keep-green:14:14|t|cff4fbf5fKeep|r")
       end
       if up then tt:AddLine(string.format("|cff7fe08aa bag item beats it: %+.1f%%|r", up.pct)) end
       -- why the slot percentages on the character pane do not add up to 100 (#268)
@@ -3254,8 +3254,11 @@ local function BuildDollPanel()
     place()
   end)
   if p.SetBackdrop then
-    p:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-      tile = true, tileSize = 16, edgeSize = 24, insets = { left = 6, right = 6, top = 6, bottom = 6 } })  -- the character frame's thick bronze edge
+    -- the toast look: gold-tinted tooltip border, addon-window brown at 85%
+    p:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+      edgeSize = 16, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
+    p:SetBackdropColor(30 / 255, 23 / 255, 18 / 255, 0.85)
+    p:SetBackdropBorderColor(0.8, 0.6, 0.22) -- the addon window's gold border
   end
   p.title = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   p.title:SetPoint("TOPLEFT", 12, -10)
@@ -6092,32 +6095,26 @@ do
   end
   function Equip.Frame()
     if Equip.frame then return Equip.frame end
+    Equip.pad = 0
+    Equip.tpl = nil
     local f = CreateFrame("Frame", "GearMeterEquipDiff", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
     f:SetSize(320, 120)
     f:SetFrameStrata("HIGH")
     f:SetClampedToScreen(true)
     f:SetMovable(true)
     f:RegisterForDrag("LeftButton")
-    -- no border, no icon (#208, #211): a horizontal black gradient, clear at the edges, 50% in the middle
-    f.bgL = f:CreateTexture(nil, "BACKGROUND")
-    f.bgR = f:CreateTexture(nil, "BACKGROUND")
-    if type(f.bgL) == "table" and f.bgL.SetPoint then
-      for _, t in ipairs({ f.bgL, f.bgR }) do t:SetTexture("Interface\\Buttons\\WHITE8X8") end
-      f.bgL:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0); f.bgL:SetPoint("BOTTOMRIGHT", f, "BOTTOM", 0, 0)
-      f.bgR:SetPoint("TOPLEFT", f, "TOP", 0, 0); f.bgR:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
-      if f.bgL.SetGradientAlpha then
-        f.bgL:SetGradientAlpha("HORIZONTAL", 0, 0, 0, 0, 0, 0, 0, 0.5)
-        f.bgR:SetGradientAlpha("HORIZONTAL", 0, 0, 0, 0.5, 0, 0, 0, 0)
-      elseif f.bgL.SetGradient and CreateColor then
-        f.bgL:SetGradient("HORIZONTAL", CreateColor(0, 0, 0, 0), CreateColor(0, 0, 0, 0.5))
-        f.bgR:SetGradient("HORIZONTAL", CreateColor(0, 0, 0, 0.5), CreateColor(0, 0, 0, 0))
-      else -- no gradient API: a flat translucent black, never the opaque white WHITE8X8 default
-        for _, t in ipairs({ f.bgL, f.bgR }) do if t.SetVertexColor then t:SetVertexColor(0, 0, 0, 0.3) end end
-      end
+    -- WoW look (feedback: the flat gradient was modern but didn't fit the game): the dark dialog
+    -- backdrop and gold-tinted tooltip border the other panels use. No icon (#208).
+    if f.SetBackdrop then
+      -- the toast look: gold-tinted tooltip border, addon-window brown at 85%
+      f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        edgeSize = 16, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
+      f:SetBackdropColor(30 / 255, 23 / 255, 18 / 255, 0.85)
+      f:SetBackdropBorderColor(0.8, 0.6, 0.22) -- the addon window's gold border
     end
     -- three lines (#209): new item, "replaces", old item
     f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    f.title:SetPoint("TOP", f, "TOP", 0, -10)
+    f.title:SetPoint("TOP", f, "TOP", 0, -14 - (Equip.pad or 0))
     f.title:SetWidth(300)
     f.repl = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     f.repl:SetPoint("TOP", f.title, "BOTTOM", 0, -2)
@@ -6133,7 +6130,13 @@ do
       if SetItemRef then SetItemRef(link, text, button) end
     end)
     f.delta = f:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
-    f.delta:SetPoint("TOP", f.old, "BOTTOM", 0, -6)
+    f.delta:SetPoint("TOP", f.old, "BOTTOM", 0, -12)
+    f.div = f:CreateTexture(nil, "ARTWORK")
+    if type(f.div) == "table" and f.div.SetTexture then
+      f.div:SetTexture("Interface\\Common\\UI-TooltipDivider-Transparent")
+      f.div:SetSize(260, 8)
+      f.div:SetPoint("TOP", f.old, "BOTTOM", 0, -3)
+    end
     f.stats = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     f.stats:SetPoint("TOP", f.delta, "BOTTOM", 0, -4)
     f.alt = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -6195,7 +6198,7 @@ do
       f.title:SetText(rec.newLink or ""); f.repl:SetText(rec.newLink and "replaces" or ""); f.old:SetText(rec.oldLink or "")
       f.delta:SetText("|cff9d9d9dDrag to move|r")
       f.stats:SetText(""); f.alt:SetText("")
-      f:SetHeight(rec.newLink and 90 or 50)
+      f:SetHeight((rec.newLink and 100 or 56) + (Equip.pad or 0))
     else
     local e = rec.entries[1]
     f.title:SetText(nameOf(e.newLink))
@@ -6212,7 +6215,7 @@ do
       al[#al + 1] = ((pr and pr.name) or a.profKey) .. ": |c" .. pctColor(a.pct) .. pctText(a.pct) .. "|r"
     end
     f.alt:SetText(table.concat(al, "\n"))
-    f:SetHeight(92 + 14 * #sl + 14 * #al)
+    f:SetHeight(104 + (Equip.pad or 0) + 14 * #sl + 14 * #al)
     end
     Equip.ApplyLock()
     Equip.Place()
