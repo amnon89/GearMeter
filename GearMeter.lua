@@ -188,6 +188,10 @@ do -- scoped: only ParseItem reads these (main chunk's 200-local cap, see docs/e
     local st, raw, unscored, kept = {}, {}, {}, 0
     for _, t in ipairs(texts) do
       if t and t ~= "" then
+        -- thousands separators: "1,200 Armor" is 1200 (digit groups only, so "5, 10" is left alone)
+        local prev
+        repeat prev = t; t = t:gsub("(%d),(%d%d%d)", "%1%2") until t == prev
+        if t:match("^Unique") then st._unique = true end
         raw[#raw + 1] = t
         local dps = t:match("%(([%d%.]+) damage per second%)")
         local req = t:match("^Requires Level (%d+)")
@@ -1381,6 +1385,13 @@ local function ItemValue(st, worn, c, w, prof, slot, hitCap, expCap)
 end
 
 -- what a stat difference does, e.g. "+4 Agility (+0.20% crit)"
+-- tonumber() that refuses inf/nan (some clients parse them), so they never get saved
+local function FiniteNum(v)
+  local n = tonumber(v)
+  if n == nil or n ~= n or n == math.huge or n == -math.huge then return nil end
+  return n
+end
+
 local function Describe(k, a, b, c, prof)
   local function diff(key) return (a[key] or 0) - (b[key] or 0) end
   local L = c.level
@@ -1430,6 +1441,10 @@ local function Describe(k, a, b, c, prof)
   elseif k == "parryr" then return string.format("%+d parry rating (%+.2f%% parry)", n, n / ratingPer(15, L))
   elseif k == "blockr" then return string.format("%+d block rating (%+.2f%% block)", n, n / ratingPer(5, L))
   elseif k == "defr" then return string.format("%+d defense", n)
+  elseif k == "heal" then return string.format("%+d healing", n)
+  elseif k == "ohdps" then return string.format("%+.1f off-hand DPS", n)
+  elseif k == "rangeddps" then return string.format("%+.1f ranged weapon DPS", n)
+  elseif k == "wanddps" then return string.format("%+.1f wand DPS", n)
   end
   return k
 end
@@ -1762,10 +1777,25 @@ local function CheckItem(link, prof)
   end
   -- the equipped item itself
   local key = ItemStringNoEnchant(link)
+  -- Unique-equipped: one copy anywhere is "equipped". Otherwise a bag copy is only "already
+  -- equipped" when every slot it could go in holds it (a second ring/trinket/weapon is a real choice)
+  local cs = ParseItem(link)
+  local unique = cs and cs._unique
+  local filled = 0
   for _, slot in ipairs(slots) do
     local wl = GetInventoryItemLink("player", slot)
-    if wl and ItemStringNoEnchant(wl) == key then return nil, nil, "this item is already equipped" end
+    if wl and ItemStringNoEnchant(wl) == key then filled = filled + 1 end
   end
+  -- hovering the equipped copy itself also lands here, so a bag copy only counts when the
+  -- character holds more copies than the slots filled (item counts include worn ones)
+  local counter = GetItemCount or (C_Item and C_Item.GetItemCount)
+  local id = tonumber(tostring(link):match("item:(%d+)"))
+  local bagCopy = false
+  if counter and id then
+    local ok, have = pcall(counter, id)
+    bagCopy = ok and type(have) == "number" and have > filled
+  end
+  if filled > 0 and (unique or filled == #slots or not bagCopy) then return nil, nil, "this item is already equipped" end
   return slots, equipLoc, wearNote
 end
 
@@ -5709,7 +5739,7 @@ local function HandleSlash(msg)
   elseif cmd == "set" and key then
     local stat = nil
     for k in pairs(STAT_NAMES) do if k:lower() == a then stat = k end end
-    if stat and tonumber(b) then
+    if stat and FiniteNum(b) then
       DB.overrides[key] = DB.overrides[key] or {}
       DB.overrides[key][stat] = tonumber(b); Print(prof.name .. ": " .. STAT_NAMES[stat] .. " set to " .. b)
     else Print("usage: /gm set <stat> <value>") end
@@ -5833,16 +5863,16 @@ local function HandleSlash(msg)
     Print(string.format("equip toast: %s, %s", DB.equipDiff and "on" or "off", DB.equipDiffLock == false and "unlocked" or "locked"))
   elseif cmd == "emote" then
     if a == "on" or a == "off" then DB.upgradeEmote = (a == "on")
-    elseif tonumber(a) then DB.upgradeEmoteMin = math.max(0, tonumber(a))
+    elseif FiniteNum(a) then DB.upgradeEmoteMin = math.max(0, tonumber(a))
     elseif a == "test" then
       if not Equip.EmoteTest() then Print("emote test: nothing equipped to show") end
     else Print("/gm emote on||off||<pct>||test  public /e when you loot or first equip an upgrade") end
     Print(string.format("upgrade emote: %s, at least +%s%%, at most one per 10 minutes",
       DB.upgradeEmote == false and "off" or "on", tostring(DB.upgradeEmoteMin or 1)))
-  elseif cmd == "tank" and tonumber(a) then
+  elseif cmd == "tank" and FiniteNum(a) then
     DB.tankSurvival = math.max(0, math.min(100, tonumber(a))); InvalidateUpgrades()
     Print(string.format("tank score: %d%% survival, %d%% threat", DB.tankSurvival, 100 - DB.tankSurvival))
-  elseif cmd == "threshold" and tonumber(a) then
+  elseif cmd == "threshold" and FiniteNum(a) then
     DB.bagThreshold = tonumber(a); InvalidateUpgrades(); Print("bags mark upgrades of at least +" .. a .. "% of your score")
   elseif cmd == "errors" then
     if #errLog == 0 then Print("no errors this session") end
@@ -6590,7 +6620,9 @@ ev:SetScript("OnEvent", function(self, event, name)
     return
   end
   if event == "BANKFRAME_OPENED" or event == "PLAYERBANKSLOTS_CHANGED" then
-    SafeCall("bank", Pair.RememberBank)
+    -- the client cannot read a closed bank: rescanning then would overwrite the copy with {}
+    local closed = event == "PLAYERBANKSLOTS_CHANGED" and BankFrame and BankFrame.IsShown and not BankFrame:IsShown()
+    if not closed then SafeCall("bank", Pair.RememberBank) end
     InvalidateUpgrades()
     return
   end
