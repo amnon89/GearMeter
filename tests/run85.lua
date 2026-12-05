@@ -81,7 +81,7 @@ local t = tab()
 local chips = t:match("@@chips~(swings=[^\n]*)")
 assert(chips, "no swing count on the own-hits line:\n" .. t)
 assert(chips:find("^swings=10;crit=25.0%%;"), "swing count must lead the outcomes: " .. chips)
-assert(chips:find("missed/dodged/parried=2", 1, true), "avoided count wrong: " .. chips)
+assert(chips:find("avoided=2", 1, true), "avoided count wrong: " .. chips)
 
 -- kept sections
 assert(t:find("Measurements (", 1, true), "heading should say Measurements")

@@ -4418,7 +4418,7 @@ do
     t[#t + 1] = H("Your own hits (solo only)")
     if landed > 0 then
       local avoided = (o.missed or 0) + (o.dodged or 0) + (o.parried or 0)
-      t[#t + 1] = string.format("@@chips~swings=%d;crit=%.1f%%;biggest hit=%d;biggest crit=%d;missed/dodged/parried=%d",
+      t[#t + 1] = string.format("@@chips~swings=%d;crit=%.1f%%;biggest hit=%d;biggest crit=%d;avoided=%d",
         landed + avoided, (o.crit or 0) / landed * 100, o.max or 0, o.maxCrit or 0, avoided)
     else
       t[#t + 1] = "Nothing counted yet."
@@ -5608,8 +5608,8 @@ local function CreateMinimapButton()
   bg:SetSize(20, 20); bg:SetPoint("TOPLEFT", 7, -5)
   local icon = b:CreateTexture(nil, "ARTWORK")
   icon:SetTexture(MINIMAP_ICON)
-  icon:SetSize(20, 20); icon:SetPoint("TOPLEFT", 7, -5)
-  icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  icon:SetSize(20, 20); icon:SetPoint("TOPLEFT", 7, -3)
+  icon:SetTexCoord(0, 1, 0, 1)
   local border = b:CreateTexture(nil, "OVERLAY")
   border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
   border:SetSize(53, 53); border:SetPoint("TOPLEFT")
