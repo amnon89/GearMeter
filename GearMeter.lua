@@ -1416,6 +1416,7 @@ local function Describe(k, a, b, c, prof)
   elseif k == "exp" then return string.format("%+.2f%% expertise (counted up to cap)", ItemExpPct(a, L) - ItemExpPct(b, L))
   elseif k == "ap" then return string.format("%+d Attack Power", n)
   elseif k == "sp" then return string.format("%+d spell damage", n)
+  elseif k == "heal" then return string.format("%+d healing", n)
   elseif k == "sta" then return string.format("%+d Stamina", n)
   elseif k == "spi" then return string.format("%+d Spirit", n)
   elseif k == "mp5" then return string.format("%+d mana per 5", n)
@@ -1494,9 +1495,12 @@ local function SlotsFor(equipLoc, prof)
     if kind == "oh" then return { 17 } end
     return { 16 }
   elseif prof.weapons == "tank" then
-    if kind == "2h" then return { 16 } end
+    -- A shield tank profile describes you with a shield on: a two-hander or held off-hand
+    -- takes it off and leaves the profile, so scoring one here prices a layout this
+    -- profile isn't for (a 2H read as a threat upgrade for Enhancement Tank).
+    if kind == "2h" then return nil, "two-handers aren't scored for shield tanks" end
     if equipLoc == "INVTYPE_SHIELD" then return { 17 } end
-    if kind == "oh" then return { 17 } end
+    if kind == "oh" then return nil, "only shields are scored for the off hand" end
     return { 16 }
   elseif prof.weapons == "hunter" then
     if kind == "2h" or kind == "mh" then return { 16 } end
