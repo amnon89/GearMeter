@@ -7,7 +7,7 @@ Gear comparison for **WoW Forever**. Hover any item and GearMeter tells you whet
     vs [Your Current Item]
     hold Shift for breakdown
 
-**Bag marks:** items in your bags that are an upgrade of at least 1% of your score get marked. With Baganator, GearMeter becomes Baganator's upgrade-detection source (its green arrow); you can also enable the "GearMeter: upgrade %" corner in Baganator's icon settings to see the %. With the default bags, a green "+X%" appears on the icon. Change the threshold with `/gm threshold <pct>`.
+**Bag marks:** items in your bags that are an upgrade of at least 1% of your score get marked. With Baganator, GearMeter becomes Baganator's upgrade-detection source (its green arrow); you can also enable the "GearMeter: upgrade %" corner in Baganator's icon settings to see the % (items still loading show it a moment later, once their data arrives). With the default bags, a green "+X%" appears on the icon. Change the threshold with `/gm threshold <pct>`.
 
 **Score** turns every stat into one number so different stats can be added up: 1 score = 1 Attack Power for melee specs, 1 spell power for casters. The % shown is the item's share of your total score. Hold **Shift** while hovering to see what each stat difference is worth.
 
