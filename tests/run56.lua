@@ -14,19 +14,20 @@ local CK = "Tester-PvE"
 -- Reads the Stamina weight line the Weights tab shows (nil when not listed)
 local function staWeight()
   local save = nil
-  A.SetTab(3); A.RefreshWindow()
-  local s = UI.text():match("([%d%.]+)%s+Stamina%*?")
+  A.SetTab(2); A.RefreshWindow()
+  -- the per-stat list is gone (#268); the priority line carries the same cached weight
+  local s = UI.text():match("Stamina%s*%(([%d%.]+)%)")
   A.SetTab(1); A.RefreshWindow()
   return s
 end
 -- true when the action drops cached weights: a weight changed behind the addon's back shows up afterwards
 local function invalidates(action)
   DB.overrides[KEY] = { sta = 21 }
-  A.Invalidate(); A.SetTab(3); A.RefreshWindow()          -- caches 21
+  A.Invalidate(); A.SetTab(2); A.RefreshWindow()          -- caches 21
   DB.overrides[KEY] = { sta = 22 }                         -- no invalidation
   action()
-  A.SetTab(3); A.RefreshWindow()
-  local seen = UI.text():match("([%d%.]+)%s+Stamina%*?")
+  A.SetTab(2); A.RefreshWindow()
+  local seen = UI.text():match("Stamina%s*%(([%d%.]+)%)")
   DB.overrides[KEY] = nil
   A.Invalidate()
   A.SetTab(1); A.RefreshWindow()
@@ -34,7 +35,7 @@ local function invalidates(action)
 end
 
 -- open the window (Overview is the first tab)
-UI.slash("")
+UI.slash(""); GearMeterFrame.weightsOpen = true
 local win = GearMeterFrame
 ok(win and win:IsShown(), "/gm did not open the window")
 A.SetTab(1); A.RefreshWindow()
@@ -42,37 +43,26 @@ A.SetTab(1); A.RefreshWindow()
 section(function()
 -- criterion 1: Settings controls are on the Overview tab
 for _, n in ipairs({ "GearMeterOptEnabled", "GearMeterOptBags", "GearMeterOptDoll", "GearMeterOptMinimap",
-  "GearMeterOptScale", "GearMeterOptCalOn", "GearMeterOptCalApply", "GearMeterOptThreshold",
-  "GearMeterOptHitCap", "GearMeterOptExpCap", "GearMeterOptDefCap", "GearMeterOptTank",
-  "GearMeterOptGearSet", "GearMeterOptProfile_auto",
-  "GearMeterOptGear_auto", "GearMeterOptGear_solo", "GearMeterOptGear_dungeon", "GearMeterOptGear_raid",
-  "GearMeterOptMana_auto", "GearMeterOptMana_low", "GearMeterOptMana_med", "GearMeterOptMana_high",
-  "GearMeterOptDangerToggle" }) do
+  "GearMeterOptScale", "GearMeterOptCalApply", "GearMeterOptThreshold",
+  "GearMeterOptTank",
+  "GearMeterOptGearSet", "GearMeterOptProfile",
+  "GearMeterOptDollReset",
+  "GearMeterOptMana", "GearMeterOptDanger" }) do
   local f = _G[n]
   ok(f, "criterion 1: Overview tab has no control " .. n)
   ok(UI.visible(f), "criterion 1: control " .. n .. " is not visible on the Overview tab")
 end
 for _, k in ipairs(A.ClassProfiles()) do
-  ok(_G["GearMeterOptProfile_" .. k], "criterion 1: no profile button for " .. k)
+  ok(_G["GearMeterOptProfile_" .. k], "criterion 1: no profile option for " .. k)
 end
-ok(UI.text():find("Settings", 1, true), "criterion 1: the Overview has no Settings heading")
+ok(UI.buttonWithText("Settings"), "criterion 1: no Settings tab")
 end)
 
 section(function()
--- criterion 1: no Commands heading / command list in the Overview, short or expanded; a /gm help hint instead
-local short = UI.text()
-ok(not short:find("Commands", 1, true), "criterion 1: short Overview still has a Commands heading")
-ok(short:find("/gm help", 1, true), "criterion 1: short Overview has no '/gm help' hint")
-local more = UI.buttonWithText("Click to read more")
-ok(more, "criterion 1: no 'Click to read more' button")
-UI.click(more)
-local long = UI.text()
-ok(long:find("What GearMeter does", 1, true), "setup: expanded Overview did not open")
-ok(not long:find("Commands", 1, true), "criterion 1: expanded Overview still has a Commands heading")
-ok(not long:find("show recent errors", 1, true), "criterion 1: expanded Overview still lists /gm errors")
-ok(not long:find("print profile and weights in chat", 1, true), "criterion 1: expanded Overview still lists /gm status")
-ok(long:find("/gm help", 1, true), "criterion 1: expanded Overview has no '/gm help' hint")
-UI.click(UI.buttonWithText("Show less"))
+-- criterion 1: no Commands heading / command list in the Settings tab (explainer text moved out, run82)
+local txt = UI.text()
+ok(not txt:find("Commands", 1, true), "criterion 1: Settings tab still has a Commands heading")
+ok(not txt:find("show recent errors", 1, true), "criterion 1: Settings tab still lists /gm errors")
 end)
 
 section(function()
@@ -80,8 +70,8 @@ section(function()
 UI.chat = {}
 UI.slash("help")
 local helpText = UI.chatText()
-for _, w in ipairs({ "status", "profile", "probe", "trace", "gearset", "gear", "log", "hitcap", "expcap",
-  "defcap", "mana", "scale", "set", "unset", "reset", "bags", "threshold", "tank", "doll", "minimap", "debug",
+for _, w in ipairs({ "status", "profile", "probe", "trace", "gearset", "gear", "log",
+  "mana", "scale", "set", "unset", "reset", "bags", "threshold", "tank", "doll", "minimap", "debug",
   "errors", "on" }) do
   ok(helpText:find("/gm " .. w, 1, true), "criterion 2: /gm help does not list '/gm " .. w .. "'")
 end
@@ -110,14 +100,11 @@ end)
 section(function()
 -- criterion 4: threshold box
 UI.chat = {}
-UI.commit(GearMeterOptThreshold, "3")
-ok(DB.bagThreshold == 3, "criterion 4: entering 3 left DB.bagThreshold at " .. tostring(DB.bagThreshold))
-UI.commit(GearMeterOptThreshold, "abc")
-ok(DB.bagThreshold == 3, "criterion 4: 'abc' changed the threshold to " .. tostring(DB.bagThreshold))
-ok(GearMeterOptThreshold:GetText() == "3", "criterion 4: box shows '" .. GearMeterOptThreshold:GetText() .. "' instead of the current 3 after bad input")
-UI.commitOnBlur(GearMeterOptThreshold, "5")
-ok(DB.bagThreshold == 5, "criterion 4: leaving the box did not commit 5")
-ok(UI.chatText() == "", "criterion 4: threshold box printed to chat: " .. UI.chatText())
+GearMeterOptThreshold:SetValue(3)
+ok(DB.bagThreshold == 3, "criterion 4: moving the slider to 3 left DB.bagThreshold at " .. tostring(DB.bagThreshold))
+GearMeterOptThreshold:SetValue(5)
+ok(DB.bagThreshold == 5, "criterion 4: moving the slider to 5 left DB.bagThreshold at " .. tostring(DB.bagThreshold))
+ok(UI.chatText() == "", "criterion 4: threshold slider printed to chat: " .. UI.chatText())
 end)
 
 section(function()
@@ -164,11 +151,11 @@ section(function()
 -- criterion 8: Danger zone starts collapsed, every time the window opens
 local function dangerShown()
   return UI.visible(GearMeterOptDangerCalChar) or UI.visible(GearMeterOptDangerCalAll)
-    or UI.visible(GearMeterOptDangerOverrides) or UI.visible(GearMeterOptDangerDollPos)
+    or UI.visible(GearMeterOptDangerOverrides)
 end
-ok(GearMeterOptDangerCalAll and GearMeterOptDangerToggle, "criterion 8: danger zone widgets missing")
+ok(GearMeterOptDangerCalAll and GearMeterOptDanger, "criterion 8: danger zone widgets missing")
 ok(not dangerShown(), "criterion 8: danger buttons are visible when the window opens")
-UI.click(GearMeterOptDangerToggle)
+UI.check(GearMeterOptDanger, true)
 ok(UI.visible(GearMeterOptDangerCalAll) and UI.visible(GearMeterOptDangerOverrides), "criterion 8: toggle did not reveal the danger buttons")
 UI.slash("")                                   -- close
 ok(not win:IsShown(), "setup: /gm did not close the window")

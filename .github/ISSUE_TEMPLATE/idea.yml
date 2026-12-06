@@ -1,0 +1,10 @@
+name: Idea
+description: Something GearMeter should do. One line is enough; the spec session fills in the rest.
+labels: ["enhancement", "inbox"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What you want
+    validations:
+      required: true

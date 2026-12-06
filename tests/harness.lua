@@ -3,7 +3,7 @@ local items = {}       -- itemString -> lines
 local equipped = {}    -- slot -> link
 local talents = {}
 local CLASS, RACE, LEVEL, AP, SP = "SHAMAN", "Dwarf", 19, 192, 0
-function CreateFrame() local f = {} ; setmetatable(f,{__index=function(t,k) return function() end end}); return f end
+function CreateFrame() local f = {} ; setmetatable(f,{__index=function(t,k) return function() end end}); f.CreateFontString = function() return CreateFrame() end; return f end
 WorldFrame, UIParent = {}, {}
 function wipe(t) for k in pairs(t) do t[k]=nil end end
 GameTooltip = CreateFrame(); ItemRefTooltip = CreateFrame()
@@ -47,11 +47,24 @@ C_Traits = {
   GetEntryInfo = function(_, n) return { definitionID = n } end,
   GetDefinitionInfo = function(n) return { overrideName = n } end,
 }
+-- The addon's Lua files, in the order GearMeter.toc loads them (paths relative to the repo root).
+function AddonFiles()
+  local t = {}
+  for line in io.lines("../GearMeter.toc") do
+    local l = line:gsub("%s+$", "")
+    if l:find("%.lua$") and not l:find("^#") then t[#t + 1] = (l:gsub("\\", "/")) end
+  end
+  return t
+end
 local addon = loadfile("./ec_test.lua")
 local evHandler
 local realCF = CreateFrame
 CreateFrame = function(...) local f = realCF(); f.SetScript = function(self, what, fn) if what == "OnEvent" then evHandler = fn end end; f.RegisterEvent = function() end; return f end
-addon("GearMeter")
+local ns = {}  -- the addon namespace the client passes every file of the addon
+addon("GearMeter", ns)
+for _, f in ipairs(AddonFiles()) do  -- Profiles/*.lua, in .toc order, as the client loads them
+  if f ~= "GearMeter.lua" then assert(loadfile("../" .. f))("GearMeter", ns) end
+end
 evHandler(CreateFrame(), "ADDON_LOADED", "GearMeter")
 
 unpack = unpack or table.unpack
@@ -111,6 +124,11 @@ local function uiMock()
     if k:match("^%u") then return function() end end
     return nil
   end
+  function Frame.SetGradientAlpha(self, ...) self.__gradient = { ... } end
+  function Frame.SetBackdrop(self, b) self.__backdrop = b end
+  function Frame.SetTexture(self, t) self.__texture = t end
+  function Frame.GetTexture(self) return self.__texture end
+  function Frame.SetHyperlinksEnabled(self, v) self.__hl = v and true or false end
   function Frame.SetScript(self, ev, fn) self.__scripts[ev] = fn end
   function Frame.GetScript(self, ev) return self.__scripts[ev] end
   function Frame.HookScript(self, ev, fn) self.__hooks[ev] = self.__hooks[ev] or {}; table.insert(self.__hooks[ev], fn) end
@@ -161,6 +179,20 @@ local function uiMock()
     self.__points = self.__points or {}
     table.insert(self.__points, { point = point, rel = rel, relPoint = relPoint, x = x or 0, y = y or 0 })
   end
+  -- sizes a script set (SetSize/SetHeight/SetWidth), read back with rawget(f, "__w") / rawget(f, "__h")
+  function Frame.SetSize(self, w, h) self.__sizew, self.__sizeh = w, h end
+  function Frame.SetWidth(self, w) self.__sizew = w end
+  function Frame.SetHeight(self, h) self.__sizeh = h end
+  -- sliders: SetValue fires OnValueChanged like the client does
+  function Frame.SetMinMaxValues(self, a, b) self.__min, self.__max = a, b end
+  function Frame.GetMinMaxValues(self) return self.__min or 0, self.__max or 0 end
+  function Frame.SetValueStep(self, v) self.__step = v end
+  function Frame.GetValueStep(self) return self.__step or 0 end
+  function Frame.SetValue(self, v)
+    if self.__value == v then return end
+    self.__value = v; fire(self, "OnValueChanged", v)
+  end
+  function Frame.GetValue(self) return self.__value or 0 end
   function Frame.SetClampedToScreen(self, v) self.__clamped = v and true or false end
   function Frame.IsClampedToScreen(self) return self.__clamped or false end
   local function g(self) return UI.geom[rawget(self, "__name") or ""] end

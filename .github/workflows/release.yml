@@ -1,15 +1,22 @@
 name: Nightly pre-release
 # 04:30 UTC (06:30 Israel in winter, 07:30 in summer: GitHub cron is UTC only).
-# Bundles everything merged since the last tag into ONE -beta pre-release, uploads to CurseForge as a beta
-# (BigWigs packager: the tag name decides the release type), then deploy-local.yml installs it on the PC.
-# Needs: secrets PROJECT_PAT (so the release event triggers deploy-local), CF_API_KEY, NTFY_TOPIC; variable CF_PROJECT_ID.
+# Bundles everything merged since the last tag into ONE -alpha pre-release (tag v<ver>-alpha.<YYYYMMDDHHMM>) and
+# uploads it to CurseForge as an Alpha (BigWigs packager: the tag name decides the release type); Amnon installs
+# it with the CurseForge app on Alpha. Manual runs build even with nothing new when `force` is ticked.
+# Needs: secrets PROJECT_PAT, CF_API_KEY, NTFY_TOPIC; variable CF_PROJECT_ID.
 on:
   schedule:
     - cron: "30 4 * * *"
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Build even if nothing merged since the last tag"
+        type: boolean
+        default: false
 permissions:
   contents: write
   issues: write
+  pull-requests: read   # release_check.py reads the merged PRs (gh pr view)
 jobs:
   release:
     if: vars.AUTOMATION_ENABLED == 'true'
@@ -32,10 +39,15 @@ jobs:
         run: |
           last=$(git describe --tags --abbrev=0 2>/dev/null || true)
           range=${last:+$last..}HEAD
-          git log --first-parent --pretty='- %s' "$range" > notes.md
-          if [ ! -s notes.md ]; then echo "nothing merged since ${last:-start}"; exit 0; fi
-          ver=$(sed -n 's/^## Version: *//p' GearMeter.toc | tr -d '\r')
-          echo "tag=v${ver}-beta.$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+          if [ -z "$(git log --first-parent --oneline "$range")" ] && [ "${{ inputs.force }}" != "true" ]; then
+            echo "nothing merged since ${last:-start}"; exit 0
+          fi
+          # CF-CHANGELOG.md: player-facing lines only (CurseForge). notes.md: GitHub pre-release, with the
+          # in-game check items. Both come from the merged PRs, not the raw merge-commit subjects.
+          python3 tools/release_check.py notes "$range" CF-CHANGELOG.md notes.md
+          cur=$(sed -n 's/^## Version: *//p' GearMeter.toc | tr -d '\r')
+          ver=$(python3 -c "import sys; sys.path.insert(0, 'tools'); import release_check as r; print(r.next_version('$cur'))")
+          echo "tag=v${ver}-alpha.$(date -u +%Y%m%d%H%M)" >> "$GITHUB_OUTPUT"
           echo "ver=$ver" >> "$GITHUB_OUTPUT"
       - name: Test, then package
         if: steps.new.outputs.tag != ''
@@ -43,24 +55,40 @@ jobs:
           python tests/run_all.py
           python tools/ci/cli.py toc-check
           PKG_VERSION="${{ steps.new.outputs.tag }}" python tools/ci/cli.py package dist
-      - name: Publish pre-release (notes = merged PR titles + in-game smoke checklist)
+      - name: Publish pre-release (notes = merged PRs, in-game check items, smoke line)
         if: steps.new.outputs.tag != ''
         run: |
-          printf '\n\nIn-game smoke (5 min): log in with no Lua errors; hover an item on each spec; open Settings and Combat tabs; /reload keeps saved settings.\n' >> notes.md
+          cp notes.md "$RUNNER_TEMP/notes.md"   # reused after the in-game issue exists, to add its link
           gh release create "${{ steps.new.outputs.tag }}" dist/*.zip --prerelease --target "$(git rev-parse HEAD)" \
             --title "${{ steps.new.outputs.tag }}" --notes-file notes.md
-      - name: CurseForge (beta, because of the -beta tag)
+      # CurseForge gets the nightly as Alpha (Amnon installs it with the CurseForge app set to Alpha);
+      # the signed-off build goes up as Beta/Release from ingame-check.yml. The packager reads the
+      # file type from the tag on HEAD, so tag HEAD locally (never pushed) with the -alpha name.
+      - name: CurseForge alpha tag
         if: steps.new.outputs.tag != '' && vars.CF_PROJECT_ID != ''
         run: |
-          git fetch --tags
-          git checkout "${{ steps.new.outputs.tag }}"
+          git tag "${{ steps.new.outputs.tag }}"
+          git tag --points-at HEAD
+          rm -rf dist notes.md   # keep them out of the CurseForge package; CF-CHANGELOG.md stays (manual changelog)
+          printf 'manual-changelog:\n  filename: CF-CHANGELOG.md\n  markup-type: markdown\n' >> .pkgmeta
       - uses: BigWigsMods/packager@v2
         if: steps.new.outputs.tag != '' && vars.CF_PROJECT_ID != ''
         env:
-          CF_API_KEY: ${{ secrets.CF_API_KEY }}
-          GITHUB_OAUTH: ${{ secrets.PROJECT_PAT }}
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}   # no GITHUB_OAUTH: the -alpha tag exists only on this runner
         with:
           args: -p ${{ vars.CF_PROJECT_ID }}
+      # Last, so a failure here never blocks the CurseForge upload (the job still fails and notifies).
+      - name: Open or update the in-game check issue
+        if: steps.new.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}   # not the owner's PAT: GitHub won't notify the owner of their own issue
+        run: |
+          python tools/release_check.py collect
+          url=$(gh issue list --label in-game --state open --json url --jq '.[0].url')
+          if [ -n "$url" ]; then
+            printf '\nTick these off in the in-game check issue: %s\n' "$url" >> "$RUNNER_TEMP/notes.md"
+            gh release edit "${{ steps.new.outputs.tag }}" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
       - uses: ./.github/actions/notify
         if: failure()
         with:

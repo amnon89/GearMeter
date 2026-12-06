@@ -1,0 +1,40 @@
+name: Discord bug reports
+# Every 15 minutes: new threads in the Discord #bug-reports forum become GitHub issues (bug, inbox)
+# and the bot replies in the thread with the link (tools/discord_bugs.py).
+# When an issue closes (any reason), its Discord thread is deleted (delete mode, ISSUE_BODY from env).
+# The bot needs Manage Threads in the forum for that.
+# Needs: secret DISCORD_BOT_TOKEN, variable DISCORD_BUG_CHANNEL (the forum channel id).
+# Without the token the run skips cleanly.
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+  issues:
+    types: [closed]
+permissions:
+  issues: write
+jobs:
+  sync:
+    if: vars.AUTOMATION_ENABLED == 'true' && github.event_name != 'issues'
+    runs-on: ubuntu-latest
+    concurrency: discord-bugs
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+      DISCORD_BUG_CHANNEL: ${{ vars.DISCORD_BUG_CHANNEL }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/discord_bugs.py
+  delete-closed:
+    if: vars.AUTOMATION_ENABLED == 'true' && github.event_name == 'issues'
+    runs-on: ubuntu-latest
+    permissions: {}
+    concurrency: discord-bugs-delete
+    env:
+      DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+      DISCORD_BUG_CHANNEL: ${{ vars.DISCORD_BUG_CHANNEL }}
+      ISSUE_BODY: ${{ github.event.issue.body }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/discord_bugs.py --delete-closed

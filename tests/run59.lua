@@ -36,7 +36,7 @@ section(function()
   ok(GearMeterOptThreshold, "criterion 1: no threshold box")
   UI.chat = {}
   UI.slash("threshold 4")
-  ok(GearMeterOptThreshold:GetText() == "4", "criterion 1: after '/gm threshold 4' the box shows '" .. tostring(GearMeterOptThreshold:GetText()) .. "'")
+  ok(GearMeterOptThreshold:GetValue() == 4, "criterion 1: after '/gm threshold 4' the slider shows " .. tostring(GearMeterOptThreshold:GetValue()))
   ok(UI.chatText():find("at least +4%", 1, true), "criterion 1: '/gm threshold 4' lost its chat confirmation")
 end)
 
@@ -68,8 +68,9 @@ end)
 
 -- criterion 3 (negative half): no Baganator, no Baganator line
 section(function()
-  ok(GearMeterOptBags and UI.text():find("Settings", 1, true), "criterion 3 setup: Settings section missing")
+  ok(GearMeterOptBags and UI.visible(GearMeterOptBags), "criterion 3 setup: Settings section missing")
   ok(not UI.text():lower():find("baganator", 1, true), "criterion 3: Baganator line shown although Baganator is absent")
+  ok(not (GearMeterOptBagsHelp and UI.visible(GearMeterOptBagsHelp)), "criterion 3: Baganator '?' shown although Baganator is absent")
 end)
 
 if #failures > 0 then error(table.concat(failures, "\n"), 0) end

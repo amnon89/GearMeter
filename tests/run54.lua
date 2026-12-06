@@ -59,7 +59,10 @@ local function req(tip, s, what) local i = idx(tip, s); assert(i, what .. ": no 
 -- nothing replaces the two rank lines. After "Worth" comes the badge, then
 -- (only with a bag upgrade) the "a bag item beats it" line, and nothing else.
 local function dumpt(s, t) local o = {}; for i, x in ipairs(t.lines) do o[#o+1] = i..": "..x end; return "slot "..s.." lines:\n"..table.concat(o, "\n") end
+-- #268: a gray explanation of why slot %s don't add up to 100 closes the tooltip; the layout rules below are about the lines before it
+local function core(t) local o = { lines = {} }; for _, l in ipairs(t.lines) do if not l:find("^Item percentages") then o.lines[#o.lines + 1] = l end end; return o end
 local function check(s, t, what)
+  t = core(t)
   for i, l in ipairs(t.lines) do
     local msg = what.." slot "..s.." line "..i.." '"..l.."' mentions ranking\n"..dumpt(s, t)
     assert(not l:find("Rank in your gear", 1, true), msg)
@@ -68,13 +71,13 @@ local function check(s, t, what)
     assert(not l:find("%f[%a]Rank%f[%A]"), msg)
   end
   local worth, badge = req(t, "Worth", what.." slot "..s), nil
-  badge = idx(t, "! Upgrade") or idx(t, "Keep")
+  badge = idx(t, "GearMeter-upgrade") or idx(t, "Keep")
   assert(badge, what.." slot "..s..": no '! Upgrade' or 'Keep' badge\n"..dumpt(s, t))
   assert(badge == worth + 1, what.." slot "..s..": badge (line "..badge..") must directly follow Worth (line "..worth..")\n"..dumpt(s, t))
   local bag = idx(t, "a bag item beats it")
   if bag then
     assert(bag == badge + 1 and bag == #t.lines, what.." slot "..s..": bag line must directly follow badge and be last\n"..dumpt(s, t))
-    assert(t.lines[badge]:find("! Upgrade", 1, true), what.." slot "..s..": bag line must follow '! Upgrade'")
+    assert(t.lines[badge]:find("GearMeter-upgrade", 1, true), what.." slot "..s..": bag line must follow '! Upgrade'")
   else
     assert(badge == #t.lines, what.." slot "..s..": badge must be the last line\n"..dumpt(s, t))
   end
@@ -86,10 +89,13 @@ for s = 1, 19 do
   if r and r.link and not r.empty then
     local t = hov(s)
     check(s, t, "equipped")
+    -- #268: every equipped-item tooltip says why the slot %s don't add up to 100, as its last line
+    assert(t.lines[#t.lines]:find("^Item percentages will not add up to 100"), "slot "..s..": no explanation of the slot % as the last line "..dumpt(s, t))
+    assert(t.lines[#t.lines]:find("base stats", 1, true) and t.lines[#t.lines]:find("talents", 1, true), "slot "..s..": explanation does not name base stats and talents")
     n = n + 1
     if d.ups[s] ~= nil then sawUp = true else sawNoUp = true end
     if idx(t, "Keep") then sawKeep = true end
-    if idx(t, "! Upgrade") and d.ups[s] == nil then sawWeak = true end
+    if idx(t, "GearMeter-upgrade") and d.ups[s] == nil then sawWeak = true end
     if r.weapon or s == 16 then sawW = true end
   end
 end

@@ -9,15 +9,14 @@
                                            installed by deploy/rollback: its
                                            hashes, version, repo commit, dirty
       <yyyyMMdd-HHmmss>_<version>\         one backup per overwrite
-        GearMeter.lua                      (UpgradeScout.lua/.toc/icon in
-        GearMeter.toc                       backups of the pre-0.29 addon)
+        GearMeter.lua
+        GearMeter.toc
         Media\GearMeter-icon.tga
+        Media\GearMeter-minimap.tga
         manifest.json                      addon = the folder it came from
 
-  The addon was called UpgradeScout before 0.29. A backup records which addon
-  folder it belongs to (manifest.addon; older backups have none and are told
-  apart by their file names), so a rollback across the rename restores the
-  right folder.
+  A backup records which addon folder it belongs to (manifest.addon; older
+  backups have none).
 
   A backup holds the files that were installed *before* a deploy/rollback
   overwrote them. Its commit/dirty fields come from installed.json, which was
@@ -31,36 +30,23 @@
 #>
 
 $Script:AddonName       = 'GearMeter'
-$Script:LegacyAddonName = 'UpgradeScout'   # the addon's name before the 0.29 rename
-$Script:ShippedFiles = @('GearMeter.lua', 'GearMeter.toc', 'Media/GearMeter-icon.tga')
+# Every Lua file the .toc lists (GearMeter.lua, then Profiles/*.lua), the .toc and the two textures.
+$Script:ShippedFiles = @(
+    @(Get-Content -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'GearMeter.toc') |
+        ForEach-Object { $_.Trim() } | Where-Object { $_ -match '\.lua$' -and $_ -notmatch '^#' } |
+        ForEach-Object { $_ -replace '\\', '/' }) +
+    @('GearMeter.toc', 'Media/GearMeter-icon.tga', 'Media/GearMeter-minimap.tga',
+      'Media/GearMeter-upgrade.tga', 'Media/GearMeter-keep.tga', 'Media/GearMeter-keep-green.tga'))
 
-# Shipped files for an addon folder name (GearMeter, or the pre-rename UpgradeScout).
+# Shipped files for an addon folder name.
 function Get-ShippedFilesFor([string]$Addon) {
-    if ($Addon -eq $Script:LegacyAddonName) { return @('UpgradeScout.lua', 'UpgradeScout.toc', 'Media/UpgradeScout-icon.tga') }
     $Script:ShippedFiles
 }
 
-# Which addon a backup manifest belongs to: its addon field, else (backups made
-# before the rename) UpgradeScout when it records UpgradeScout.lua.
+# Which addon a backup manifest belongs to: its addon field, else GearMeter.
 function Get-ManifestAddon($Manifest) {
     if ($Manifest.addon) { return "$($Manifest.addon)" }
-    if ($Manifest.files -and $Manifest.files.'UpgradeScout.lua') { return $Script:LegacyAddonName }
     $Script:AddonName
-}
-
-# The default state folder (deploy history, savedvars history, validation lock)
-# moved from %LOCALAPPDATA%\UpgradeScout to %LOCALAPPDATA%\GearMeter. Moves it
-# once, only when the new one does not exist. Returns a note, or $null.
-function Move-LegacyStateDir([switch]$DryRun) {
-    $old = Join-Path $env:LOCALAPPDATA $Script:LegacyAddonName
-    $new = Join-Path $env:LOCALAPPDATA $Script:AddonName
-    if (-not (Test-Path -LiteralPath $old -PathType Container)) { return $null }
-    if (Test-Path -LiteralPath $new) {
-        return "WARNING: both $old and $new exist; using $new. Backups and any lock in the old folder are not used (merge them by hand)."
-    }
-    if ($DryRun) { return "would move the deploy state folder $old -> $new" }
-    Move-Item -LiteralPath $old -Destination $new
-    "moved the deploy state folder $old -> $new"
 }
 $Script:HistoryKeep  = 10
 
@@ -230,56 +216,6 @@ function Backup-Installed([string]$Destination, [string]$HistoryDir, [string]$Re
         provenance        = $(if ($known) { 'recorded at install time' } else { 'unknown (installed files do not match the last recorded deploy)' })
     }
     Write-JsonFile (Join-Path $dir 'manifest.json') $manifest
-    $dir
-}
-
-# Pre-rename install: move the whole AddOns\UpgradeScout folder into a new
-# backup under $HistoryDir (manifest addon = UpgradeScout, so rollback can put
-# it back), so the old and new addon never load together. Copy, verify the
-# shipped files by SHA-256, then delete the original; on any failure the
-# original stays and this throws. Returns the backup path, or $null when there
-# is no such folder.
-function Move-LegacyAddon([string]$LegacyDest, [string]$HistoryDir, [string]$Reason) {
-    if (-not (Test-Path -LiteralPath $LegacyDest -PathType Container)) { return $null }
-    $addon = $Script:LegacyAddonName
-    $plan = Get-BackupPlan $LegacyDest $addon
-    if (-not $plan) { throw "'$LegacyDest' holds none of the $addon addon files; not moved." }
-    $hashes = $plan.Hashes
-    $ver = $plan.Version
-
-    $now   = Get-Date
-    $stamp = $now.ToString('yyyyMMdd-HHmmss')
-    $safe  = Get-SafeName $ver
-    if (-not (Test-Path -LiteralPath $HistoryDir)) { New-Item -ItemType Directory -Path $HistoryDir -Force | Out-Null }
-    $dir = Join-Path $HistoryDir ('{0}_{1}' -f $stamp, $safe)
-    $n = 2
-    while (Test-Path -LiteralPath $dir) {
-        $dir = Join-Path $HistoryDir ('{0}-{1}_{2}' -f $stamp, $n, $safe)
-        $n++
-    }
-    Copy-Item -LiteralPath $LegacyDest -Destination $dir -Recurse
-    foreach ($f in $hashes.Keys) {
-        if ((Get-Sha256 (Join-Path $dir $f)) -ne $hashes[$f]) {
-            Remove-Item -LiteralPath $dir -Recurse -Force
-            throw "backup copy of $addon\$f does not match the installed file by SHA-256."
-        }
-    }
-    $rec = Read-JsonFile (Join-Path $HistoryDir 'installed.json')
-    $known = $rec -and $rec.files -and (Test-SameFileSet $hashes $rec.files $addon)
-    Write-JsonFile (Join-Path $dir 'manifest.json') ([ordered]@{
-        addon             = $addon
-        version           = $ver
-        timestamp         = $now.ToString('o')
-        reason            = $Reason
-        files             = $hashes
-        commit            = $(if ($known) { $rec.commit } else { $null })
-        dirty             = $(if ($known) { $rec.dirty } else { $null })
-        shippedFilesDirty = $(if ($known) { $rec.shippedFilesDirty } else { $null })
-        deployedAt        = $(if ($known) { $rec.deployedAt } else { $null })
-        provenance        = $(if ($known) { 'recorded at install time' } else { 'unknown (installed files do not match the last recorded deploy)' })
-        movedFrom         = $LegacyDest
-    })
-    Remove-Item -LiteralPath $LegacyDest -Recurse -Force
     $dir
 }
 

@@ -71,15 +71,15 @@ assert(rawget(panel, "h") == want, "panel height " .. tostring(rawget(panel, "h"
 -- criteria 3,4,5
 local s1 = pick(1, false); print("weak slot", s1)
 assert(s1, "no equipped non-weapon slot with tier 1 and no bag upgrade in test gear")
-assert(has(hov(s1), "|cffc0473a! Upgrade"), "weak tier, no upgrade: expected red '! Upgrade' line")
+assert(has(hov(s1), "|cffca4835Upgrade"), "weak tier, no upgrade: expected red '! Upgrade' line")
 local s2 = pick(2, false); print("middle slot", s2)
 assert(s2, "no equipped non-weapon slot with tier 2 and no bag upgrade in test gear")
 local t2 = hov(s2)
-assert(has(t2, "UI-CheckBox-Check") and has(t2, "|cffd4a03aKeep"), "middle tier: expected checkmark texture and yellow Keep")
+assert(has(t2, "GearMeter-keep") and has(t2, "|cffc28d29Keep"), "middle tier: expected keep icon and yellow Keep")
 local s3 = pick(3, false); print("strong slot", s3)
 assert(s3, "no equipped non-weapon slot with tier 3 and no bag upgrade in test gear")
 local t3 = hov(s3)
-assert(has(t3, "ReadyCheck-Ready") and has(t3, "|cff4fbf5fKeep"), "strong tier: expected ReadyCheck texture and green Keep")
+assert(has(t3, "GearMeter-keep-green") and has(t3, "|cff3cb145Keep"), "strong tier: expected keep icon and green Keep")
 
 -- criterion 6
 local s6
@@ -87,7 +87,7 @@ for s = 1, 19 do local r = d.rows[s]; if r and r.link and s ~= 16 and d.ups[s] ~
 print("upgrade slot", s6, "tier", s6 and tostring(d.rows[s6].tier))
 assert(s6, "no equipped slot with a bag upgrade in test gear")
 local t6 = hov(s6)
-assert(has(t6, "! Upgrade"), "upgrade available: expected '! Upgrade'")
+assert(has(t6, "GearMeter-upgrade"), "upgrade available: expected '! Upgrade'")
 assert(not has(t6, "Keep"), "upgrade available: 'Keep' must not appear")
 
 -- criterion 7
@@ -96,7 +96,7 @@ local t7 = hov(16)
 if d.ups[16] == nil then
   assert(not has(t7, "Upgrade") and not has(t7, "Keep"), "main hand, no upgrade: no Upgrade/Keep line expected")
 else
-  assert(has(t7, "! Upgrade"), "main hand, upgrade available: expected '! Upgrade'")
+  assert(has(t7, "GearMeter-upgrade"), "main hand, upgrade available: expected '! Upgrade'")
 end
 
 -- criterion 8

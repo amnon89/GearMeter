@@ -4,7 +4,7 @@
 -- change. A profile per spec holds the formulas; your live character fills
 -- them in.
 
-local ADDON = ...
+local ADDON, ns = ...
 local PREFIX = "|cffe6c36aGearMeter|r"
 
 ------------------------------------------------------------------------
@@ -12,7 +12,7 @@ local PREFIX = "|cffe6c36aGearMeter|r"
 ------------------------------------------------------------------------
 local DB
 local InitDB
-do -- scoped: only InitDB reads these (main chunk's 200-local cap, see CLAUDE.md)
+do -- scoped: only InitDB reads these (main chunk's 200-local cap, see docs/engineering.md)
   local DEFAULTS = {
     enabled   = true,
     manaCare  = 0.03,   -- score per point of mana: 0.005 low, 0.015 med, 0.03 high
@@ -20,26 +20,26 @@ do -- scoped: only InitDB reads these (main chunk's 200-local cap, see CLAUDE.md
     scale     = true,   -- ratings worth more below 60 (TBC-style, unverified)
     debug     = false,  -- show parsed item stats in tooltips
     overrides = {},     -- overrides[profile][stat] = weight
-    caps      = {},     -- caps[profile] = { hit = x, exp = y }
     profiles  = {},     -- profiles["Name-Realm"] = profile key (manual choice)
     sets      = {},     -- character -> profile -> equipment set name
     bank      = {},     -- character -> weapon links seen the last time the bank was open
     bags      = true,   -- mark upgrades in bags
-    bagThreshold = 1,   -- minimum % damage gain to mark an item in bags
+    bagThreshold = 1,   -- minimum % score gain to mark an item in bags
     doll = true,        -- numbers, colours and glow on the character pane
     minimap = true,     -- minimap button
-    calOn = true,       -- record combat measurements (Combat tab)
+    contexts = false,   -- keep solo, dungeon and raid measurements apart (off: one pool, kept in "solo")
     dollMode = "adjusted", -- "adjusted" (for its slot) or "raw" (plain %)  -- tank profile: % of the score that is survival (rest is threat)
+    equipDiff = true,     -- on-screen toast after a gear swap (/gm toast on|off)
+    equipDiffDur = 8,     -- seconds the toast stays up
+    equipDiffLock = true, -- false: the toast can be dragged (/gm toast unlock)
+    equipDiffPos = {},    -- { x, y } offset of the toast's top-centre from the screen's top-centre
+    upgradeEmote = true,  -- public /e when you loot or first equip an upgrade (/gm emote on|off)
+    upgradeEmoteMin = 1,  -- minimum % gain for that emote
+    emoteSeen = {},       -- character -> item IDs already equipped or loot-emoted (no second emote)
   }
 
   function InitDB()
-    -- Rename migration (0.29): the addon was UpgradeScout. The client only loads a
-    -- SavedVariables file named after the addon folder (SavedVariables/GearMeter.lua),
-    -- and only the globals the .toc lists, so deploy copies the old UpgradeScout.lua
-    -- there and the .toc lists UpgradeScoutDB as a second entry so that copy's
-    -- table is read. Adopt it once; clearing it keeps it out of the next save.
-    if GearMeterDB == nil and type(UpgradeScoutDB) == "table" then GearMeterDB = UpgradeScoutDB end
-    UpgradeScoutDB = nil
+    -- Only GearMeterDB is saved (.toc). Pre-0.29 data from the old addon name is not migrated.
     GearMeterDB = GearMeterDB or {}
     for k, v in pairs(DEFAULTS) do
       if GearMeterDB[k] == nil then
@@ -52,6 +52,11 @@ do -- scoped: only InitDB reads these (main chunk's 200-local cap, see CLAUDE.md
       if type(v) ~= "table" then GearMeterDB.overrides[k] = nil end
     end
     GearMeterDB.hitCap, GearMeterDB.expCap = nil, nil
+    -- hit/expertise/defense caps are fixed by the game: drop old per-profile overrides
+    GearMeterDB.caps = nil
+    -- the "record combat measurements" setting was removed in 0.29.0 (measuring is the
+    -- point of the addon): drop a saved "off" so it can't keep recording switched off
+    GearMeterDB.calOn = nil
     DB = GearMeterDB
   end
 end
@@ -67,7 +72,7 @@ local function ItemStringNoEnchant(link)
 end
 
 local ParseItem
-do -- scoped: only ParseItem reads these (main chunk's 200-local cap, see CLAUDE.md)
+do -- scoped: only ParseItem reads these (main chunk's 200-local cap, see docs/engineering.md)
   local scan = CreateFrame("GameTooltip", "GearMeterScanTip", nil, "GameTooltipTemplate")
   scan:SetOwner(WorldFrame, "ANCHOR_NONE")
 
@@ -100,9 +105,9 @@ do -- scoped: only ParseItem reads these (main chunk's 200-local cap, see CLAUDE
   local PATTERNS = {
     -- (spell power and healing are handled before this list; see ParseItem)
     -- defensive stats (tank profile)
-    { "chance to dodge[^%%]-by (%d+)%%",               "dodgep" },
-    { "chance to parry[^%%]-by (%d+)%%",               "parryp" },
-    { "chance to block[^%%]-by (%d+)%%",               "blockp" },
+    { "chance to [Dd]odge[^%%]-by (%d+%.?%d*)%%",     "dodgep" },
+    { "chance to [Pp]arry[^%%]-by (%d+%.?%d*)%%",     "parryp" },
+    { "chance to [Bb]lock[^%%]-by (%d+%.?%d*)%%",     "blockp" },
     { "block value[^%d]-by (%d+)",                     "blockv" },
     { "[Dd]efense rating by (%d+)",                    "defr" },
     { "[Dd]odge rating by (%d+)",                      "dodger" },
@@ -119,9 +124,10 @@ do -- scoped: only ParseItem reads these (main chunk's 200-local cap, see CLAUDE
     { "^%+(%d+) Parry$",                               "parryr" },
     -- school-specific spell damage -> sp_Shadow, sp_Fire, ...
     { "damage done by (%a+) spells and effects by up to (%d+)", "school" },
-    -- percentages ("Improves your chance to ... by 1%")
-    { "chance to hit[^%%]-by (%d+)%%",                 "hitp" },
-    { "critical strike[^%%]-by (%d+)%%",               "critp" },
+    -- percentages ("Improves your chance to ... by 1%"; Forever writes "by 1.0%" and
+    -- "a Critical Strike with Melee and Ranged attacks by 1%")
+    { "chance to hit[^%%]-by (%d+%.?%d*)%%",           "hitp" },
+    { "[Cc]ritical [Ss]trike[^%%]-by (%d+%.?%d*)%%",  "critp" },
     { "[Ee]xpertise[^%%]-by (%d+%.?%d*)%%",            "expp" },
     { "^%+?(%d+%.?%d*)%% [Ee]xpertise",                "expp" },
     -- ratings
@@ -177,20 +183,32 @@ do -- scoped: only ParseItem reads these (main chunk's 200-local cap, see CLAUDE
     end
     if #texts == 0 then return nil end -- item not cached yet
 
-    local st, raw = {}, {}
+    -- st._unscored: the item's special lines (Equip:, Use:, Chance on hit:) that add
+    -- nothing to the score, verbatim, for the breakdown panel to list (#147)
+    local st, raw, unscored, kept = {}, {}, {}, 0
     for _, t in ipairs(texts) do
       if t and t ~= "" then
+        -- thousands separators: "1,200 Armor" is 1200 (digit groups only, so "5, 10" is left alone)
+        local prev
+        repeat prev = t; t = t:gsub("(%d),(%d%d%d)", "%1%2") until t == prev
+        if t:match("^Unique") then st._unique = true end
         raw[#raw + 1] = t
         local dps = t:match("%(([%d%.]+) damage per second%)")
         local req = t:match("^Requires Level (%d+)")
+        local classes = t:match("^Classes: (.+)$")
+        local keptBefore = kept
         if req then
           st._req = tonumber(req)
+        elseif classes then
+          st._classes = classes -- "Paladin, Priest": CompareItem won't score it for anyone else (#183)
         elseif dps then
           st.wdps = tonumber(dps)
         elseif t:match("[Cc]hance on hit") or t:match("[Cc]hance on [%a ]*strike") or t:match("^Equip: When ") then
           st._proc = true -- chance-on-hit effects are not counted
+          unscored[#unscored + 1] = t
         elseif t:match("^%(%d") or t:match("Set:") or t:match("^Use:") then
           -- set bonuses and on-use effects are ignored
+          if t:match("^Use:") then unscored[#unscored + 1] = t end
         else
           local armor = t:match("^(%d+) Armor$")
           local blockBase = t:match("^(%d+) Block$")
@@ -217,6 +235,7 @@ do -- scoped: only ParseItem reads these (main chunk's 200-local cap, see CLAUDE
               if c then cond, bare = c, (line:gsub(pat, "")); break end
             end
             local function Keep(k, v)
+              kept = kept + 1
               if cond then
                 st._cond = st._cond or {}
                 st._cond[#st._cond + 1] = { key = k, amt = v, text = cond }
@@ -265,11 +284,14 @@ do -- scoped: only ParseItem reads these (main chunk's 200-local cap, see CLAUDE
               end
             end
             end
+            -- an Equip: line nothing above could read (movement speed, a resistance...)
+            if kept == keptBefore and t:match("^Equip:") then unscored[#unscored + 1] = t end
           end
         end
       end
     end
     st._raw = raw
+    st._unscored = unscored
     cache[key] = st
     return st
   end
@@ -339,11 +361,26 @@ local ADDON_VERSION = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAd
 local talentFactor = {}   -- name -> live / expected (only when the change is certain)
 local talentCheck = {}    -- list of { name, status = "ok"|"changed"|"unverified", live, expected }
 local CheckTalents
-do -- scoped: only CheckTalents reads these (main chunk's 200-local cap, see CLAUDE.md)
+do -- scoped: only CheckTalents reads these (main chunk's 200-local cap, see docs/engineering.md)
   -- Talent values the math relies on, at max rank, as of this version (WoW Forever,
   -- after the Nov 10, 2026 hotfixes). The addon reads the live tooltip of each talent
   -- and warns if the number changed.
   local TALENT_CHECKS = {
+    PALADIN = {
+      { "Holy Power", "healing bonus of your Holy spells by (%d+)%%", 50 },
+      { "Illumination", "(%d+)%% chance to gain Mana", 100 },
+      { "Reverence", "Allows (%d+)%% of your Mana", 30 },
+      { "Healing Light", "Holy Shock spells by (%d+)%%", 12 },
+      { "Boundless Light", "Holy Shock spell by (%d+)%%", 30 },
+      { "Infusion of Light", "within 15 sec by ([%d%.]+) sec", 1.0 },
+      { "Divine Intellect", "Intellect by (%d+)%%", 10 },
+      { "Benediction", "abilities by (%d+)%%", 10 },
+      -- retribution (ForeverDB text; unverified until read live)
+      { "Divine Strength", "Strength by (%d+)%%", 10 },
+      { "Champion of the Light", "(%d+)%% of your Intellect", 60 },
+      { "Vengeance", "Holy damage by (%d+)%%", 3 },
+      { "Precision", "hit by (%d+)%%", 3 },
+    },
     SHAMAN = {
       { "Mental Dexterity", "(%d+)%% of your Intellect", 100 },
       { "Ancestral Knowledge", "Intellect by (%d+)%%", 10 },
@@ -499,7 +536,7 @@ local function TalentRankAdj(name)
 end
 
 local TreePoints
-do -- scoped: only TreePoints reads these (main chunk's 200-local cap, see CLAUDE.md)
+do -- scoped: only TreePoints reads these (main chunk's 200-local cap, see docs/engineering.md)
   -- Talent names per tree, from ForeverTalents' data (CC BY 4.0, Talents Forever).
   local TREES = {
     MAGE = {
@@ -536,6 +573,18 @@ do -- scoped: only TreePoints reads these (main chunk's 200-local cap, see CLAUD
       { "Improved Gouge","Remorseless Attacks","Malice","Ruthlessness","Improved Expose Armor","Improved Slice and Dice","Vigor","Blood Splatter","Lethality","Vile Poisons","Cold Blood","Improved Poisons","Relentless Strikes","Venom","Improved Kidney Shot","Seal Fate","Mutilate" },
       { "Coup de Grace","Efficient Strikes","Lightning Reflexes","Puncturing Wounds","Deflection","Precision","Improved Sprint","Endurance","Riposte","Composure","Improved Kick","Flawless Execution","Weapon Expertise","Aggression","Dual Wield Specialization","Blade Flurry","Hack and Slash","Flash of Steel","Adrenaline Rush" },
       { "Setup","Master of Deception","Opportunity","Dirty Deeds","Camouflage","Improved Ambush","Dirty Tricks","Initiative","Premeditation","Serrated Blades","Elusiveness","Ghostly Strike","Quick Getaway","Heightened Senses","Preparation","Hemorrhage","Boot Knife","Death Mark" },
+    },
+    -- ForeverDB talent calculator, client 1.60.1.71139 (Holy, Protection, Retribution)
+    PALADIN = {
+      { "Spiritual Focus","Divine Strength","Healing Light","Reverence","Improved Seals","Purifying Power","Divine Favor","Illumination","Holy Conduit","Divine Precision","Infusion of Light","Oath of Light","Consecrated Ground","Holy Shock","Boundless Light","Holy Power","Light's Vigil" },
+      { "Divine Intellect","Redoubt","Precision","Guardian's Favor","Sacred Duty","Templar's Bulwark","Improved Hammer of Justice","Shield Specialization","Toughness","Swift Judgement","Improved Righteous Fury","Anticipation","Stoicism","Holy Shield","Reckoning","Iron Creed","Shieldsworn" },
+      { "Deflection","Benediction","Improved Judgement","Conviction","Sanctified Judgement","Vindication","Unyielding Faith","Seal of Command","Pursuit of Justice","Eye for an Eye","Sacred Arbiter","Two-Handed Weapon Specialization","Turn Evil","Repentance","Vengeance","Champion of the Light","Unsealed Wrath" },
+    },
+    -- Forever's priest trees (client 1.60.1.71139 via ForeverDB's talent calculator): 1 Discipline, 2 Holy, 3 Shadow
+    PRIEST = {
+      { "Power in Light","Wand Specialization","Twin Disciplines","Silent Resolve","Holy Precision","Mental Strength","Martyrdom","Mental Agility","Inner Focus","Improved Power Word: Shield","Meditation","Improved Inner Fire","Improved Mana Burn","Soul Warding","Penance","Renewed Hope","Divine Aegis","Power Infusion" },
+      { "Twilight Focus","Improved Renew","Holy Specialization","Spell Warding","Divine Fury","Holy Nova","Blessed Recovery","Inspiration","Holy Reach","Improved Healing","Searing Light","Holy Binding","Litany of Light","Spirit of Redemption","Spiritual Guidance","Spiritual Healing","Prayer of Mending" },
+      { "Shadow Focus","Blackout","Spirit Tap","Improved Mind Blast","Improved Shadow Word: Pain","Shadow Reach","Improved Psychic Scream","Mind Flay","Improved Mind Flay","Dark Inspiration","Vampiric Embrace","Shadow Weaving","Silence","Devouring Contagion","Early Demise","Darkness","Shadowform" },
     },
   }
 
@@ -614,6 +663,15 @@ local function meleeBase(c, weaponTerm)
   return D, D / 100
 end
 
+local function ArmorDR(armor, attackerLevel)
+  if C_PaperDollInfo and C_PaperDollInfo.GetArmorEffectiveness then
+    local ok, v = pcall(C_PaperDollInfo.GetArmorEffectiveness, armor, attackerLevel)
+    if ok and type(v) == "number" then return v end
+  end
+  local K = (attackerLevel < 60) and (400 + 85 * attackerLevel) or (-22167.5 + 467.5 * attackerLevel)
+  return math.min(armor / (armor + K), 0.75)
+end
+
 local PROFILES = {}
 -- Combat measurements feed the weights through this (filled in by the Combat section below).
 -- For(key) returns what was measured for the context you gear for, or nil.
@@ -633,7 +691,7 @@ end
 
 -- Caps. Leveling: mobs your level miss 5% of swings and 4% of spells. Level 60 defaults
 -- are for raid bosses (level 63): 8% melee/ranged hit, 6.5% expertise (their dodge, from
--- behind), 17% spell hit. Change with /gm hitcap and /gm expcap.
+-- behind), 17% spell hit. Fixed by the game, so not a setting.
 local function MeleeCaps(level)
   if level >= 60 then return { hit = 8, exp = 6.5 } end
   return { hit = 5, exp = 5 }
@@ -719,7 +777,7 @@ local function EnhWeights(c, manaW, tank)
       local speed = 2.5
       if UnitAttackSpeed then
         local ok, v = pcall(UnitAttackSpeed, "player")
-        if ok and type(v) == "number" and v > 0 then speed = v end
+        if ok and not (issecretvalue and issecretvalue(v)) and type(v) == "number" and v > 0 then speed = v end
       end
       local ssHit = speed * ((c.wdps or 0) + (c.ap or 0) / 14)
       local perPct = (meas.perFight / c.cal.fightLen) * 0.01 * 0.5 * iss * 0.8 * ssHit * 14
@@ -748,598 +806,30 @@ local function EnhWeights(c, manaW, tank)
   return w, D
 end
 
-PROFILES.enhancement = {
-  name = "Enhancement", class = "SHAMAN", tree = 2, unit = "Attack Power",
-  weapons = "2h", icon = "Spell_Nature_LightningShield",
-  defaultCaps = MeleeCaps,
-  -- level 60: past the 8% melee cap, hit still helps your spells up to 17%
-  softHit = function(c)
-    if c.level < 60 then return nil end
-    local _, _, x = EnhWeights(c, 0, false)
-    return { extra = 9, factor = x.soft }
-  end,
-  other = function(c)
-    local _, _, x = EnhWeights(c, 0, false)
-    return x.spell, "Spells"
-  end,
-  agiCrit = 20, intCrit = 59.2,
-  weights = function(c, manaW) return EnhWeights(c, manaW, false) end,
-  intAP = function(c) return (1 + 0.02 * c.t("Ancestral Knowledge")) * c.t("Mental Dexterity") / 3 end,
-  intAPName = "Mental Dexterity",
-}
+-- The spec profiles live in Profiles/<key>.lua, which GearMeter.toc loads after this file.
+-- They reach PROFILES and the helpers above through the addon namespace. DB is assigned at
+-- ADDON_LOADED, after they load, so they get a read-through view of it.
+ns.PROFILES = PROFILES
+ns.ARMOR_W = ARMOR_W
+ns.CRIT_PER = CRIT_PER
+ns.CalHook = CalHook
+ns.CritMul = CritMul
+ns.EnhWeights = EnhWeights
+ns.KnowsSpell = KnowsSpell
+ns.MeleeCaps = MeleeCaps
+ns.Mix = Mix
+ns.RangedCaps = RangedCaps
+ns.SpellCaps = SpellCaps
+ns.SpellHitMul = SpellHitMul
+ns.Uptime = Uptime
+ns.casterBase = casterBase
+ns.meleeBase = meleeBase
+ns.ratingPer = ratingPer
+ns.ArmorDR = ArmorDR
+ns.DB = setmetatable({}, { __index = function(_, k) return DB[k] end })
 
-local TANK = {
-  esUse = 0.5,      -- Earth Shock cast on half its cooldowns (mana)
-  esThreat = 2,     -- Earth Shock threat = 2x its damage (Classic value; Forever: "high amount of threat")
-  esCoef = 0.386,   -- Earth Shock spell power coefficient (Forever data)
-  fnTargets = 3,    -- average pack size hit by Fire Nova
-  fnUse = 0.5,      -- Fire Nova on half its cooldowns
-  fnCoef = 0.143,   -- Fire Nova coefficient since Oct 15
-  lsUse = 0.5,      -- Lightning Shield orbs firing half the time (recasts, Water Shield swaps)
-  lsCoef = 0.33,    -- Lightning Shield coefficient (estimate, not published)
-  phys = 0.85,      -- share of damage taken that is physical (estimate)
-  mobLevels = 2,    -- mobs are this many levels above you (dungeon bosses)
-}
-
-local TankThreat
-do -- scoped: only TankThreat reads these (main chunk's 200-local cap, see CLAUDE.md)
-  -- Highest learned rank's base value at your level: { learn level, value }.
-  -- Values are Forever's level-60 tooltip numbers (Wowhead Forever data).
-  local function RankValue(tbl, L)
-    local v = 0
-    for _, r in ipairs(tbl) do if L >= r[1] then v = r[2] end end
-    return v
-  end
-  local EARTH_SHOCK = { {4,22},{8,40},{14,71},{24,135},{36,248},{48,391},{60,548} }
-  local FIRE_NOVA   = { {12,35},{22,58},{32,134},{42,207},{52,313} }
-  local LIGHT_SHIELD = { {8,13},{16,24},{24,40},{32,64},{40,96},{48,134},{56,178} }
-
-  -- Threat part of the tank score. Threat in AP units (14 AP = 1 damage per second),
-  -- x 1.3 from Spirit Weapons on everything (cancels out in the %).
-  -- Melee with Rockbiter + Earth Shock + Fire Nova + Lightning Shield.
-  function TankThreat(c, manaW)
-    local lsUp = Uptime(c, "Lightning Shield", TANK.lsUse)
-    local w, Dm = EnhWeights(c, manaW, true)
-    local L = c.level
-    local es = KnowsSpell("Earth Shock") and RankValue(EARTH_SHOCK, L) or 0
-    local fn = KnowsSpell("Fire Nova") and RankValue(FIRE_NOVA, L) or 0
-    local ls = KnowsSpell("Lightning Shield") and RankValue(LIGHT_SHIELD, L) or 0
-    local ils = 1 + 0.05 * c.t("Improved Lightning Shield")
-    local T = TANK
-    -- per-second threat, converted to AP units (x14)
-    local esCD = 6 - 0.2 * c.t("Reverberation")                  -- 5/5: 5 sec cooldown
-    local conc = 1 + 0.01 * c.t("Concussion")
-    es = es * conc
-    local esD = 14 * T.esThreat * es / esCD * T.esUse
-    local fnD = 14 * fn * T.fnTargets / 10 * T.fnUse
-    local lsD = 14 * ls * ils / 3.5 * lsUp
-    local spES = es > 0 and 14 * T.esThreat * T.esCoef * conc / esCD * T.esUse or 0
-    local spFN = fn > 0 and 14 * T.fnCoef * T.fnTargets / 10 * T.fnUse or 0
-    local spLS = ls > 0 and 14 * T.lsCoef * ils / 3.5 * lsUp or 0
-    local D = Dm + esD + fnD + lsD
-    local sp = spES + spFN + spLS
-    w.sp = sp
-    w.sp_Nature = spES + spLS
-    w.sp_Fire = spFN
-    -- Mental Quickness: Intellect as spell damage
-    w.int = w.int + 0.15 * c.t("Mental Quickness") * (1 + 0.02 * c.t("Ancestral Knowledge")) * sp
-    -- Forever unifies hit and crit: they also apply to the spell share of your threat
-    local spellD = D - Dm
-    w.hitp = w.hitp + spellD / 100
-    w.hitr = w.hitp / ratingPer(10, L)
-    w.expp = w.expp                                               -- expertise is melee only
-    w.critp = w.critp + spellD / 100 * 0.5                          -- spell crits: +50%
-    w.critr = w.critp / ratingPer(14, L)
-    -- Improved Stormstrike: each dodge or parry has a 50% (per rank) chance to reset
-    -- Stormstrike. Extra Stormstrikes per second per +1% avoidance, at ~0.5 enemy
-    -- swings per second, with Stormstrike on cooldown ~80% of the time.
-    local iss = c.t("Improved Stormstrike")
-    if iss > 0 and c.t("Stormstrike") > 0 then
-      local speed = 2.5
-      if UnitAttackSpeed then
-        local ok, v = pcall(UnitAttackSpeed, "player")
-        if ok and type(v) == "number" and v > 0 then speed = v end
-      end
-      local ssHit = speed * ((c.wdps or 0) + (c.ap or 0) / 14)      -- 100% weapon damage
-      -- Enemy swings per second: 0.5 is the model's guess, but if the avoidance counter has
-      -- seen real fights, use what actually swung at you. Killing things that die in three
-      -- hits is nothing like standing in melee, and this talent is worth what your exposure
-      -- says it is, not what a default assumes.
-      local swings = 0.5
-      local meas = c.cal and c.cal.avoid
-      if meas and meas.swings >= 50 and (c.cal.fightLen or 0) > 0 then
-        swings = Mix(0.5, meas.perFight / c.cal.fightLen, c.cal.b or 0)
-      end
-      local perPct = swings * 0.01 * 0.5 * iss * 0.8 * ssHit * 14    -- AP units per +1%
-      local parry = (c.parry or 0) > 0
-      w.dodgep = (w.dodgep or 0) + perPct
-      w.parryp = (w.parryp or 0) + (parry and perPct or 0)
-      w.dodger = (w.dodger or 0) + perPct / ratingPer(12, L)
-      w.parryr = (w.parryr or 0) + (parry and perPct / ratingPer(15, L) or 0)
-      w.agi = w.agi + perPct / 20
-      w.def = (w.def or 0) + perPct * 0.04 * (parry and 2 or 1)
-      w.defr = (w.defr or 0) + perPct * 0.04 * (parry and 2 or 1)
-    end
-    return w, D, { melee = Dm, es = esD, fn = fnD, ls = lsD }
-  end
-end
-
--- Survival part of the tank score: how much each stat raises your effective
--- health (damage you can take before dying, after armor and avoidance), as a
--- fraction. Uses your live health, armor, dodge, parry and block.
-local function ArmorDR(armor, attackerLevel)
-  if C_PaperDollInfo and C_PaperDollInfo.GetArmorEffectiveness then
-    local ok, v = pcall(C_PaperDollInfo.GetArmorEffectiveness, armor, attackerLevel)
-    if ok and type(v) == "number" then return v end
-  end
-  local K = (attackerLevel < 60) and (400 + 85 * attackerLevel) or (-22167.5 + 467.5 * attackerLevel)
-  return math.min(armor / (armor + K), 0.75)
-end
-local function TankSurvival(c)
-  local L = c.level
-  local T = TANK
-  local tough = 1 + 0.02 * c.t("Toughness")
-  local hpPerSta = 10
-  if UnitHPPerStamina then
-    local ok, v = pcall(UnitHPPerStamina, "player")
-    if ok and type(v) == "number" and v > 0 then hpPerSta = v end
-  end
-  local reinc = 1 + 0.04 * c.t("Improved Reincarnation")          -- +4% max health per rank
-  local staHP = hpPerSta * tough * reinc * (c.race == "Tauren" and 1.05 or 1)
-  local hp = math.max(c.hp or 0, 100)
-  local mob = L + T.mobLevels
-  local armor = math.max(c.armor or 0, 0)
-  local dr0, dr1 = ArmorDR(armor, mob), ArmorDR(armor + 100, mob)
-  local armorW = T.phys * (dr1 - dr0) / 100 / (1 - dr0)   -- +1 armor: fraction more effective health
-  local parry = (c.parry or 0) > 0
-  local avoid = math.min(((c.dodge or 0) + (c.parry or 0) + 5) / 100, 0.6)
-  local perPct = T.phys * 0.01 / (1 - avoid)               -- +1% dodge/parry
-  local avgHit = 20 + 5 * L                                 -- typical mob hit (estimate) for block value
-  local blockFrac = c.shield and math.min((c.blockValue or 0) / avgHit, 1) or 0
-  local s = {
-    sta = staHP / hp,
-    armor = armorW,
-    agi = 2 * armorW + perPct / 20,                         -- 2 armor + dodge (20 Agility per 1%)
-    dodgep = perPct,
-    parryp = parry and perPct or 0,
-    -- 1 defense = 0.04% dodge, miss, parry (if you can parry), block, and 0.04% fewer crits taken
-    -- crits taken count double: a crit is 2 hits at once, the spike that kills tanks
-    def = perPct * 0.04 * (2 + (parry and 1 or 0) + 2) + perPct * 0.04 * blockFrac,
-    blockp = perPct * blockFrac,
-    blockv = c.shield and ((c.block or 0) / 100) * T.phys / (1 - avoid) / avgHit or 0,
-  }
-  if c.shield then s.str = s.blockv / 20 end                -- 20 Strength = 1 block value
-  s.dodger = s.dodgep / ratingPer(12, L)
-  s.parryr = s.parryp / ratingPer(15, L)
-  s.blockr = s.blockp / ratingPer(5, L)
-  s.defr = s.def                                            -- Forever: 1 Defense Rating = 1 defense
-  return s, { hp = hp, mob = mob, dr = dr0, avoid = avoid, staHP = staHP, avgHit = avgHit, parry = parry }
-end
-
--- Tank score = threat share x (% more threat) + survival share x (% more effective
--- health), x 1000. So 10 score = 1% overall. /gm tank <survival %> sets the mix.
-PROFILES.enhtank = {
-  name = "Enhancement Tank", class = "SHAMAN", tree = 2, unit = "Attack Power",
-  weapons = "tank", tank = true, icon = "Spell_Nature_RockBiter", pctLabel = "overall",
-  threatParts = function(c)
-    local _, Dt, p = TankThreat(c, DB.manaCare * 2)
-    return { { "Melee (Rockbiter)", p.melee, "gold" }, { "Earth Shock", p.es, "teal" }, { "Fire Nova", p.fn, "orange" },
-      { "Lightning Shield", p.ls, "blue" } }, Dt,
-      "All of it x1.3 from Spirit Weapons. Spell power raises the spell parts; hit and crit help all of it."
-  end,
-  survival = function(c) return TankSurvival(c) end,
-  defaultCaps = { hit = 5, exp = 10 },  -- from the front mobs dodge (5%) and parry (5%)
-  agiCrit = 20, intCrit = 59.2,
-  weights = function(c, manaW)
-    local thr, Dt = TankThreat(c, manaW * 2)        -- mana is a tank's main limit
-    local surv = TankSurvival(c)
-    local a = math.max(0, math.min(100, DB.tankSurvival or 50)) / 100
-    local w = {}
-    for k, v in pairs(thr) do w[k] = (w[k] or 0) + (1 - a) * v / Dt * 1000 end
-    for k, v in pairs(surv) do w[k] = (w[k] or 0) + a * v * 1000 end
-    return w, 1000
-  end,
-  intAP = function(c) return (1 + 0.02 * c.t("Ancestral Knowledge")) * c.t("Mental Dexterity") / 3 end,
-  intAPName = "Mental Dexterity",
-}
-
-------------------------------------------------------------------------
--- Protection Warrior. Numbers checked against the wowsims/forever sim, the
--- wowsims-based stat weights (Pre-BiS, defense cap, 5/15/31) and MythicSim's
--- threat weights (0/20/31). See the Talents tab for what is assumed.
-------------------------------------------------------------------------
-local PROT = {
-  revAP = 0.575,      -- Revenge: 22.5% AP, with its threat modifier, per white-AP unit of threat
-  revBase = 623,      -- Revenge's base damage in the same units, at level 60
-  slamBV = 4.67,      -- Shield Slam: 2x block value every 6 sec, in the same units
-  sunderAP = 1.74,    -- Sunder Armor / Heroic Strike threat that scales with Attack Power
-  flat = { sunder = 1700, revenge = 1400, slam = 900, other = 800 },  -- flat ability threat at 60
-  hit = 0.0124, exp = 0.0248,  -- +1% hit; +1% expertise (takes 1% off dodge and 1% off parry)
-  blockUp = 0.7,      -- share of hits blocked with Shield Block kept up
-  avoid = 0.25,       -- avoidance vs the same effective health: sims value it low for a warrior
-  bossHit = 1700,     -- a level 60 boss hit after armor, for what block value saves
-  defEP = 15,         -- 1 defense below the crit cap = 15 Stamina (wowsims stat weights)
-}
-local function ProtThreat(c)
-  local L, P = c.level, PROT
-  local f = L / 60
-  local bv = c.shield and (c.blockTotal or c.blockValue or 0) or 0
-  local white = c.ap + 14 * c.wdps
-  local hasRev, hasSun = KnowsSpell("Revenge"), KnowsSpell("Sunder Armor")
-  local hasSlam = c.shield and c.t("Shield Slam") > 0
-  local rAP = hasRev and P.revAP * (1 + 0.2 * c.t("Improved Revenge")) or 0
-  local rev = hasRev and (rAP * c.ap + P.revBase * f) or 0
-  local slam = hasSlam and (P.slamBV * bv + 1003 + (L - 40) * 26) or 0
-  local sun = hasSun and P.sunderAP * c.ap or 0
-  local flat = f * ((hasSun and P.flat.sunder or 0) + (hasRev and P.flat.revenge or 0)
-    + (hasSlam and P.flat.slam or 0) + P.flat.other)
-  local U = white + rev + slam + sun + flat
-  local dmg = white + rev + slam
-  local apW = 1 + rAP + (hasSun and P.sunderAP or 0)
-  local critp = 0.01 * dmg * (1 + 0.1 * c.t("Impale")) * 1.4   -- crits also give rage and Deep Wounds
-  local hasteP = 0.01 * (white + 0.3 * (U - white))
-  local w = {
-    ap = apW, wdps = 14, blockv = hasSlam and P.slamBV or 0,
-    critp = critp, critr = critp / ratingPer(14, L), agi = critp / 20,
-    hitp = P.hit * U, hitr = P.hit * U / ratingPer(10, L),
-    expp = P.exp * U, expr = P.exp * U / ratingPer(10, L),
-    haster = hasteP / ratingPer(10, L),
-    int = 0, spi = 0, sp = 0, mp5 = 0,
-  }
-  w.str = 2 * apW + w.blockv / 20              -- 1 Strength = 2 AP; 20 Strength = 1 block value
-  return w, U, { white = white, rev = rev, slam = slam, sun = sun, flat = flat }
-end
-
-local function ProtSurvival(c)
-  local L, P = c.level, PROT
-  local hpPerSta = 10
-  if UnitHPPerStamina then
-    local ok, v = pcall(UnitHPPerStamina, "player")
-    if ok and type(v) == "number" and v > 0 then hpPerSta = v end
-  end
-  local staHP = hpPerSta * (c.race == "Tauren" and 1.05 or 1)
-  local hp = math.max(c.hp or 0, 100)
-  local mob = L + (L >= 60 and 3 or 2)
-  local armor = math.max(c.armor or 0, 0)
-  local dr0, dr1 = ArmorDR(armor, mob), ArmorDR(armor + 100, mob)
-  local phys = 0.9
-  local armorW = phys * (dr1 - dr0) / 100 / (1 - dr0)
-  local avoid = math.min(((c.dodge or 0) + (c.parry or 0) + 5) / 100, 0.6)
-  local perPct = P.avoid * phys * 0.01 / (1 - avoid)
-  local avgHit = (L >= 60) and P.bossHit or (20 + 5 * L)
-  local bv = c.shield and (c.blockTotal or c.blockValue or 0) or 0
-  local blockUp = Uptime(c, "Shield Block", P.blockUp)
-  local blocked = c.shield and math.min(1, math.max(blockUp, (c.block or 0) / 100)) or 0
-  local blockFrac = math.min(bv / avgHit, 1)
-  local s = {
-    sta = staHP / hp, armor = armorW,
-    agi = 2 * armorW + perPct / 20,
-    dodgep = perPct, parryp = perPct,
-    blockp = perPct * blockFrac * (1 - blockUp) * 2,       -- Shield Block already covers most hits
-    blockv = blocked * phys / avgHit,
-  }
-  if c.shield then s.str = s.blockv / 20 end
-  -- past the crit cap: 0.04% dodge, parry, miss and block per point
-  s.def = 0.04 * (3 * perPct + s.blockp)
-  s.dodger = s.dodgep / ratingPer(12, L)
-  s.parryr = s.parryp / ratingPer(15, L)
-  s.blockr = s.blockp / ratingPer(5, L)
-  s.defr = s.def
-  return s, { hp = hp, mob = mob, dr = dr0, avoid = avoid, staHP = staHP, avgHit = avgHit, parry = true }
-end
-
-PROFILES.protection = {
-  name = "Protection Warrior", class = "WARRIOR", tree = 3, unit = "Attack Power",
-  weapons = "tank", tank = true, mix = 45, icon = "Ability_Warrior_DefensiveStance", pctLabel = "overall",
-  -- level 60 bosses (63): 8% hit, 6.5% expertise takes dodge off the table. Leveling: 5% / 5%.
-  defaultCaps = function(level)
-    if level >= 60 then return { hit = 8, exp = 6.5, def = 440 } end
-    return { hit = 5, exp = 5, def = 0 }
-  end,
-  agiCrit = 20,
-  weights = function(c)
-    local thr, U = ProtThreat(c)
-    local surv = ProtSurvival(c)
-    local a = math.max(0, math.min(100, DB.tankSurvival or 45)) / 100
-    local w = {}
-    for k, v in pairs(thr) do w[k] = (w[k] or 0) + (1 - a) * v / U * 1000 end
-    for k, v in pairs(surv) do w[k] = (w[k] or 0) + a * v * 1000 end
-    -- below the defense cap bosses can crit you: each point is worth 15 Stamina (sim weights)
-    w.defcap = math.max(PROT.defEP * a * surv.sta * 1000, w.def)
-    return w, 1000
-  end,
-  threatParts = function(c)
-    local _, U, p = ProtThreat(c)
-    return { { "White hits", p.white, "gold" }, { "Revenge", p.rev, "teal" }, { "Shield Slam", p.slam, "orange" },
-      { "Sunder / Heroic Strike", p.sun, "blue" }, { "Flat ability threat", p.flat, "purple" } }, U,
-      "All of it x1.8 from Defensive Stance (and Defiance), which doesn't change what stats are worth. Flat ability threat doesn't grow with gear."
-  end,
-  survival = function(c) return ProtSurvival(c) end,
-}
-
-PROFILES.elemental = {
-  name = "Elemental", class = "SHAMAN", tree = 1, unit = "spell power",
-  weapons = "caster", icon = "Spell_Nature_Lightning",
-  defaultCaps = SpellCaps, spSchool = 4,
-  intCrit = 59.2,
-  weights = function(c, manaW)
-    local D, p = casterBase(c, 7)
-    local ef, ak, mq = c.t("Elemental Fury"), c.t("Ancestral Knowledge"), c.t("Mental Quickness")
-    local bonus = 0.5 * (1 + ef / 5)            -- Elemental Fury: +100% crit bonus at 5/5
-    local critPct = p * CritMul(bonus, c.crit) + manaW * 20       -- + Water Shield mana on crit
-    local hitPct = p * SpellHitMul(c)
-    local akMul = 1 + 0.02 * ak
-    return {
-      sp = 1, sp_Nature = 0.88, sp_Fire = 0.09, sp_Frost = 0.03,
-      int = akMul * (15 * manaW + critPct / 59.2 + 0.15 * mq),
-      spi = 0.175 * 20 * manaW + 0.05 + (c.t("Mindfulness") > 0 and 10 * manaW or 0),
-      mp5 = manaW * 36, sta = 0.1,
-      critp = critPct, critr = critPct / ratingPer(14, c.level),
-      hitp = hitPct, hitr = hitPct / ratingPer(10, c.level),
-      haster = p * 0.82 / ratingPer(10, c.level),
-      pierce = p * 0.185, armor = ARMOR_W * 0.5,
-      str = 0, agi = 0, ap = 0, wdps = 0, expp = 0, expr = 0,
-    }, D
-  end,
-  talentHit = function(c) return c.t("Tidal Focus") end,
-}
-
-------------------------------------------------------------------------
--- Healing (shaman). Written for an off-spec healer: it reads whatever talents
--- you actually have, so it works on Enhancement or Elemental points as well as
--- Restoration ones. Everything below is in "healing power" units: one cast heals
--- for the spell's own base divided by its share of your healing power, plus your
--- healing power. A spell's share is its cast time / 3.5, so Healing Wave's is
--- about 0.86 (Forever keeps the Classic formula).
-local HealParts
-do -- scoped: only HealParts reads these (main chunk's 200-local cap, see CLAUDE.md)
-  -- { level learned, base healing, share of healing power, mana }
-  local HEAL_WAVE = { {1,42,0.429,25}, {6,76,0.571,45}, {12,139,0.714,80}, {18,268,0.857,155},
-    {24,356,0.857,200}, {32,501,0.857,265}, {40,705,0.857,340}, {48,996,0.857,440},
-    {56,1366,0.857,560}, {60,1615,0.857,620} }
-  local function HealSpell(c)
-    local base, coef, mana = 42, 0.429, 25
-    for _, r in ipairs(HEAL_WAVE) do
-      if c.level >= r[1] then base, coef, mana = r[2], r[3], r[4] end
-    end
-    return base, coef, mana
-  end
-
-  function HealParts(c)
-    local base, coef = HealSpell(c)
-    local mul = (1 + 0.02 * c.t("Purification")) * (1 + 0.06 * c.t("Healing Way"))
-    local own = base * mul / coef
-    local D = own + math.max(c.heal or 0, 0)
-    return D, own
-  end
-end
-
-PROFILES.healing = {
-  name = "Healing", class = "SHAMAN", tree = 3, unit = "spell power",
-  weapons = "caster", icon = "Spell_Nature_MagicImmunity",
-  pctLabel = "healing", healing = true,
-  defaultCaps = function() return { hit = 0, exp = 0 } end,
-  spSchool = 4, intCrit = 59.2,
-  healParts = HealParts,
-  weights = function(c, manaW)
-    local D = HealParts(c)
-    local p = D / 100
-    -- healing that doesn't grow with your gear (totems, Water Shield) makes healing power worth less
-    local scales = (c.cal and c.cal.healScales) or 1
-    local mq, ak = c.t("Mental Quickness"), c.t("Ancestral Knowledge")
-    -- heals crit for 150%; Tidal Mastery adds crit on heals only
-    local critPct = p * CritMul(0.5, (c.crit or 0) + c.t("Tidal Mastery"))
-    local w = {
-      heal = scales, sp = 0, sp_Nature = 0, sp_Fire = 0, sp_Frost = 0,
-      -- Mental Quickness turns 15% of Intellect per rank into healing power
-      int = (1 + 0.02 * ak) * (0.15 * mq + critPct / 59.2 + 18 * manaW),
-      spi = 0.175 * 25 * manaW + 0.05 + (c.t("Mindfulness") > 0 and 12 * manaW or 0),
-      mp5 = manaW * 45,
-      critp = critPct, critr = critPct / ratingPer(14, c.level),
-      haster = p * 0.5 / ratingPer(10, c.level),
-      sta = 0.3, armor = ARMOR_W * 0.5,
-      str = 0, agi = 0, ap = 0, wdps = 0, hitp = 0, hitr = 0, expp = 0, expr = 0, pierce = 0,
-    }
-    -- same scale as the tank profiles: 10 score = 1% more healing
-    for k, v in pairs(w) do w[k] = v / D * 1000 end
-    return w, 1000
-  end,
-}
-
-PROFILES.feral = {
-  name = "Feral (Cat)", class = "DRUID", tree = 2, unit = "Attack Power",
-  weapons = "any", icon = "Ability_Racial_BearForm",
-  defaultCaps = MeleeCaps,
-  other = function() return 0.22, "Bleeds and ability base damage" end,
-  agiCrit = 20, agiAP = 1, intCrit = 60,
-  weights = function(c, manaW)
-    local D, p = meleeBase(c, c.wdps)
-    -- about 22% of a cat's damage (bleeds, ability base damage) doesn't grow with Attack Power
-    D = D / 0.78; p = D / 100
-    local ni, hotw = c.t("Natural Instinct"), c.t("Heart of the Wild")
-    local critPct = p * CritMul(1 + 0.1 * ni, c.crit)   -- Natural Instinct: +20% crit bonus at 2/2
-    local hitPct = p * 0.52                             -- most of a missed ability's energy comes back
-    return {
-      str = 2 * (1 + 0.04 * hotw), ap = 1,
-      agi = 1 + critPct / 20 + 2 * ARMOR_W,
-      int = 15 * manaW * 0.3, spi = 0.02, mp5 = manaW * 8,
-      sta = 0.15, wdps = 14,
-      critp = critPct, critr = critPct / ratingPer(14, c.level),
-      hitp = hitPct, hitr = hitPct / ratingPer(10, c.level),
-      expp = hitPct * 0.97, expr = hitPct * 0.97 / ratingPer(10, c.level),
-      haster = p * 0.42 / ratingPer(10, c.level),
-      sp = 0, pierce = 0, armor = ARMOR_W * 2,
-    }, D
-  end,
-  strMul = function(c) return 1 + 0.04 * c.t("Heart of the Wild") end,
-}
-
-local function warlockWeights(c, manaW, kind)
-  local D, p = casterBase(c, kind == "affliction" and 6 or 7)
-  local pandemic, ruin = c.t("Pandemic"), c.t("Ruin")
-  local bonus
-  if kind == "affliction" then
-    bonus = 0.5 * (1 + pandemic / 3)           -- DoTs can crit in Forever; Pandemic +100% at 3/3
-  else
-    bonus = 0.5 * (1 + ruin / 5)               -- Ruin: +100% at 5/5
-  end
-  local critPct = p * CritMul(bonus, c.crit)
-  if kind ~= "affliction" then critPct = critPct * (1 + 0.04 * c.t("Improved Shadow Bolt")) end  -- crits also put up the Shadow debuff
-  -- a missed DoT is recast and costs one cast, not its whole damage
-  local hitPct = p * SpellHitMul(c) * (kind == "affliction" and 0.45 or 1)
-  local manaMul = 1 + 0.05 * c.t("Fel Vitality")
-  local lt = 1 + 0.1 * c.t("Improved Life Tap")
-  -- share of damage by school: Affliction is mostly Shadow but Immolate is Fire;
-  -- Destruction is mostly Fire with some Shadow (Shadow Bolt, Shadowburn)
-  -- Destruction: Shadow Bolt build unless you took Incinerate (the Fire build)
-  local fireBuild = kind ~= "affliction" and c.t("Incinerate") > 0
-  local affFire = (c.level >= 60) and 0 or 0.15      -- Immolate while leveling; none in the level 60 rotation
-  local sh = kind == "affliction" and (1 - affFire) or (fireBuild and 0.35 or 0.78)
-  local fi = kind == "affliction" and affFire or (fireBuild and 0.65 or 0.22)
-  return {
-    sp = 1, sp_Shadow = sh, sp_Fire = fi,
-    int = 15 * manaW * manaMul + critPct / 60.6,
-    spi = 10 * manaW * lt + 0.05,
-    sta = 0.2 * (1 + 0.03 * c.t("Demonic Embrace")),
-    mp5 = manaW * 36,
-    critp = critPct, critr = critPct / ratingPer(14, c.level),
-    hitp = hitPct, hitr = hitPct / ratingPer(10, c.level),
-    haster = p * (kind == "affliction" and 0.25 or (fireBuild and 0.85 or 0.7)) / ratingPer(10, c.level),
-    pierce = p * 0.185, armor = ARMOR_W * 0.5,
-    wanddps = c.level < 60 and 0.6 or 0.2,
-    str = 0, agi = 0, ap = 0, wdps = 0, expp = 0, expr = 0,
-  }, D
-end
-
-PROFILES.affliction = {
-  name = "Affliction", class = "WARLOCK", tree = 1, unit = "spell power",
-  weapons = "caster", icon = "Spell_Shadow_DeathCoil",
-  defaultCaps = SpellCaps, spSchool = 6, intCrit = 60.6,
-  weights = function(c, m) return warlockWeights(c, m, "affliction") end,
-  talentHit = function(c) return c.t("Suppression") end,
-}
-
-PROFILES.destruction = {
-  name = "Destruction", class = "WARLOCK", tree = 3, unit = "spell power",
-  weapons = "caster", icon = "Spell_Shadow_RainOfFire",
-  defaultCaps = SpellCaps, spSchool = 3, intCrit = 60.6,
-  weights = function(c, m) return warlockWeights(c, m, "destruction") end,
-  talentHit = function(c) return c.t("Suppression") end,
-}
-
--- Fire Mage. Checked against MythicSim (16/32/3) and SixtySim's Fire weights.
-PROFILES.fire = {
-  name = "Fire Mage", class = "MAGE", tree = 2, unit = "spell power",
-  weapons = "caster", icon = "Spell_Fire_FireBolt02",
-  defaultCaps = SpellCaps, spSchool = 3, intCrit = 59.5,
-  weights = function(c, manaW)
-    local D, p = casterBase(c, 7)
-    local ignite = 0.08 * c.t("Ignite")                  -- 40% of the crit's damage at 5/5
-    local bonus = 0.5 + 1.5 * ignite                     -- a Fire crit hits for 150%, then burns
-    -- the model assumes Heating Up is up about half the time; measured uptime replaces that
-    local heat = 1 + 0.05 * c.t("Heating Up") * (Uptime(c, "Heating Up", 0.5) / 0.5)
-    local fireCrit = c.crit or 0                         -- your sheet crit for Fire already includes Critical Mass
-    local critPct = p * CritMul(bonus, fireCrit) * heat + manaW * 10 * c.t("Master of Elements")
-    -- a miss also loses its Ignite and its Heating Up stack
-    local hitPct = p * SpellHitMul(c) * (1 + 0.1 * c.t("Ignite") / 5 + 0.05 * c.t("Heating Up"))
-    local blast = c.t("Arcane Blast") > 0 and 0.12 or 0  -- one Arcane Blast stack kept up: 12% of Intellect
-    local intMul = 1 + 0.02 * c.t("Arcane Mind")
-    return {
-      sp = 1, sp_Fire = 0.92, sp_Arcane = (blast > 0) and 0.08 or 0.02, sp_Frost = 0,
-      int = intMul * (15 * manaW + critPct / 59.5 + blast),
-      spi = 0.175 * 20 * manaW * 0.5 + 0.05, mp5 = manaW * 36, sta = 0.1,
-      critp = critPct, critr = critPct / ratingPer(14, c.level),
-      hitp = hitPct, hitr = hitPct / ratingPer(10, c.level),
-      haster = p * 0.7 / ratingPer(10, c.level),         -- faster casts, but mana runs out sooner
-      pierce = p * 0.185, armor = ARMOR_W * 0.5,
-      wanddps = c.level < 60 and 0.4 or 0.1,
-      str = 0, agi = 0, ap = 0, wdps = 0, expp = 0, expr = 0,
-    }, D
-  end,
-  talentHit = function(c) return 2 * c.t("Precision") end,
-}
-
-PROFILES.combat = {
-  name = "Combat", class = "ROGUE", tree = 2, unit = "Attack Power",
-  weapons = "dual", icon = "Ability_BackStab",
-  defaultCaps = MeleeCaps,
-  agiCrit = 29, agiAP = 1,
-  weights = function(c, manaW)
-    local dws = c.t("Dual Wield Specialization")
-    local ohMul = 0.5 * (1 + 0.25 * dws)        -- off-hand: 50% damage, +50% at 2/2
-    local D, p = meleeBase(c, c.wdps + c.ohdps * ohMul)
-    -- about three quarters of a rogue's damage can crit for double; Lethality raises ability crits
-    local critPct = p * 0.74 * CritMul(1 + 0.1 * c.t("Lethality") * 0.6, c.crit)
-    local hitPct = p * 0.75
-    local expPct = p * 0.92
-    return {
-      str = 1, ap = 1,
-      agi = 1 + critPct / 29 + 2 * ARMOR_W,
-      sta = 0.15, wdps = 16, ohdps = 14 * ohMul,
-      critp = critPct, critr = critPct / ratingPer(14, c.level),
-      hitp = hitPct, hitr = hitPct / ratingPer(10, c.level),
-      expp = expPct, expr = expPct / ratingPer(10, c.level),
-      haster = p * 0.52 / ratingPer(10, c.level),
-      int = 0, spi = 0.02, mp5 = 0, sp = 0, pierce = 0, armor = ARMOR_W,
-    }, D
-  end,
-  talentHit = function(c) return c.t("Precision") end,
-  talentExp = function(c) return c.t("Weapon Expertise") end,
-  softHit = { extra = 19, factor = 0.4 },       -- dual-wield white hits miss more
-}
-
-PROFILES.beastmastery = {
-  name = "Beast Mastery", class = "HUNTER", tree = 1, unit = "ranged Attack Power",
-  weapons = "hunter", icon = "Ability_Hunter_BeastTaming",
-  defaultCaps = RangedCaps,
-  agiCrit = 53, agiAP = 2, apLabel = "RAP", intCrit = 60,
-  -- Model: your damage = your shots + your pet. In Forever the pet gets 10% of your
-  -- Attack Power and 100% of your crit chance (not your hit).
-  petShare = function(c)
-    if c.t("Lone Wolf") > 0 then return 0 end
-    -- hunters get their pet at level 10 (Tame Beast quest)
-    if c.level < 10 or not (KnowsSpell("Call Pet") or KnowsSpell("Tame Beast")) then return 0 end
-    local petMul = (1 + 0.03 * c.t("Unleashed Fury")) * (c.race == "Orc" and 1.05 or 1)
-      * (c.t("Bestial Wrath") > 0 and 1.075 or 1) * (1 + 0.012 * c.t("Frenzy"))
-    local huntMul = 1 + 0.01 * c.t("Ranged Weapon Specialization")
-    return 0.4 * petMul / (0.4 * petMul + 0.6 * huntMul)
-  end,
-  weights = function(c, manaW)
-    local prof = PROFILES.beastmastery
-    local s = prof.petShare(c)
-    if c.cal and c.cal.pet and s > 0 then s = math.max(0, math.min(0.8, Mix(s, c.cal.pet, c.cal.b))) end
-    local Dh = math.max(c.rap + 14 * (c.rdps + c.ammodps), 50)
-    -- fraction of total damage per 1 RAP: your shots + 10% of it for the pet
-    -- (pet damage base assumed ~0.8x yours)
-    local u = ((1 - s) + s * 0.1 / 0.8) / Dh
-    local function pct(frac) return 0.01 * frac / u end
-    local lr = 1 + 0.03 * c.t("Lightning Reflexes")
-    local critMult = (1 - s) * (1 + 0.024 * c.t("Mortal Shots")) + s * (1 + 0.1 * c.t("Frenzy"))
-    local critPct = pct(critMult)
-    local hitPct = pct((1 - s) * 1.02)
-    local rdpsW = 14 * (1 - s) / Dh / u
-    local bd = c.t("Bestial Discipline")
-    return {
-      rap = 1, ap = 1,
-      agi = 2 * lr + critPct / 53 * lr + 2 * ARMOR_W,
-      str = 0.02,
-      int = 15 * manaW + 0.2 * c.t("Careful Aim"),
-      critp = critPct, critr = critPct / ratingPer(14, c.level),
-      hitp = hitPct, hitr = hitPct / ratingPer(10, c.level),
-      haster = pct((1 - s) * 0.6) / ratingPer(10, c.level),
-      rangeddps = rdpsW, ammodps = rdpsW,
-      mp5 = manaW * 36, spi = 0.175 * 20 * manaW + 0.05 + 5 * manaW * bd,
-      sta = 0.15, armor = ARMOR_W,
-      wdps = 0, ohdps = 0, sp = 0, pierce = 0, expp = 0, expr = 0,
-    }, 1 / u
-  end,
-  intAP = function(c) return 0.2 * c.t("Careful Aim") end,
-  intAPName = "Careful Aim",
-  talentHit = function(c) return c.t("Surefooted") end,
-}
-
-for k, p in pairs(PROFILES) do p.key = k end
-local ORDER = { "enhancement", "enhtank", "healing", "protection", "elemental", "feral", "affliction", "destruction", "combat", "beastmastery", "fire" }
+setmetatable(PROFILES, { __newindex = function(t, k, p) p.key = k; rawset(t, k, p) end })
+local ORDER = { "enhancement", "enhtank", "healing", "protection", "fury", "arms", "elemental", "balance", "feral", "bear", "affliction", "demonology", "destruction", "assassination", "combat", "subtlety", "beastmastery", "survival", "arcane", "fire", "frost", "discipline", "holypriest", "shadow", "holypaladin", "retribution", "protpaladin", "restodruid" }
 
 local function CharKey()
   return (UnitName("player") or "?") .. "-" .. (GetRealmName and GetRealmName() or "?")
@@ -1355,17 +845,61 @@ local function ShieldEquipped()
 end
 
 local ActiveProfile
-do -- scoped: only ActiveProfile reads these (main chunk's 200-local cap, see CLAUDE.md)
+do -- scoped: only ActiveProfile reads these (main chunk's 200-local cap, see docs/engineering.md)
   -- class -> tree index -> profile key (most points decides)
   local AUTO = {
     SHAMAN  = { "elemental", "enhancement", "healing" },
-    DRUID   = { "feral", "feral", "feral" },
-    WARLOCK = { "affliction", "affliction", "destruction" },
-    ROGUE   = { "combat", "combat", "combat" },
-    HUNTER  = { "beastmastery", "beastmastery", "beastmastery" },
-    WARRIOR = { false, false, "protection" },   -- Arms and Fury have no profile yet
-    MAGE    = { false, "fire", false },         -- Arcane and Frost have no profile yet
+    DRUID   = { "balance", "feral", "restodruid" },
+    WARLOCK = { "affliction", "demonology", "destruction" },
+    ROGUE   = { "assassination", "combat", "subtlety" },
+    HUNTER  = { "beastmastery", "beastmastery", "survival" },   -- Marksmanship has no profile yet
+    WARRIOR = { "arms", "fury", "protection" },
+    MAGE    = { "arcane", "fire", "frost" },
+    PALADIN = { "holypaladin", "protpaladin", "retribution" },
+    PRIEST  = { "discipline", "holypriest", "shadow" },
   }
+
+  -- Equipped gear leans healer: healing + Intellect + mp5 outweigh AP + Strength +
+  -- Agility. "damage and healing" items count once (as healing). Ties go melee.
+  local function HealGeared()
+    local heal, melee = 0, 0
+    for s = 1, 18 do
+      local l = GetInventoryItemLink("player", s)
+      local st = l and ParseItem(l)
+      if st then
+        heal = heal + (st.heal or 0) + (st.int or 0) + 4 * (st.mp5 or 0)
+        melee = melee + (st.ap or 0) + (st.str or 0) + (st.agi or 0)
+      end
+    end
+    return heal > melee
+  end
+
+  -- A Feral druid tanks in Bear Form. The form last seen, per character: Bear Form makes
+  -- it the bear profile, Cat Form the cat one; caster or travel form keeps the last (you
+  -- look at gear in town out of form). Saved, so a /reload doesn't flip it.
+  local function BearSeen()
+    DB.bearForm = DB.bearForm or {}
+    local ck, f = CharKey(), PROFILES.bear.Form()
+    if f == "bear" then DB.bearForm[ck] = true elseif f == "cat" then DB.bearForm[ck] = nil end
+    return DB.bearForm[ck] == true
+  end
+
+  -- Righteous Fury, as last seen: in combat the game can hide buffs (HasBuff gives nil),
+  -- and the profile must not flip mid-fight because of that
+  -- A change flips the profile, so the cached bag marks and pane numbers are redone (after
+  -- this call returns: the refresh itself asks ActiveProfile again).
+  local rfSeen = false
+  local function RighteousFury()
+    local has = CalHook.HasBuff and CalHook.HasBuff("player", "Righteous Fury")
+    if has ~= nil and has ~= rfSeen then
+      rfSeen = has
+      local inv = CalHook.Invalidate
+      if inv then
+        if C_Timer and C_Timer.After then C_Timer.After(0, inv) else pcall(inv) end
+      end
+    end
+    return rfSeen
+  end
 
   function ActiveProfile()
     local _, class = UnitClass("player")
@@ -1378,25 +912,36 @@ do -- scoped: only ActiveProfile reads these (main chunk's 200-local cap, see CL
     for i = 2, 3 do if pts[i] > pts[best] then best = i end end
     if pts[best] == 0 then
       -- no talents yet: pick the class's main damage profile
-      best = (class == "SHAMAN" and 2) or (class == "WARLOCK" and 1) or (class == "HUNTER" and 1) or 2
+      -- (a priest levels by dealing damage: Shadow;
+      -- a paladin under 10 melees with Seal of Righteousness: Retribution;
+      -- a druid has no Cat Form before 20 and levels on Wrath: Balance)
+      best = (class == "SHAMAN" and 2) or (class == "WARLOCK" and 1) or (class == "HUNTER" and 1)
+        or (class == "PRIEST" and 3) or (class == "PALADIN" and 3) or (class == "DRUID" and 1) or 2
     end
     local key = map[best]
     -- a warrior with a shield on is tanking, whatever the talents say
     if class == "WARRIOR" and ShieldEquipped() then key = "protection" end
+    -- a paladin with a shield and Righteous Fury on is tanking, whatever the talents say.
+    -- The shield alone doesn't say it: Holy paladins wear one too (as shamans, #119).
+    if class == "PALADIN" and key ~= "protpaladin" and ShieldEquipped() and RighteousFury() then key = "protpaladin" end
     if not key then return nil end
-    -- Enhancement with a shield equipped = tanking
-    if key == "enhancement" and ShieldEquipped() then key = "enhtank" end
+    -- Enhancement with a shield equipped = tanking, unless the gear is healing gear:
+    -- shamans heal with a shield too, so the shield alone doesn't say which (#119)
+    if key == "enhancement" and ShieldEquipped() then key = HealGeared() and "healing" or "enhtank" end
+    -- Heart of the Wild is Restoration tier 1: a leveling cat or bear can have most points there.
+    -- Under 31 points in Restoration, only with healing gear on (#232); else the class's Feral profile
+    if key == "restodruid" and pts[3] < 31 and not HealGeared() then key = map[2] end
+    -- a Feral druid (or that leveling cat/bear) in Bear Form is tanking
+    if class == "DRUID" and key == "feral" and BearSeen() then key = "bear" end
     return key, PROFILES[key], false
   end
 end
 
 local function Caps(key, prof)
-  DB.caps[key] = DB.caps[key] or {}
-  local cap = DB.caps[key]
   local d = prof.defaultCaps
   if type(d) == "function" then d = d(UnitLevel("player") or 60) end
   if prof.tank and prof.class == "SHAMAN" and (UnitLevel("player") or 0) >= 60 then d = { hit = 8, exp = 6.5 } end
-  return cap.hit or d.hit, cap.exp or d.exp, cap.def or d.def or 0
+  return d.hit, d.exp, d.def or 0
 end
 
 ------------------------------------------------------------------------
@@ -1413,8 +958,23 @@ local Sets = {}
 do
   local SET_HINT = {
     healing    = { "heal", "resto", "holy" },
+    holypaladin = { "heal", "holy" },
+    restodruid = { "heal", "resto" },
+    retribution = { "ret", "dps", "damage", "dmg" },
+    balance    = { "balance", "boomkin", "moonkin", "dps", "damage", "dmg" },
+    holypriest = { "heal", "holy" },
+    discipline = { "heal", "disc", "shield" },
+    -- before the name's "priest", which would also match a set called "Priest heal"
+    shadow     = { "shadow", "dps", "damage", "dmg" },
     enhtank    = { "tank", "prot", "def", "shield" },
     protection = { "tank", "prot", "def", "shield" },
+    protpaladin = { "tank", "prot", "def", "shield" },
+    -- before the name's "warrior", which would also match a set called "Warrior tank"
+    fury       = { "fury", "dps", "damage", "dmg" },
+    bear       = { "tank", "bear", "def" },
+    assassination = { "assa", "mutilate", "dps", "damage", "dmg" },
+    subtlety   = { "sub", "hemo", "dps", "damage", "dmg" },
+    arms       = { "arms", "dps", "damage", "dmg" },
   }
   local DMG_HINT = { "dps", "damage", "dmg" }
   -- item IDs from a set that the client had not loaded yet. GET_ITEM_INFO_RECEIVED fires
@@ -1703,13 +1263,14 @@ local function GetChar(prof, gear)
   if not c.defense then c.defense = 5 * c.level + gearDef + 4 * c.t("Anticipation") end
   if c.shield and not c.blockTotal then
     local str = num("str", UnitStat and select(2, UnitStat("player", 1)) or 0)
-    c.blockTotal = c.blockValue + gearBV + (prof.class == "WARRIOR" and (str or 0) / 20 or 0)
+    -- Strength adds block value for warriors and paladins (20 Strength = 1)
+    c.blockTotal = c.blockValue + gearBV + ((prof.class == "WARRIOR" or prof.class == "PALADIN") and (str or 0) / 20 or 0)
   end
   return c
 end
 
 local Weights
-do -- scoped: only Weights reads these (main chunk's 200-local cap, see CLAUDE.md)
+do -- scoped: only Weights reads these (main chunk's 200-local cap, see docs/engineering.md)
   local MAGIC = { "Nature", "Fire", "Frost", "Shadow", "Arcane" }
   function Weights(key, prof, c)
     local cal = c.cal
@@ -1724,10 +1285,12 @@ do -- scoped: only Weights reads these (main chunk's 200-local cap, see CLAUDE.m
       if manaAuto then
         notes[#notes + 1] = { "How much mana limits you", DB.manaCare / 0.03, cal.care / 0.03, manaW / 0.03 }
       end
-      for _, b in ipairs({ { "Shield Block", 0.7 }, { "Flurry", 0.6 }, { "Heating Up", 0.5 }, { "Lightning Shield", 0.5 } }) do
+      for _, b in ipairs({ { "Shield Block", 0.7 }, { "Holy Shield", 0.75 }, { "Flurry", 0.6 }, { "Heating Up", 0.5 }, { "Fingers of Frost", 0.15 }, { "Lightning Shield", 0.5 } }) do
         local u = cal.buffs and cal.buffs[b[1]]
-        if u and math.abs(u - b[2]) >= 0.05 then
-          notes[#notes + 1] = { b[1] .. " up", b[2], u, Mix(b[2], u, cal.b or 0) }
+        -- a profile that works out its own uptime (Fury's Flurry follows crit) reports it as x.<name>
+        local model = (b[1] == "Flurry" and x and x.flurry) or b[2]
+        if u and math.abs(u - model) >= 0.05 then
+          notes[#notes + 1] = { b[1] .. " up", model, u, Mix(model, u, cal.b or 0) }
         end
       end
       if cal.healScales and prof.healing and cal.healScales < 0.995 then
@@ -1746,10 +1309,12 @@ do -- scoped: only Weights reads these (main chunk's 200-local cap, see CLAUDE.m
         end
       end
       -- a warlock's demon: its damage doesn't grow with your gear, so every item is a smaller % of the total
+      -- (a profile that prices its demon itself, petInD, blends the measured share into its own mix)
       if prof.class == "WARLOCK" and cal.pet and cal.pet > 0.005 then
-        local used = Mix(0, cal.pet, cal.b)
-        D = D / (1 - math.min(used, 0.8))
-        notes[#notes + 1] = { "Demon's share of your damage", 0, cal.pet, used }
+        local model = (prof.petInD and x and x.pet) or 0
+        local used = Mix(model, cal.pet, cal.b)
+        if not prof.petInD then D = D / (1 - math.min(used, 0.8)) end
+        notes[#notes + 1] = { "Demon's share of your damage", model, cal.pet, used }
       end
       if x and x.model and cal.spell then notes[#notes + 1] = { "Spells' share of your damage", x.model, cal.spell, x.spell } end
       if prof.petShare and cal.pet then
@@ -1768,7 +1333,7 @@ end
 ------------------------------------------------------------------------
 -- Valuing an item in a slot
 ------------------------------------------------------------------------
-local SKIP = { _proc = true, _raw = true, _req = true, _cond = true, hitp = true, hitr = true, expp = true, expr = true }
+local SKIP = { _proc = true, _raw = true, _req = true, _cond = true, _classes = true, hitp = true, hitr = true, expp = true, expr = true }
 
 local function CappedGain(itemPct, wornPct, nowPct, cap)
   local rest = nowPct - wornPct
@@ -1820,6 +1385,13 @@ local function ItemValue(st, worn, c, w, prof, slot, hitCap, expCap)
 end
 
 -- what a stat difference does, e.g. "+4 Agility (+0.20% crit)"
+-- tonumber() that refuses inf/nan (some clients parse them), so they never get saved
+local function FiniteNum(v)
+  local n = tonumber(v)
+  if n == nil or n ~= n or n == math.huge or n == -math.huge then return nil end
+  return n
+end
+
 local function Describe(k, a, b, c, prof)
   local function diff(key) return (a[key] or 0) - (b[key] or 0) end
   local L = c.level
@@ -1831,18 +1403,20 @@ local function Describe(k, a, b, c, prof)
     if prof.weapons == "hunter" then return string.format("%+.1f weapon DPS", n) end
     return string.format("%+.1f weapon DPS", n)
   elseif k == "str" then
-    local ap = n * (prof.unit == "Attack Power" and (PROFILES.combat == prof and 1 or 2 * (prof.strMul and prof.strMul(c) or 1)) or 0)
+    local ap = n * (prof.unit == "Attack Power" and (prof.class == "ROGUE" and 1 or 2 * (prof.strMul and prof.strMul(c) or 1)) or 0)
     if ap ~= 0 then return string.format("%+d Strength (%+d AP)", n, math.floor(ap + 0.5)) end
     return string.format("%+d Strength", n)
   elseif k == "agi" then
     local parts = {}
     if prof.agiAP then parts[#parts + 1] = string.format("%+d %s", math.floor(n * prof.agiAP + 0.5), prof.apLabel or "AP") end
+    if prof.agiRAP then parts[#parts + 1] = string.format("%+d ranged AP", math.floor(n * prof.agiRAP + 0.5)) end
     if prof.agiCrit then parts[#parts + 1] = string.format("%+.2f%% crit", n / prof.agiCrit) end
     if #parts > 0 then return string.format("%+d Agility (%s)", n, table.concat(parts, ", ")) end
     return string.format("%+d Agility", n)
   elseif k == "int" then
     local parts = {}
-    if prof.intAP and prof.intAP(c) > 0 then parts[#parts + 1] = string.format("%+d %s", math.floor(n * prof.intAP(c) + 0.5), prof.apLabel or "AP") end
+    if prof.intAP and prof.intAP(c) > 0 then parts[#parts + 1] = string.format("%+d %s", math.floor(n * prof.intAP(c) + 0.5), prof.intAPLabel or prof.apLabel or "AP") end
+    if prof.intSP and prof.intSP(c) > 0 then parts[#parts + 1] = string.format("%+d spell damage", math.floor(n * prof.intSP(c) + 0.5)) end
     parts[#parts + 1] = string.format("%+d mana", n * 15)
     if prof.intCrit and prof.unit == "spell power" then parts[#parts + 1] = string.format("%+.2f%% spell crit", n / prof.intCrit) end
     return string.format("%+d Intellect (%s)", n, table.concat(parts, ", "))
@@ -1853,20 +1427,25 @@ local function Describe(k, a, b, c, prof)
   elseif k == "exp" then return string.format("%+.2f%% expertise (counted up to cap)", ItemExpPct(a, L) - ItemExpPct(b, L))
   elseif k == "ap" then return string.format("%+d Attack Power", n)
   elseif k == "sp" then return string.format("%+d spell damage", n)
+  elseif k == "heal" then return string.format("%+d healing", n)
   elseif k == "sta" then return string.format("%+d Stamina", n)
   elseif k == "spi" then return string.format("%+d Spirit", n)
   elseif k == "mp5" then return string.format("%+d mana per 5", n)
   elseif k == "armor" then return string.format("%+d armor", n)
   elseif k == "pierce" then return string.format("%+d spell pierce", n)
-  elseif k == "dodgep" then return string.format("%+d%% dodge", n)
-  elseif k == "parryp" then return string.format("%+d%% parry", n)
-  elseif k == "blockp" then return string.format("%+d%% block", n)
+  elseif k == "dodgep" then return string.format("%+.1f%% dodge", n)
+  elseif k == "parryp" then return string.format("%+.1f%% parry", n)
+  elseif k == "blockp" then return string.format("%+.1f%% block", n)
   elseif k == "blockv" then return string.format("%+d block value", n)
   elseif k == "def" then return string.format("%+d defense", n)
   elseif k == "dodger" then return string.format("%+d dodge rating (%+.2f%% dodge)", n, n / ratingPer(12, L))
   elseif k == "parryr" then return string.format("%+d parry rating (%+.2f%% parry)", n, n / ratingPer(15, L))
   elseif k == "blockr" then return string.format("%+d block rating (%+.2f%% block)", n, n / ratingPer(5, L))
   elseif k == "defr" then return string.format("%+d defense", n)
+  elseif k == "heal" then return string.format("%+d healing", n)
+  elseif k == "ohdps" then return string.format("%+.1f off-hand DPS", n)
+  elseif k == "rangeddps" then return string.format("%+.1f ranged weapon DPS", n)
+  elseif k == "wanddps" then return string.format("%+.1f wand DPS", n)
   end
   return k
 end
@@ -1899,6 +1478,9 @@ local WEAPON_OK = {
   ROGUE   = { ["Daggers"]=1, ["One-Handed Swords"]=1, ["One-Handed Maces"]=1, ["One-Handed Axes"]=1,
               ["Fist Weapons"]=1, ["Bows"]=1, ["Crossbows"]=1, ["Guns"]=1, ["Thrown"]=1, ["Miscellaneous"]=1 },
   WARLOCK = { ["Daggers"]=1, ["One-Handed Swords"]=1, ["Staves"]=1, ["Wands"]=1, ["Miscellaneous"]=1 },
+  PALADIN = { ["One-Handed Swords"]=1, ["Two-Handed Swords"]=1, ["One-Handed Maces"]=1, ["Two-Handed Maces"]=1,
+              ["One-Handed Axes"]=1, ["Two-Handed Axes"]=1, ["Polearms"]=1, ["Shields"]=1, ["Librams"]=1, ["Miscellaneous"]=1 },
+  PRIEST  = { ["Daggers"]=1, ["One-Handed Maces"]=1, ["Staves"]=1, ["Wands"]=1, ["Miscellaneous"]=1 },
   HUNTER  = { ["Bows"]=1, ["Guns"]=1, ["Crossbows"]=1, ["Thrown"]=1, ["One-Handed Axes"]=1, ["Two-Handed Axes"]=1,
               ["One-Handed Swords"]=1, ["Two-Handed Swords"]=1, ["Polearms"]=1, ["Staves"]=1, ["Daggers"]=1,
               ["Fist Weapons"]=1, ["Miscellaneous"]=1, ["Arrow"]=1, ["Bullet"]=1 },
@@ -1912,6 +1494,8 @@ local ARMOR_OK = {
   ROGUE = { Cloth = 1, Leather = 1 },
   HUNTER = { Cloth = 1, Leather = 1, Mail = 40 },
   WARLOCK = { Cloth = 1 },
+  PALADIN = { Cloth = 1, Leather = 1, Mail = 1, Plate = 40 },
+  PRIEST = { Cloth = 1 },
 }
 
 -- returns list of slots to compare against, or nil + reason
@@ -1926,9 +1510,12 @@ local function SlotsFor(equipLoc, prof)
     if kind == "oh" then return { 17 } end
     return { 16 }
   elseif prof.weapons == "tank" then
-    if kind == "2h" then return { 16 } end
+    -- A shield tank profile describes you with a shield on: a two-hander or held off-hand
+    -- takes it off and leaves the profile, so scoring one here prices a layout this
+    -- profile isn't for (a 2H read as a threat upgrade for Enhancement Tank).
+    if kind == "2h" then return nil, "two-handers aren't scored for shield tanks" end
     if equipLoc == "INVTYPE_SHIELD" then return { 17 } end
-    if kind == "oh" then return { 17 } end
+    if kind == "oh" then return nil, "only shields are scored for the off hand" end
     return { 16 }
   elseif prof.weapons == "hunter" then
     if kind == "2h" or kind == "mh" then return { 16 } end
@@ -1952,7 +1539,7 @@ local function color(d)
 end
 
 local IconOf
-do -- scoped: only IconOf reads these (main chunk's 200-local cap, see CLAUDE.md)
+do -- scoped: only IconOf reads these (main chunk's 200-local cap, see docs/engineering.md)
   -- Talent-tree icons, as shown at the top of each tree in the talent window
   -- (verified against the WoW Forever talent calculator).
   local function TreeIcon(prof) return "Interface\\Icons\\" .. prof.icon end
@@ -1961,9 +1548,15 @@ do -- scoped: only IconOf reads these (main chunk's 200-local cap, see CLAUDE.md
     return "|T" .. TreeIcon(prof) .. ":16:16:0:0|t"
   end
 end
+-- "GearMeter (<icon> Feral Cat)": one header for the item tooltip and the bag-upgrades
+-- window. With tt it adds a blank line and the header; without, it only returns the text.
 local function Header(tt, prof)
-  tt:AddLine(" ")
-  tt:AddLine(IconOf(prof) .. " |cffe6c36aGearMeter|r |cff999999(" .. prof.name .. ")|r")
+  local text = "|cffe6c36aGearMeter|r |cff999999(" .. IconOf(prof) .. " " .. prof.name .. ")|r"
+  if tt then
+    tt:AddLine(" ")
+    tt:AddLine(text)
+  end
+  return text
 end
 
 -- Every profile this class has, in display order
@@ -1988,27 +1581,97 @@ local function SetBreakdown(owner, rows, prof, link)
   bdOwner, bdRows, bdProf, bdLink, bdBuilt = owner, rows, prof, link, false
   bd:Hide()
 end
+-- Make the panel exactly as wide as the tooltip it hangs under (it used to size to its own
+-- longest row and stick out past it), wrapping any row that no longer fits, then take the
+-- height from the wrapped lines. The game re-fits a tooltip to its text on Show, so this
+-- runs after Show and again whenever the owner's width changes.
+bd.GMSync = function()
+  local w = bdOwner and bdOwner.GetWidth and bdOwner:GetWidth()
+  if not w or w < 60 then return end
+  -- widths are in each frame's own scale; carry the owner's width over to ours
+  local os_, bs = bdOwner.GetEffectiveScale and bdOwner:GetEffectiveScale(), bd:GetEffectiveScale()
+  if os_ and bs and bs > 0 then w = w * os_ / bs end
+  bd.gmWidth = bdOwner:GetWidth()
+  bd:SetWidth(w)
+  local h = 20
+  for i = 1, bd:NumLines() or 0 do
+    local l, r = _G["GearMeterBreakdownTipTextLeft" .. i], _G["GearMeterBreakdownTipTextRight" .. i]
+    if l then
+      local hasR = r and r:IsShown() and (r:GetText() or "") ~= ""
+      local rw = hasR and (r:GetStringWidth() or 0) + 12 or 0
+      -- The game placed the value for the panel's natural (wider) size, so after the
+      -- narrowing above it hung outside the right edge (#146). Pin it to the edge.
+      if hasR and r.ClearAllPoints then
+        r:ClearAllPoints()
+        r:SetPoint("TOP", l, "TOP", 0, 0)
+        r:SetPoint("RIGHT", bd, "RIGHT", -10, 0)
+        if r.SetJustifyH then r:SetJustifyH("RIGHT") end
+      end
+      l:SetWidth(math.max(40, w - 20 - rw))
+      if l.SetWordWrap then l:SetWordWrap(true) end
+      h = h + math.max(l:GetStringHeight() or 0, (r and r:IsShown()) and r:GetStringHeight() or 0) + 2
+    end
+  end
+  bd:SetHeight(h)
+end
+-- Put the panel where it covers neither the item tooltip nor the game's comparison tooltips
+-- (#158): below the lowest of them if the panel fits above the screen's bottom edge, else
+-- above the highest if it fits under the top edge, else beside them. Runs after the lines
+-- are added, since the height is only known then.
+bd.GMPlace = function()
+  local function geo(f)
+    if not (f and f.IsShown and f:IsShown() and f.GetLeft) then return end
+    local l, b = f:GetLeft(), f:GetBottom()
+    if not (l and b) then return end
+    local r = f.GetRight and f:GetRight() or nil
+    local t = f.GetTop and f:GetTop() or nil
+    return l, b, r, t
+  end
+  local left, bottom, right, top, minLeft
+  local l, b, r, t = geo(bdOwner)
+  if not l then return end   -- no geometry: keep the fallback anchor under the owner
+  left, bottom, right, top = l, b, r, t
+  minLeft = l
+  for _, n in ipairs({ "ShoppingTooltip1", "ShoppingTooltip2", "ShoppingTooltip3" }) do
+    l, b, r, t = geo(_G[n])
+    if l then
+      minLeft, bottom = math.min(minLeft, l), math.min(bottom, b)
+      if r then right = math.max(right or r, r) end
+      if t then top = math.max(top or t, t) end
+    end
+  end
+  local h = bd.GetHeight and bd:GetHeight() or 0
+  local sh = UIParent.GetHeight and UIParent:GetHeight() or 0
+  bd:ClearAllPoints()
+  if bottom - 2 - h >= 0 or not top or sh <= 0 then
+    bd:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, bottom - 2)
+  elseif top + 2 + h <= sh then
+    bd:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left, top + 2)
+  else
+    local ow = UIParent.GetWidth and UIParent:GetWidth() or 0
+    local oTop = bdOwner.GetTop and bdOwner:GetTop() or top
+    if right and ow > 0 and right + 2 + (bd:GetWidth() or 0) > ow then
+      bd:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", minLeft - 2, oTop)
+    elseif right then
+      bd:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", right + 2, oTop)
+    else
+      bd:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", minLeft - 2, oTop)
+    end
+  end
+end
 -- Pulled out of the OnUpdate below so it can be exercised directly
 local function BuildBreakdown()
   bdAnySet = false
+  bd.gmWidth = nil
   bd:SetOwner(bdOwner, "ANCHOR_NONE")
   bd:ClearAllPoints()
   -- Sit below EVERYTHING the game has put up, not just the item tooltip. When you hover a
   -- ring with both finger slots full, the game adds its own comparison tooltips beside the
   -- item; anchoring to the item alone put this panel underneath them, and they drew over
   -- its right-hand column so the other-profile scores were half hidden.
-  local left, bottom = bdOwner:GetLeft(), bdOwner:GetBottom()
-  for _, n in ipairs({ "ShoppingTooltip1", "ShoppingTooltip2", "ShoppingTooltip3" }) do
-    local other = _G[n]
-    if other and other:IsShown() and other:GetBottom() then
-      bottom = math.min(bottom or other:GetBottom(), other:GetBottom())
-    end
-  end
-  if left and bottom then
-    bd:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, bottom - 2)
-  else
-    bd:SetPoint("TOPLEFT", bdOwner, "BOTTOMLEFT", 0, -2)
-  end
+  -- Placement needs the panel's height, which is known only once the lines are in, so it
+  -- happens at the end (bd.GMPlace); park it under the owner meanwhile.
+  bd:SetPoint("TOPLEFT", bdOwner, "BOTTOMLEFT", 0, -2)
   -- and if something still lands on top of it, be the one on top
   bd:SetFrameStrata("TOOLTIP")
   bd:SetFrameLevel((bdOwner.GetFrameLevel and bdOwner:GetFrameLevel() or 0) + 10)
@@ -2016,6 +1679,13 @@ local function BuildBreakdown()
   if #bdRows == 0 then bd:AddLine("|cff999999no stat differences|r") end
   for _, r in ipairs(bdRows) do
     bd:AddDoubleLine(r[3], string.format("%s%+.1f|r", color(r[2]), r[2]), .9, .9, .9)
+  end
+  -- the item's effects the score can't read, so it's clear what the number leaves out (#147)
+  local st = bdLink and ParseItem(bdLink)
+  if st and st._unscored and #st._unscored > 0 then
+    bd:AddLine(" ")
+    bd:AddLine("|cffe6c36aNot counted in the score|r")
+    for _, t in ipairs(st._unscored) do bd:AddLine("|cff999999" .. t .. "|r", nil, nil, nil, true) end
   end
   -- the same item judged by your class's other profiles, so switching isn't needed
   if bdLink and CompareRef then
@@ -2032,8 +1702,8 @@ local function BuildBreakdown()
         end
         if r and r.best then
           bd:AddDoubleLine(IconOf(pr) .. " " .. pr.name
-            .. (r.set and (" |cff999999vs " .. r.set.name .. "|r") or ""),
-            string.format("%s%+.1f%% %s|r", color(r.best), r.pct, pr.pctLabel or "dmg"), .9, .9, .9)
+            .. ((r.set and not r.onYou) and (" |cff999999vs " .. r.set.name .. "|r") or ""),
+            string.format("%s%+.1f%%|r", color(r.best), r.pct), .9, .9, .9)
         else
           bd:AddDoubleLine(IconOf(pr) .. " " .. pr.name, "|cff999999not usable here|r", .9, .9, .9)
         end
@@ -2045,17 +1715,21 @@ local function BuildBreakdown()
     bd:AddLine("|cff999999Each profile is judged against its own equipment set where you have one.|r")
   end
   bd:Show()
+  bd.GMSync()
+  bd.GMPlace()
 end
 
 local watcher = CreateFrame("Frame")
-watcher:SetScript("OnUpdate", function()
+bd.GMTick = function()
   local show = bdOwner and bdRows and bdOwner:IsShown() and IsShiftKeyDown()
   if show then
-    if not bdBuilt then BuildBreakdown(); bdBuilt = true end
+    if not bdBuilt then BuildBreakdown(); bdBuilt = true
+    elseif bdOwner.GetWidth and bdOwner:GetWidth() ~= bd.gmWidth then bd.GMSync(); bd.GMPlace() end
   elseif bd:IsShown() then
     bd:Hide(); bdBuilt = false
   end
-end)
+end
+watcher:SetScript("OnUpdate", bd.GMTick)
 
 local STAT_NAMES = {
   wdps="Weapon DPS", ohdps="Off-hand DPS", wanddps="Wand DPS", rangeddps="Ranged weapon DPS",
@@ -2072,7 +1746,7 @@ local STAT_ORDER = { "rangeddps","ammodps","wdps","ohdps","wanddps","rap","str",
   "sp_Frost","critr","critp","hitr","hitp","expr","expp","haster","sta","spi","mp5","pierce","armor",
   "defcap","def","defr","dodgep","dodger","parryp","parryr","blockp","blockr","blockv" }
 
--- Shared validity check used by the tooltip and the Explain tab.
+-- Shared validity check used by the tooltip.
 -- Returns slots, equipLoc, wearNote  or  nil, message (message nil = stay silent).
 local function CheckItem(link, prof)
   local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
@@ -2107,10 +1781,25 @@ local function CheckItem(link, prof)
   end
   -- the equipped item itself
   local key = ItemStringNoEnchant(link)
+  -- Unique-equipped: one copy anywhere is "equipped". Otherwise a bag copy is only "already
+  -- equipped" when every slot it could go in holds it (a second ring/trinket/weapon is a real choice)
+  local cs = ParseItem(link)
+  local unique = cs and cs._unique
+  local filled = 0
   for _, slot in ipairs(slots) do
     local wl = GetInventoryItemLink("player", slot)
-    if wl and ItemStringNoEnchant(wl) == key then return nil, nil, "this item is already equipped" end
+    if wl and ItemStringNoEnchant(wl) == key then filled = filled + 1 end
   end
+  -- hovering the equipped copy itself also lands here, so a bag copy only counts when the
+  -- character holds more copies than the slots filled (item counts include worn ones)
+  local counter = GetItemCount or (C_Item and C_Item.GetItemCount)
+  local id = tonumber(tostring(link):match("item:(%d+)"))
+  local bagCopy = false
+  if counter and id then
+    local ok, have = pcall(counter, id)
+    bagCopy = ok and type(have) == "number" and have > filled
+  end
+  if filled > 0 and (unique or filled == #slots or not bagCopy) then return nil, nil, "this item is already equipped" end
   return slots, equipLoc, wearNote
 end
 
@@ -2252,31 +1941,66 @@ local function CompareItem(link, forceKey)
   local slots, equipLoc, wearNote = CheckItem(link, prof)
   if not slots then
     if wearNote == "this item is already equipped" then return nil, "equipped", prof end
+    -- armor or a weapon your class can't use: say so rather than nothing (#183)
+    if wearNote and wearNote:find("^your class can't") then return nil, wearNote, prof end
     return nil, equipLoc or "silent", prof
   end
   local cand = ParseItem(link)
   if not cand then return nil, "notloaded" end
+  -- "Classes: Paladin, Priest" and you are neither: no score, a note instead (#183)
+  if cand._classes then
+    local me, listed = (UnitClass("player") or ""):lower(), false
+    -- English class names, as the tooltip lists them (the addon reads English tooltips)
+    for nm in cand._classes:gmatch("[^,]+") do
+      if nm:match("^%s*(.-)%s*$"):lower() == me then listed = true end
+    end
+    if not listed then return nil, "your class can't use this item", prof end
+  end
   local c, w, D, hitCap, expCap, usedSet = CharFor(key, prof)
   local gear = c.gear
 
-  local best, bestParts, bestWornParts, bestWornLink, bestWorn, bestSlot
+  local best, bestParts, bestWornParts, bestWornLink, bestWorn, bestSlot, bestOnYou, bestC
+  local candKey = ItemStringNoEnchant(link)
+  -- a ring, trinket or one-hander that is the set's item for one slot only ever replaces
+  -- what is in that slot: in the other one the set already counts it
+  if gear then
+    for _, slot in ipairs(slots) do
+      if gear[slot] and ItemStringNoEnchant(gear[slot]) == candKey then slots = { slot }; break end
+    end
+  end
   for _, slot in ipairs(slots) do
     local wornLink = Sets.Link(slot, gear)
+    local cs, onYou = c, nil
+    -- The hovered item IS the set's item for this slot (it waits in your bags while
+    -- something else is worn): against itself it always reads 0%, so judge it against what
+    -- you have on. The set's hit/expertise/defense include this item, so rebase them to the
+    -- set with the worn item in its place (#182). The weights stay the set's (Strength to
+    -- AP, crit), as everywhere else a set is judged; only the capped stats are rebased.
+    if gear and gear[slot] and ItemStringNoEnchant(gear[slot]) == candKey then
+      wornLink, onYou = GetInventoryItemLink("player", slot), true
+    end
     local worn = (wornLink and ParseItem(wornLink)) or {}
-    local vNew, pNew = ItemValue(cand, worn, c, w, prof, slot, hitCap, expCap)
-    local vOld, pOld = ItemValue(worn, worn, c, w, prof, slot, hitCap, expCap)
+    if onYou then
+      cs = setmetatable({
+        hitNow = c.hitNow - ItemHitPct(cand, c.level) + ItemHitPct(worn, c.level),
+        expNow = c.expNow - ItemExpPct(cand, c.level) + ItemExpPct(worn, c.level),
+        defense = (c.defense or 0) - ItemDef(cand) + ItemDef(worn),
+      }, { __index = c })
+    end
+    local vNew, pNew = ItemValue(cand, worn, cs, w, prof, slot, hitCap, expCap)
+    local vOld, pOld = ItemValue(worn, worn, cs, w, prof, slot, hitCap, expCap)
     if slot == 16 and WEAPON_KIND[equipLoc] == "2h" then -- 2H replaces both hands
       local oh = Sets.Link(17, gear)
       local ohSt = oh and ParseItem(oh)
       if ohSt then
-        local v2, p2 = ItemValue(ohSt, ohSt, c, w, prof, 17, hitCap, expCap)
+        local v2, p2 = ItemValue(ohSt, ohSt, cs, w, prof, 17, hitCap, expCap)
         vOld = vOld + v2
         for k, v in pairs(p2) do pOld[k] = (pOld[k] or 0) + v end
       end
     end
     local d = vNew - vOld
     if not best or d > best then
-      best, bestParts, bestWornParts, bestWornLink, bestWorn, bestSlot = d, pNew, pOld, wornLink, worn, slot
+      best, bestParts, bestWornParts, bestWornLink, bestWorn, bestSlot, bestOnYou, bestC = d, pNew, pOld, wornLink, worn, slot, onYou, cs
     end
   end
   -- Layout comparison. Taking a one-hander or an off-hand while a two-hander is in your
@@ -2311,7 +2035,7 @@ local function CompareItem(link, forceKey)
       -- no weapon. It is the fallback only when nothing can partner the item.
       local aloneNew = Pair.Stats((kind == "oh") and nil or cand, (kind == "oh") and cand or nil)
       local aN, aParts = ItemValue(aloneNew, oldC, c, w, prof, 16, hitCap, expCap)
-      best, bestParts, bestWornParts, bestWornLink, bestWorn = aN - vOld, aParts, pOldL, mhLink, mhSt
+      best, bestParts, bestWornParts, bestWornLink, bestWorn, bestOnYou, bestC = aN - vOld, aParts, pOldL, mhLink, mhSt, nil, c
       -- the breakdown lines describe the whole layout against the whole layout; comparing
       -- the hovered item alone would label a -8.4 weapon DPS change as -23.7
       descCand, bestWorn = aloneNew, oldC
@@ -2329,9 +2053,11 @@ local function CompareItem(link, forceKey)
   local tooLow = cand._req and cand._req > c.level
   return {
     best = best, pct = best / D * 100, D = D, parts = bestParts, wornParts = bestWornParts,
-    wornLink = bestWornLink, worn = bestWorn, cand = cand, c = c, prof = prof,
+    -- c is the character the score was taken against (rebased for onYou), so the breakdown's
+    -- "x% of your cap" lines match the number above them
+    wornLink = bestWornLink, worn = bestWorn, cand = cand, c = bestC or c, prof = prof,
     wearNote = wearNote, tooLow = tooLow, slot = bestSlot, set = usedSet, pair = pairInfo,
-    descCand = descCand,
+    descCand = descCand, onYou = bestOnYou,
   }
 end
 
@@ -2345,21 +2071,22 @@ local function AddCompare(tt, link)
     local ok, info, d = pcall(DollSlotInfo, link)
     if ok and info then
       Header(tt, rprof)
-      local label = rprof.pctLabel or "damage"
-      tt:AddLine(string.format("  Worth %+.1f%% %s (%.1f score)%s", info.pct, label, info.score, info.weapon and " vs. fighting unarmed" or ""), 1, 1, 1)
+      tt:AddLine(string.format("Worth %.1f%% of your score (%.1f)%s", info.pct, info.score, info.weapon and " vs. fighting unarmed" or ""), 1, 1, 1)
       local up = d.ups[info.slot]
       -- verdict badge (replaces the old panel legend), placed directly above the
       -- "bag item beats it" line so the verdict and its reason read together.
       -- Colours match TIER_COL and the bag-upgrade green in the Doll section,
       -- repeated here because those are declared later in the file than this function.
       if up or info.tier == 1 then
-        tt:AddLine("  |cffc0473a! Upgrade|r")
+        tt:AddLine("|T" .. "Interface\\AddOns\\GearMeter\\Media\\GearMeter-upgrade:16:16|t|cffca4835Upgrade|r")
       elseif info.tier == 2 then
-        tt:AddLine("  |T" .. "Interface\\Buttons\\UI-CheckBox-Check:14:14|t |cffd4a03aKeep|r")
+        tt:AddLine("|T" .. "Interface\\AddOns\\GearMeter\\Media\\GearMeter-keep:16:16|t|cffc28d29Keep|r")
       elseif info.tier == 3 then
-        tt:AddLine("  |T" .. "Interface\\RaidFrame\\ReadyCheck-Ready:14:14|t |cff4fbf5fKeep|r")
+        tt:AddLine("|T" .. "Interface\\AddOns\\GearMeter\\Media\\GearMeter-keep-green:16:16|t|cff3cb145Keep|r")
       end
-      if up then tt:AddLine(string.format("  |cff7fe08aa bag item beats it: %+.1f%%|r", up.pct)) end
+      if up then tt:AddLine(string.format("|cff7fe08aa bag item beats it: %+.1f%%|r", up.pct)) end
+      -- why the slot percentages on the character pane do not add up to 100 (#268)
+      tt:AddLine("Item percentages will not add up to 100: base stats, level and talents score too, and stats like crit and caps overlap.", 0.6, 0.6, 0.6, true)
       tt:Show()
       return
     end
@@ -2367,7 +2094,7 @@ local function AddCompare(tt, link)
   if not r then
     if reason and reason ~= "silent" and reason ~= "notloaded" and reason ~= "equipped" and rprof then
       Header(tt, rprof)
-      tt:AddLine("  |cff999999" .. reason .. "|r")
+      tt:AddLine("|cff999999" .. reason .. "|r")
       tt:Show()
     end
     return
@@ -2378,19 +2105,20 @@ local function AddCompare(tt, link)
   local pct = r.pct
   Header(tt, prof)
   local label = (best > 0.05 and "Upgrade") or (best < -0.05 and "Downgrade") or "Sidegrade"
-  tt:AddLine(string.format("  %s%s: %+.1f score (%+.1f%% %s)|r", color(best), label, best, pct, prof.pctLabel or "dmg"))
+  tt:AddLine(string.format("%s%s: %+.1f%% of your score (%+.1f)|r", color(best), label, pct, best))
   -- say WHERE the baseline came from. Without this the line reads "vs [Headbasher]"
   -- while you are visibly holding a staff, which looks like the addon comparing the
   -- wrong item rather than comparing against the set this profile is judged on.
   if bestWornLink then
-    tt:AddLine("  |cff999999vs " .. bestWornLink
-      .. (r.set and ("|cff7a715f  your " .. r.set.name .. " set|r") or "") .. "|r")
+    tt:AddLine("|cff999999vs " .. bestWornLink
+      .. ((r.onYou and "|cff7a715f  what you have on|r")
+        or (r.set and ("|cff7a715f  your " .. r.set.name .. " set|r")) or "") .. "|r")
     local onYou = GetInventoryItemLink("player", r.slot or 0)
     if r.set and onYou and ItemStringNoEnchant(onYou) ~= ItemStringNoEnchant(bestWornLink) then
-      tt:AddLine("  |cff7a715f   (you have " .. onYou .. "|cff7a715f on right now)|r")
+      tt:AddLine("|cff7a715f   (you have " .. onYou .. "|cff7a715f on right now)|r")
     end
   else
-    tt:AddLine("  |cff999999(empty slot)|r")
+    tt:AddLine("|cff999999(empty slot)|r")
   end
   -- the pairing only shows when it actually beats leaving the other hand empty, and it
   -- names both items, because "+5%" that quietly assumes a second swap is a lie
@@ -2398,23 +2126,23 @@ local function AddCompare(tt, link)
     local where = (r.pair.where == "bank" and "in your bank")
       or (r.pair.where == "bags" and "in your bags") or "already on you"
     if r.pair.wins then
-      tt:AddLine("  |cff7fe08apaired with " .. r.pair.link .. "|cff7fe08a (" .. where .. ")|r")
-      tt:AddLine("  |cff7a715f   both together beat " .. (r.pair.replaces or "your two-hander") .. "|r")
+      tt:AddLine("|cff7fe08apaired with " .. r.pair.link .. "|cff7fe08a (" .. where .. ")|r")
+      tt:AddLine("|cff7a715f   both together beat " .. (r.pair.replaces or "your two-hander") .. "|r")
     else
       -- quieter, but still said: the score above is for the pair, not for this item alone
-      tt:AddLine("  |cff7a715fscored paired with " .. r.pair.link .. "|cff7a715f (" .. where .. ")|r")
+      tt:AddLine("|cff7a715fscored paired with " .. r.pair.link .. "|cff7a715f (" .. where .. ")|r")
     end
   end
-  if wearNote then tt:AddLine("  |cff999999" .. wearNote .. "|r") end
-  if r.tooLow then tt:AddLine("  |cff999999requires level " .. cand._req .. "|r") end
-  if cand._proc then tt:AddLine("  |cff999999this item's chance-on-hit effect is not counted|r") end
-  if bestWorn and bestWorn._proc then tt:AddLine("  |cff999999your current item's chance-on-hit effect is not counted|r") end
+  if wearNote then tt:AddLine("|cff999999" .. wearNote .. "|r") end
+  if r.tooLow then tt:AddLine("|cff999999requires level " .. cand._req .. "|r") end
+  if cand._proc then tt:AddLine("|cff999999this item's chance-on-hit effect is not counted|r") end
+  if bestWorn and bestWorn._proc then tt:AddLine("|cff999999your current item's chance-on-hit effect is not counted|r") end
   for _, e in ipairs(cand._cond or {}) do
-    tt:AddLine("  |cff999999+" .. e.amt .. " " .. (STAT_NAMES[e.key] or e.key) .. " " .. e.text .. " only, not counted|r")
+    tt:AddLine("|cff999999+" .. e.amt .. " " .. (STAT_NAMES[e.key] or e.key) .. " " .. e.text .. " only, not counted|r")
   end
   if bestWorn then
     for _, e in ipairs(bestWorn._cond or {}) do
-      tt:AddLine("  |cff999999your current item's +" .. e.amt .. " " .. (STAT_NAMES[e.key] or e.key) .. " " .. e.text .. " only, not counted|r")
+      tt:AddLine("|cff999999your current item's +" .. e.amt .. " " .. (STAT_NAMES[e.key] or e.key) .. " " .. e.text .. " only, not counted|r")
     end
   end
 
@@ -2434,17 +2162,17 @@ local function AddCompare(tt, link)
       local ok, r2 = pcall(CompareItem, link)
       CalHook.force = nil
       if ok and r2 and math.abs(r2.best) > 0.05 and math.abs(best) > 0.05 and (r2.best > 0) ~= (best > 0) then
-        tt:AddLine(string.format("  |cff999999%s:|r %s%s (%+.1f%%)|r", ctx:gsub("^%l", string.upper), color(r2.best),
+        tt:AddLine(string.format("|cff999999%s:|r %s%s (%+.1f%%)|r", ctx:gsub("^%l", string.upper), color(r2.best),
           r2.best > 0 and "upgrade" or "downgrade", r2.pct))
       end
     end
   end
-  tt:AddLine("  |cff999999hold Shift for breakdown" .. (#ClassProfiles() > 1 and " and your other profiles" or "") .. "|r")
+  tt:AddLine("|cff999999hold Shift for breakdown" .. (#ClassProfiles() > 1 and " and your other profiles" or "") .. "|r")
 
   if DB.debug then
-    tt:AddLine("  |cff999999parsed:|r", .7, .7, .7)
+    tt:AddLine("|cff999999parsed:|r", .7, .7, .7)
     for _, k in ipairs(STAT_ORDER) do
-      if cand[k] then tt:AddLine("  " .. STAT_NAMES[k] .. ": " .. cand[k], .7, .7, .7) end
+      if cand[k] then tt:AddLine(STAT_NAMES[k] .. ": " .. cand[k], .7, .7, .7) end
     end
   end
   tt:Show()
@@ -2652,6 +2380,35 @@ local INFO = {
       "Expertise isn't counted for hunters.",
     },
   },
+  survival = {
+    talents = {
+      { "Predator's Edge", 5, "+6% crit damage per rank on Raptor Strike, Mongoose Bite, Strider Kick and Wing Clip (Raptor Strike gets it twice), and +10% off-hand damage per rank: crit is worth more, and so is the off hand" },
+      { "Strider Kick", 1, "the melee kit: with Predator's Edge and Expose Prey it decides how much of your damage is melee, and so what Strength, melee weapons and expertise are worth" },
+      { "Expose Prey", 2, "lets you Mongoose Bite off your landed hits: part of the melee kit" },
+      { "Savage Strikes", 2, "+2% crit per rank on your melee abilities: each extra 1% crit adds a little less there" },
+      { "Lightning Reflexes", 5, "+3% Agility per rank" },
+      { "Surefooted", 3, "+1% hit per rank, counted toward your hit cap" },
+      { "Resourcefulness", 2, "melee abilities and traps cost 30% less mana per rank: one mana bar lasts more fights" },
+      { "Clever Traps", 2, "+15% fire trap damage per rank: traps are a bigger share" },
+      { "Survivalist's Discipline", 2, "shorter trap cooldown: traps are a bigger share" },
+      { "Careful Aim", 5, "each rank turns 20% of your Intellect into melee and ranged Attack Power" },
+      { "Mortal Shots", 5, "+6% crit damage bonus per rank on your shots, so crit is worth more" },
+      { "Summon Hawk", 1, "two hawks that use your ranged Attack Power, hit and expertise; also means you play in melee" },
+      { "Unleashed Fury", 5, "+3% pet and hawk damage per rank" },
+      { "Bestial Discipline", 2, "mana regen while fighting, so Spirit is worth more" },
+      { "Lone Wolf", 1, "no pet: all of your damage is your own (and your hawks')" },
+    },
+    notes = {
+      "Chosen automatically with most points in Survival, or with /gm profile survival.",
+      "Your score = your damage in Attack Power units: your shots (ranged AP, ranged weapon), your melee (melee AP, main hand and off hand), your pet, hawks and traps, each over its own base. One point of Attack Power on an item raises both melee and ranged Attack Power. About 3,100 at 60 in pre-raid gear.",
+      "How much of your damage is melee decides Strength, melee weapons and expertise. It comes from your talents: none of the melee kit (Predator's Edge, Strider Kick, Expose Prey) is 12% of your own damage; the full kit played as a weave with a two-hander is 36%; dual wielding or with Summon Hawk it is 90%. Once the Combat tab has 5 minutes of yours, your own split replaces those.",
+      "Agility = 2 ranged AP + 1 melee AP + crit (53 per 1%). Strength = 1 melee AP. Ranged weapon DPS: 14 ranged AP = 1 DPS of Auto Shot (ammo counts the same).",
+      "The weights are for one kind of fight: a raid boss at 60 (2.5 min, 8% to hit, 6.5% dodge) or one mob your level below 60 (25 sec fights, 20 sec between them, 5% and 5%). With /gm contexts on, /gm gear solo, dungeon or raid picks the fight instead. Hit and expertise past those are worth 0; dual-wielded white swings miss 19% more, so hit keeps some value past the cap.",
+      "Mana: Intellect, Spirit and mana per 5 are priced over how long one mana bar lasts in your fights, scaled by /gm mana (or measured).",
+      "Checked against MythicSim's Survival weave weights (0/20/31, 26 Nov 2026): Agility, crit, Intellect, haste, ranged AP and weapon damage within 10%. Expertise is 31% lower and Strength 18% higher than MythicSim; the two sims disagree on how much of a weave is melee.",
+      "Not modeled: Aspect of the Beast, Deadly Aspects' speed procs, Windfury Totem procs, armor penetration, raid buffs. While you hold a two-hander, a one-hander + off-hand pair is priced with your weave's melee share, not a full melee build's.",
+    },
+  },
   enhancement = {
     talents = {
       { "Mental Dexterity", 3, "each rank turns 33% of your Intellect into Attack Power (100% at 3/3, since the Nov 10 hotfix)" },
@@ -2668,7 +2425,7 @@ local INFO = {
       "Damage = melee + spells. Melee base = Attack Power + 14 x weapon DPS; spells (shocks, Maelstrom Weapon Lightning Bolts, Lightning Shield, Flametongue) are 20% of your damage, 35% with Maelstrom Weapon 5/5. The % shown on items is of the total.",
       "Checked against MythicSim's Enhancement weights at 60 (17/31/3). Per 1 Attack Power there: Strength 2.2, spell damage 1.37, Intellect 1.96, Agility 1.43, 1% crit 37, 1% haste 21.5, 1% expertise 40.6.",
       "Hit: up to the melee cap it helps swings and spells; at level 60, between 8% and 17% it still helps your spells (about a third of the value).",
-      "Caps: while leveling 5% hit and 5% expertise (mobs your level). At level 60 the defaults are for raid bosses: 8% hit, 6.5% expertise from behind. Dungeon-only? /gm hitcap 6. Past the cap they score 0.",
+      "Caps: while leveling 5% hit and 5% expertise (mobs your level). At level 60 they are for raid bosses: 8% hit, 6.5% expertise from behind. Past the cap they score 0.",
       "Crit is valued with the crit you already have: the more crit, the less each extra 1% adds in %.",
       "Strength = 2 AP. Agility gives shamans no AP, only crit (20 Agility per 1%).",
       "Windfury Weapon, once learned, adds +1.0 to weapon DPS and 8% to crit value (it now stacks with Windfury Totem).",
@@ -2690,13 +2447,70 @@ local INFO = {
       { "Shield Specialization", 5, "flat block chance; little value because Shield Block already covers most hits" },
     },
     notes = {
-      "Chosen automatically with most points in Protection, or any time a warrior has a shield equipped (or /gm profile protection). Two-handers and off-hand weapons are skipped. Arms and Fury have no profile yet.",
-      "Score = threat part + survival part. Default 45% survival / 55% threat, which is where the wowsims-based stat weights sit; /gm tank <survival %> changes it (more survival for progression, less when you outgear the content). 10 score = 1% overall.",
+      "Chosen automatically with most points in Protection, or any time a warrior has a shield equipped (or /gm profile protection). Two-handers and off-hand weapons are skipped.",
+      "Score = threat part + survival part. Default 45% survival / 55% threat, which is where the wowsims-based stat weights sit; /gm tank <survival %> changes it (more survival for progression, less when you outgear the content). 10 points = 1% of your score.",
       "Threat: white hits + Revenge (22.5% of Attack Power) + Shield Slam (2x block value every 6 sec) + Sunder Armor / Heroic Strike (scale with Attack Power in Forever) + flat ability threat that gear doesn't change. Checked against MythicSim's threat weights for 0/20/31: per point, expertise > Strength > crit > haste > block value > Agility > Attack Power.",
-      "Hit is worth 1.24% threat per 1% up to the cap, expertise 2.48% per 1% (it removes a dodge and a parry). Caps at 60 vs bosses: 8% hit, 6.5% expertise. While leveling: 5% and 5%. Past the cap they score 0. Change with /gm hitcap, /gm expcap.",
-      "Defense: at level 60, each point below 440 is worth 15 Stamina (the wowsims weight), because below it bosses can crit you. Past 440 it only counts as avoidance (0.04% dodge, parry, miss, block per point). Tanking 5-man dungeons only? /gm defcap 435. Below level 60 there is no cap to chase.",
+      "Hit is worth 1.24% threat per 1% up to the cap, expertise 2.48% per 1% (it removes a dodge and a parry). Caps at 60 vs bosses: 8% hit, 6.5% expertise. While leveling: 5% and 5%. Past the cap they score 0.",
+      "Defense: at level 60, each point below 440 is worth 15 Stamina (the wowsims weight), because below it bosses can crit you. Past 440 it only counts as avoidance (0.04% dodge, parry, miss, block per point). Below level 60 there is no cap to chase.",
       "Survival: Stamina and armor at full value (effective health). Dodge and parry count at a quarter of their on-paper value, the way the sims weigh them for a warrior: avoidance is streaky and costs rage. Block value assumes Shield Block is kept up (about 70% of hits blocked).",
       "Not modeled: armor penetration, weapon speed (slow main hands are slightly better for Heroic Strike), Shield Wall / Last Stand, and magic damage.",
+    },
+  },
+  fury = {
+    talents = {
+      { "Bloodthirst", 1, "45% of Attack Power + 48 every 6 sec: Attack Power is worth more than weapon damage" },
+      { "Flurry", 3, "+10% attack speed per rank after a crit: crit also means more swings and more Rage" },
+      { "Dual Wield Specialization", 5, "+5% off-hand damage and +10% off-hand Rage per rank" },
+      { "Furious Precision", 3, "+3.3% off-hand hit per rank: off-hand white swings miss less (not counted toward the hit cap)" },
+      { "Unbridled Wrath", 5, "12% chance per rank of +1 Rage per weapon hit: hit and haste make more Rage" },
+      { "Impale", 2, "+10% ability crit damage per rank: crit worth more" },
+      { "Deep Wounds", 3, "crits bleed 20% of the weapon's average damage per rank: crit and weapon damage worth more" },
+      { "Improved Whirlwind", 2, "-1 sec Whirlwind cooldown and +15% damage to the closest enemy per rank" },
+      { "Improved Heroic Strike", 3, "-1 Rage per rank: spare Rage goes further" },
+      { "Reckless Swings", 1, "+20 Rage every 15 sec (counted as used 60% of the time)" },
+      { "Improved Charge", 2, "+3 Rage per rank when you Charge: counted in dungeons and solo, where fights open with it" },
+      { "Cruelty", 5, "flat crit; doesn't change what stats are worth" },
+      { "Enrage", 5, "+10% physical damage after being hit: multiplies everything" },
+      { "Death Wish", 1, "+20% physical damage for 30 sec: multiplies everything" },
+    },
+    notes = {
+      "Chosen automatically with most points in Fury, and on a warrior with no talents yet (or /gm profile fury). A shield equipped switches to Protection.",
+      "The weights are for one kind of fight: a raid boss at 60 (level 63, 3 min, 8% to hit, 6.5% dodged) or one mob your level below 60 (25 sec, opened with Charge, it hits you: 5% / 5%). With /gm contexts on, /gm gear solo, dungeon or raid picks the fight instead (a dungeon is level 62 mobs, 6% / 6%, Whirlwind on packs). Once the Combat tab has 5 minutes of yours, your own fight length replaces the default.",
+      "Your score = your damage (white swings with both hands, Bloodthirst, Whirlwind with both weapons, Heroic Strike with spare Rage, Execute below 20%, Deep Wounds) in Attack Power units: what it would take in Attack Power alone. About 2350 at 60 in pre-raid gear. 10 points = 1% of your score.",
+      "Rage comes from swings that land, not from how hard they hit: hit, expertise, crit and haste make Rage, Strength and weapon DPS don't. Spare Rage goes to Heroic Strike (or Execute). Intellect and mana score 0.",
+      "Caps: the hit table of the fight (8% hit and 6.5% expertise on a raid boss). Past the hit cap, dual-wield white swings keep missing for 19% more (9% with Furious Precision 3/3); hit there counts at a reduced rate.",
+      "Crit cap: white swings can't crit past 100% - miss - dodge - glancing (about 36% on the character sheet with 7% hit on a raid boss). Past it, crit only helps abilities and is worth about a third less.",
+      "Checked against MythicSim's Forever Fury weights at 60 (per 1%, Strength = 1): expertise 15.3, hit 13.3, haste 8.7, Attack Power 0.45; the model is within 5% on these. Crit is 18.9 at 30% crit (MythicSim 14.3 near the crit cap).",
+      "Weapon DPS: main hand worth about 7 Attack Power per DPS and off hand about 5, less than the usual 14 because Bloodthirst and Execute don't use your weapon.",
+      "Not modeled: Windfury Totem, Recklessness, weapon skill, armor penetration, Cleave. Warrior Strength is 2 Attack Power; Blessing of Kings would add 10%.",
+    },
+  },
+  arms = {
+    talents = {
+      { "Mortal Strike", 1, "weapon damage + 160 every 6 sec: weapon damage and Attack Power both count" },
+      { "Improved Slam", 2, "Slam every 10 sec that no longer holds your swing; without it Slam isn't used" },
+      { "Bloodthrill", 2, "10% per rank: a main-hand swing on a target with your Rend allows Overpower" },
+      { "Improved Overpower", 2, "+25% Overpower crit per rank" },
+      { "Spearing Strike", 1, "75% weapon damage every 20 sec, if there's Rage for it" },
+      { "Weaponmaster", 5, "with a sword: 1% per rank of an extra swing per hit; axe crit is already on your character sheet; mace armor ignore multiplies everything" },
+      { "Impale", 2, "+10% ability crit damage per rank: crit worth more" },
+      { "Deep Wounds", 3, "crits bleed 20% of the weapon's average damage per rank: crit and weapon damage worth more" },
+      { "Improved Rend", 3, "+35% Rend at 3/3" },
+      { "Sweeping Strikes", 1, "the next 5 hits copied to a second enemy: counted in dungeons (two in reach)" },
+      { "Unbridled Wrath", 5, "12% chance per rank of +1 Rage per weapon hit" },
+      { "Anger Management", 1, "1 Rage every 3 sec" },
+      { "Improved Heroic Strike", 3, "-1 Rage per rank: spare Rage goes further" },
+      { "Two-Handed Weapon Specialization", 3, "+6% damage with a two-hander: multiplies everything" },
+      { "Cruelty", 5, "flat crit; doesn't change what stats are worth" },
+    },
+    notes = {
+      "Chosen automatically with most points in Arms (or /gm profile arms). A shield equipped switches to Protection.",
+      "The weights are for one kind of fight: a raid boss at 60 (level 63, 3 min, 8% to hit, 6.5% dodged) or one mob your level below 60 (25 sec, opened with Charge, it hits you: 5% / 5%). With /gm contexts on, /gm gear solo, dungeon or raid picks the fight instead (a dungeon is level 62 mobs, 6% / 6%, two in reach for Sweeping Strikes and Whirlwind). Once the Combat tab has 5 minutes of yours, your own fight length replaces the default.",
+      "Your score = your damage (white swings, Mortal Strike, Slam, Overpower, Spearing Strike, Rend, Heroic Strike with spare Rage, Execute below 20%, Deep Wounds) in Attack Power units: what it would take in Attack Power alone. 10 points = 1% of your score.",
+      "Rage comes from swings that land, not from how hard they hit: hit, expertise, crit and haste make Rage, Strength and weapon DPS don't. Rage goes to Rend, Overpower, Slam, Mortal Strike, Spearing Strike, Whirlwind, then Heroic Strike; short of it, the last ones drop. Intellect and mana score 0.",
+      "Caps: the hit table of the fight (8% hit and 6.5% expertise on a raid boss).",
+      "Checked against MythicSim's Forever Arms weights at 60 (32/18/1, per 1%, Strength = 1): crit 16.1, expertise 11.0, haste 8.5, Agility 0.87, Attack Power 0.45. SixtySim and ForeverDB disagree with each other by more than that (see docs/profile-drafts/arms.md).",
+      "Not modeled: Recklessness, Death Wish, weapon skill, armor penetration (Weaponmaster with a mace), Blessing of Kings. Weaponmaster follows the weapon you wear: a sword's extra swings stay in the weights when you look at an axe, and an axe's crit (on your character sheet) when you look at a sword. Mortal Strike's Rage cost and the Slam, Overpower and Rend ranks are Classic's until Forever's are published.",
     },
   },
   fire = {
@@ -2712,18 +2526,263 @@ local INFO = {
       { "Improved Scorch", 3, "Fire Vulnerability; multiplies everything" },
     },
     notes = {
-      "Chosen automatically with most points in Fire (or /gm profile fire). Arcane and Frost have no profile yet.",
-      "Damage base = spell power + 7 x level (an estimate of your spells' base damage, in spell power).",
+      "Chosen automatically with most points in Fire (or /gm profile fire). With more points in Arcane than in Fire, the Arcane profile is used instead.",
+      "Your score = spell power + 7 x level (an estimate of your spells' base damage, in spell power).",
       "Crit: a Fire crit hits for 150% and Ignite adds 40% of that, so a crit is about 2.1 normal hits.",
       "Hit: a miss also loses its Ignite and its Heating Up stack, so 1% hit is worth about 20% more than 1% of your damage.",
       "Haste counts 0.7% damage per 1%: faster casts, but your mana runs out sooner. The two sims disagree here (SixtySim 8-10 spell damage per 1%, MythicSim about 0).",
       "School damage: Fire 92%, Arcane 8% with Arcane Blast (2% without), Frost 0.",
       "Checked against MythicSim (16/32/3) and SixtySim at 60: per 1 spell damage, 1% hit 12.8-15.3, 1% crit 10.6-11.7, Intellect 0.29-0.47, Fire damage 0.88-0.96, spell piercing 2.2-3.9. Sims assume short raid fights; /gm mana low matches that.",
-      "Hit cap: 4% while leveling (mobs your level). At level 60 the default is 17% for raid bosses (level 63); for level 62 dungeon bosses use /gm hitcap 6. Each 1% hit is worth 1 / your chance to land a spell, so it is worth more the further you are from the cap.",
+      "Hit cap: 4% while leveling (mobs your level). At level 60 it is 17% for raid bosses (level 63). Each 1% hit is worth 1 / your chance to land a spell, so it is worth more the further you are from the cap.",
       "Not modeled: Combustion, Frostfire Bolt hybrids, AoE (Flamestrike) fights.",
     },
   },
-  healing = {
+  arcane = {
+    talents = {
+      { "Arcane Blast", 1, "each cast gives 12% of your Intellect as spell damage for every spell, up to 4 stacks for 18 sec: Intellect is worth almost a point of spell damage" },
+      { "Arcane Mind", 5, "+10% Intellect, and Arcane crits hit for 200% instead of 150%: crit and Intellect are worth much more" },
+      { "Arcane Wrath", 1, "hits as if 5% of your mana were extra spell damage: Intellect is worth more" },
+      { "Missile Barrage", 2, "Arcane Blast (and half as often Wrath and Fireball) makes your next Arcane Missiles free and twice as fast: about a third of your damage" },
+      { "Arcane Impact", 3, "+2% crit per rank on Arcane spells; flat, but the crit you have lowers the value of more" },
+      { "Arcane Instability", 3, "+1% damage and crit per rank; multiplies, so it barely changes what stats are worth" },
+      { "Arcane Power", 1, "+30% damage and mana cost for 15 sec; multiplies everything" },
+      { "Presence of Mind", 1, "one instant cast every 3 min; doesn't change what stats are worth" },
+      { "Arcane Meditation", 3, "with Mage Armor all your Spirit regen keeps running while you cast: Spirit is worth more" },
+      { "Arcane Concentration", 5, "free casts: haste costs a bit less mana" },
+      { "Precision", 3, "+2% hit per rank for all spells, counted toward your hit cap" },
+      { "Incineration", 5, "+2% crit per rank on Arcane Blast and Fire Blast" },
+      { "Heating Up", 1, "Fire Blast and Pyroblast join the rotation: more of your damage is Fire" },
+      { "Ignite", 5, "Fire crits burn for 40% more: crit worth more on your Fire spells" },
+    },
+    notes = {
+      "Chosen automatically with most points in Arcane (or /gm profile arcane). With more points in Fire, the Fire profile is used.",
+      "The weights are for one kind of fight: a raid boss at 60 (2.5 min, 17% to hit, four Arcane Blast stacks kept up) or one mob your level below 60 (25 sec fights, 20 sec between them, a few stacks). With /gm contexts on, /gm gear solo, dungeon or raid picks the fight instead (a dungeon pull is Arcane Explosion on trash). Once the Combat tab has 5 minutes of yours, your own fight length, downtime, spell mix and Arcane Blast uptime replace those.",
+      "Your score = your spells' own base damage over their spell power coefficients, weighted by how much of your damage each one is (Arcane Missiles about 36%, Arcane Wrath 26%, Arcane Blast 26-33%, Fire spells the rest on a raid boss).",
+      "Intellect is close to a point of spell damage: Arcane Blast's stacks turn about 37% of it into spell damage, Arcane Wrath adds 5% of your mana, and it gives mana and crit (all +10% from Arcane Mind).",
+      "Crit: an Arcane crit hits for 200% with Arcane Mind, so 1% crit is about 0.75% damage at 60 (half that before Arcane Mind).",
+      "Hit: a missed Arcane Blast still adds its stack, so 1% hit is about 1.1% damage on a boss. Hit past the target's miss chance is worth 0 (solo at 60, Precision alone caps you).",
+      "Mana: Intellect, Spirit and mana per 5 are priced over how long one mana bar lasts in your fights. Arcane spends mana faster than the other specs, so haste costs more of it. How much mana matters at all is /gm mana (or measured).",
+      "Checked against SixtySim and MythicSim at 60 (raid boss): per 1 spell damage, 1% hit 15.3-18.0, 1% crit 9.4-11.2, 1% haste 6.6-12.3, Intellect 0.93-1.05, Arcane damage 0.56-0.94. Sims assume a short raid fight; /gm mana low is closest to SixtySim's 1-2 min fights.",
+      "Not modeled: Arcane Power and Presence of Mind timing, mana gems and potions, the Revelation enchant, overkill on dying mobs, and the Holy Smite off-hand (measured as 'other' once seen).",
+    },
+  },
+  frost = {
+    talents = {
+      { "Ice Shards", 5, "Frost crits hit for 200% at 5/5 instead of 150%: crit is worth twice as much" },
+      { "Shatter", 3, "+50% crit on Frozen targets; on a boss only through Fingers of Frost charges, so the crit you have lowers what more adds" },
+      { "Fingers of Frost", 2, "chills can treat the target as Frozen for your next 2 spells: Ice Lance and Shatter on bosses" },
+      { "Winter's Chill", 5, "every Frostbolt that lands adds a stack; 5 stacks power up your next Cone of Cold. Hit is worth more: a miss is a lost stack" },
+      { "Improved Cone of Cold", 3, "+35% Cone of Cold; multiplies, so it doesn't change what stats are worth" },
+      { "Ice Barrier", 1, "more Frost damage while it's up; multiplies everything Frost" },
+      { "Precision", 3, "+2% hit per rank for all spells, counted toward your hit cap" },
+      { "Missile Barrage", 2, "Frostbolt makes your next Arcane Missiles free and faster: about 13% of your damage is Arcane" },
+      { "Arcane Meditation", 3, "part of your Spirit regen keeps running while you cast: Spirit is worth more" },
+      { "Frost Channeling", 3, "-5% Frost spell cost per rank: haste costs less mana" },
+      { "Incineration", 5, "+2% crit per rank on Ice Lance and Fire Blast" },
+      { "Frostbite", 3, "chills can freeze (not bosses): more of your casts are Shatter crits while leveling" },
+    },
+    notes = {
+      "Chosen automatically with most points in Frost (or /gm profile frost).",
+      "The weights are for one kind of fight: a raid boss at 60 (2.5 min, can't be frozen, 17% to hit) or one mob your level below 60 (25 sec fights, 20 sec between them, 4% to hit). With /gm contexts on, /gm gear solo, dungeon or raid picks the fight instead. Once the Combat tab has 5 minutes of yours, your own fight length, downtime and spell mix replace those.",
+      "Your score = your spells' own base damage over their spell power coefficients, weighted by how much of your damage each one is (Frostbolt about 55%, Cone of Cold 20%, Arcane Missiles 13%, Ice Lance 8% on a raid boss).",
+      "Crit: a Frost crit hits for 200% with Ice Shards. Shatter's +50% only reaches casts on a Frozen target (Fingers of Frost charges on a boss, Frost Nova and Frostbite solo), and the crit you already have lowers what more adds.",
+      "Hit: a missed Frostbolt also loses its Winter's Chill stack and its proc chances, so 1% hit is worth about 1.3% damage on a boss. Hit past the target's miss chance is worth 0 (solo at 60, Precision alone caps you).",
+      "Mana: Intellect, Spirit and mana per 5 are priced over how long one mana bar lasts in your fights, not a fixed 3 minutes. How much mana matters at all is /gm mana (or measured).",
+      "Frost damage counts 86% of spell damage with Missile Barrage (Arcane Missiles are the rest), 100% without it.",
+      "Checked against SixtySim and MythicSim at 60 (raid boss): per 1 spell damage, 1% hit 11.4-17.0, 1% haste 10.9-12.5, 1% crit 8.5-9.1, Frost damage 0.85-0.86. Sims assume a short raid fight; /gm mana low matches that.",
+      "Not modeled: overkill on dying mobs, Evocation timing, Cold Snap, trinkets and the Holy Smite off-hand (measured as 'other' once seen), Blizzard's coefficient (an estimate).",
+    },
+  },
+  restodruid = {
+    talents = {
+      { "Bloom", 1, "a Rejuvenation or Regrowth that runs out heals for your Spirit: Spirit heals directly, not only through mana" },
+      { "Living Spirit", 3, "+15% Spirit at 3/3: every Spirit point counts 1.15" },
+      { "Reflection", 3, "50% of your Spirit regen keeps running while you cast at 3/3: Spirit is worth more in a fight" },
+      { "Heart of the Wild", 5, "+10% Intellect at 5/5" },
+      { "Nature's Splendor", 1, "Rejuvenation 15 sec, Regrowth 27 sec: their whole heal takes more of your healing power, Swiftmend too" },
+      { "Swiftmend", 1, "heals for a whole Rejuvenation and leaves it ticking: about an eighth of your healing on a raid boss" },
+      { "Wild Growth", 1, "your group heal (23% of healing power on each target): part of a dungeon mix" },
+      { "Gift of Nature", 5, "+10% healing; multiplies, so it barely changes what stats are worth (Bloom isn't raised by it)" },
+      { "Genesis", 5, "+10% periodic healing (Balance tier 1); multiplies" },
+      { "Improved Rejuvenation", 3, "+15% Rejuvenation; multiplies" },
+      { "Tranquil Spirit", 5, "-10% mana on Healing Touch and Tranquility: each point of mana heals more" },
+      { "Naturalist", 5, "Healing Touch 0.5 sec faster; already in the assumed spell mix" },
+    },
+    notes = {
+      "Chosen automatically with most points in Restoration (or /gm profile restodruid).",
+      "Score measures your healing output. 10 points = 1% of your score. Heals can't miss: hit scores 0.",
+      "Your heals: Healing Touch (rank 10 on a raid boss), Regrowth, Swiftmend and Rejuvenation, about 58/17/13/12 on a raid boss; in a dungeon Rejuvenation on the group, Wild Growth and some Tranquility join in. Once the game's meter has measured yours, your own mix replaces that.",
+      "Crit: heals and heal-over-time ticks crit for 150% in Forever (Bloom can't). Part of a crit's extra is overhealing, counted at 60%.",
+      "Spirit: Bloom heals for your Spirit each time a Rejuvenation or Regrowth runs out, Living Spirit adds 15%, Reflection keeps half its regen while you cast, and Innervate is 5x Spirit regen for 20 sec.",
+      "Mana: Intellect, Spirit and mana per 5 are priced over how long one mana bar lasts in your fights (a 3 min boss, or about three dungeon pulls), not a fixed 3 minutes. How much mana matters at all is /gm mana (or measured).",
+      "Checked against SixtySim (1 boss, 3 min, per 1 healing power): mp5 2.50, Spirit 1.62, Intellect 1.39, crit rating 0.70, haste rating 0.28. SixtySim runs out of mana and counts no overhealing; /gm mana high with no overhealing is closest.",
+      "Spell damage alone doesn't heal and scores 0; '+X Spell Power' lines count in full as healing.",
+      "Not modeled: Nature's Swiftness, Nature's Grace, Clearcasting, Rebirth, downranking past Healing Touch rank 10, Tranquility's channel time.",
+    },
+  },
+  holypaladin = {
+    talents = {
+      { "Holy Power", 5, "crit heals for 225% instead of 150% at 5/5: crit is one of your best stats per point" },
+      { "Illumination", 5, "crit Holy Light, Flash of Light and Holy Shock return half their base cost: crit also saves mana" },
+      { "Infusion of Light", 2, "Flash of Light and Holy Shock crits make the next Holy Light 1 sec faster" },
+      { "Boundless Light", 2, "+30% crit on Holy Shock heals away from your Oath target, so crit adds less to Holy Shock" },
+      { "Oath of Light", 1, "adds 400 to Holy Light, 115 to Flash of Light, 230 to Holy Shock on your tank at 60: a bigger base, so healing power adds a little less in %" },
+      { "Healing Light", 3, "+12% Holy Light, Flash of Light, Holy Shock; multiplies, so it barely changes what stats are worth" },
+      { "Reverence", 2, "30% of your Spirit regen keeps running while you cast: without it Spirit is worth little in a fight" },
+      { "Divine Intellect", 5, "+10% Intellect (Protection tier 1)" },
+      { "Benediction", 5, "-10% mana on instants (Holy Shock)" },
+      { "Light's Vigil", 1, "your group heal: big base, small share of healing power (14% per target)" },
+      { "Conviction", 3, "+6% crit (read live from your character)" },
+      { "Divine Favor", 1, "one sure crit every 2 min; not priced" },
+    },
+    notes = {
+      "Chosen automatically with most points in Holy (or /gm profile holypaladin).",
+      "Score measures your healing output. 10 points = 1% of your score. Heals can't miss: hit scores 0.",
+      "Your heals: Holy Light (71% of healing power), Flash of Light and Holy Shock (43%), Light's Vigil (14% on each of five). The mix is 45/38/7/10 on a raid boss and 38/37/8/17 in a dungeon until the game's meter has measured yours.",
+      "Crit: with Holy Power a crit heals for 225%, Illumination refunds half its base cost and Infusion of Light speeds up your next Holy Light. Part of a crit's extra is overhealing, counted at 45-70% by spell.",
+      "Mana: Intellect, Spirit and mana per 5 are priced over how long one mana bar lasts in your fights (a 3 min boss, or about three dungeon pulls), not a fixed 3 minutes. How much mana matters at all is /gm mana (or measured).",
+      "Spirit is your weakest mana stat: only Reverence's 30% runs while you cast.",
+      "Spell damage alone doesn't heal and scores 0; '+X Spell Power' lines count in full as healing.",
+      "Not modeled: Divine Favor, Lay on Hands, seal and Judgement mana (flat), Blessing of Wisdom (flat), downranking, Holy Light rank 9 (a book).",
+    },
+  },
+  retribution = {
+    talents = {
+      { "Seal of Command", 1, "your seal deals 70% weapon damage as Holy: with a slow two-hander nearly all your damage grows with weapon damage and Attack Power. Without it the weights assume Seal of Righteousness (spell damage counts far more)" },
+      { "Vengeance", 3, "crits stack +3% damage (5 stacks, 30 sec): crit is worth more while the stacks ramp up (short fights, low crit)" },
+      { "Champion of the Light", 5, "60% of your Intellect as spell damage: Intellect is worth more on Seal of Righteousness" },
+      { "Divine Strength", 5, "+10% Strength: Strength is 2.2 Attack Power" },
+      { "Precision", 3, "+3% hit, counted toward your hit cap" },
+      { "Two-Handed Weapon Specialization", 3, "+6% Physical and Holy damage; multiplies everything, so it doesn't change what stats are worth" },
+      { "Unsealed Wrath", 1, "lets you twist Seal of Righteousness with Seal of Fury; read from your measured seal damage" },
+      { "Holy Shock", 1, "Shockadin: weights use the Seal of Righteousness (spell damage) branch with Holy Shock about 10% of your damage" },
+      { "Divine Intellect", 5, "+10% Intellect (Protection tier 1)" },
+      { "Conviction", 3, "+6% crit (read live from your character)" },
+    },
+    notes = {
+      "Chosen automatically with most points in Retribution, or with no talents yet (or /gm profile retribution).",
+      "Your score = your damage. 10 points = 1% of your score. Weapon parts (swings, Seal of Command, most of Holy Strike) grow with Attack Power + 14 x weapon DPS; Holy spell parts (Judgement, Consecration, Seal of Righteousness, Hammer of Wrath) grow with spell damage from their own base.",
+      "Two builds: Seal of Command on a slow two-hander (white 48%, Seal of Command 29%, Holy Strike 18% on a raid boss), or Seal of Righteousness / Seal of Fury twisting and the Shockadin on a fast weapon, where spell damage is worth about 4 Attack Power. The Combat tab's measured seal damage picks the build; before that, no Seal of Command talent, Holy Shock, or a main hand under 2.4 sec means Righteousness.",
+      "The weights are for one kind of fight: a raid boss at 60 (3 min, 8% to hit, 6.5% dodge, 17% for Consecration) or one mob your level below 60. With /gm contexts on, /gm gear solo, dungeon or raid picks the fight instead. Your own fight length, downtime and spell mix replace those once measured.",
+      "Crit: seals, Judgement and swings crit for 200%, Consecration for 150%. Vengeance adds to crit while its stacks build. Hit past 8% still lands Consecration up to 17% on a boss.",
+      "Mana: Intellect, Spirit and mana per 5 are priced over how long one mana bar lasts in your fights (a 3 min boss, or a few pulls), not a fixed 3 minutes. How much mana matters at all is /gm mana (or measured).",
+      "Checked at 60 against ForeverDB (Seal of Command, per Attack Power: haste rating 2.49, Strength 2.4, crit rating 2.13) and SixtySim (Righteousness twisting, 1 boss 1 min: spell damage 4.2, crit rating 4.1, haste rating 4.4, Int 3.2, Agility 2.8 Attack Power).",
+      "Not modeled: Seal of Righteousness's own base (fitted to SixtySim), weapon speed beyond picking the build, armor penetration, Blessing of Kings, Seal of the Crusader, Repentance and stun-only Judgement of Command damage.",
+    },
+  },
+  protpaladin = {
+    talents = {
+      { "Holy Shield", 1, "+30% block, and each block deals Holy damage with 20% more threat: block chance and spell damage are worth more" },
+      { "Shieldsworn", 1, "Holy Strike every 6 sec instead of 10, and each one fires Holy Shield and Shield Specialization too" },
+      { "Iron Creed", 3, "+10% Holy Strike threat a rank" },
+      { "Reckoning", 5, "40% chance of an extra swing after a block: block chance adds threat" },
+      { "Shield Specialization", 2, "blocks give back 4% of your mana (once per 3 sec): on a boss your mana barely runs out, so mana stats score little" },
+      { "Precision", 3, "+3% hit, counted toward your hit cap" },
+      { "Anticipation", 5, "+20 Defense: counted toward your defense cap" },
+      { "Toughness", 5, "+10% armor from items: armor on gear is worth more" },
+      { "Improved Righteous Fury", 3, "9% less damage taken; multiplies everything, so it doesn't change what stats are worth" },
+      { "Improved Judgement", 2, "Judgement every 8 sec instead of 10" },
+      { "Swift Judgement", 1, "one more Judgement a minute" },
+      { "Divine Intellect", 5, "+10% Intellect" },
+      { "Redoubt", 5, "block chance procs; flat, read live from your character" },
+    },
+    notes = {
+      "Chosen automatically with most points in Protection, or when a paladin has a shield on and Righteous Fury up (a Holy paladin with a shield and no Righteous Fury stays Holy). Or /gm profile protpaladin.",
+      "Your score = threat part + survival part. Default 45% survival / 55% threat, as for a Protection Warrior; /gm tank <survival %> changes it. 10 points = 1% of your score.",
+      "Threat: white hits, Seal of Fury on each swing, Holy Strike, Holy Shield on each block, Consecration and Judgement. Righteous Fury multiplies Holy threat by 1.9 and white hits not at all, so spell damage is your best threat stat, then crit and haste. Checked against SixtySim's threat weights (Nov 2026): expertise > spell damage > crit > haste > Agility > hit > Strength > Attack Power.",
+      "Hit: your swings and Holy Strike stop missing a raid boss at 8%; Holy Shield and Consecration need 17%. Past 8% hit keeps only the spells' part of its value. Expertise takes 1% off the boss's dodge and parry per 1% (cap 6.5%, its dodge).",
+      "Defense: at level 60 each point below 440 is worth 15 Stamina, because below it bosses can crit you. Past 440 it only counts as avoidance. Below 60 there is no cap to chase.",
+      "Survival: Stamina and armor at full value (effective health). Dodge and parry count at half their on-paper value: avoidance is streaky, and an avoided swing also gives no Holy Shield or Reckoning. Block value counts on the hits Holy Shield blocks.",
+      "Mana: Intellect, Spirit and mana per 5 are priced over how long one mana bar lasts (a 3 min boss, about three dungeon pulls), less whatever Shield Specialization's block refunds cover. On a boss with 2/2 that is nearly all of it.",
+      "Encounter: raid at 60 (one boss), solo below 60; /gm contexts on scores for the context you pick. A dungeon pull is three mobs on you, so Consecration and blocks count for more there.",
+      "Not modeled: Templar's Bulwark, Divine Protection and Lay on Hands, Redoubt's procs (read live from your block chance), weapon speed, magic damage, and the threat of taunts.",
+    },
+  },
+  discipline = {
+    talents = {
+      { "Improved Power Word: Shield", 3, "+20% shield absorb: more of your healing is shield, which takes only 10% of your healing power, so each point of healing power adds a little less in %" },
+      { "Penance", 1, "three bolts with 19% of your healing power each, on a 12 sec cooldown: a big, cheap part of your healing from level 30" },
+      { "Renewed Hope", 5, "+10% crit on heals cast on a target with Weakened Soul (most of your tank heals) and a shield sooner: more shields, and the extra crit lowers what more crit adds" },
+      { "Divine Aegis", 3, "a crit heal also leaves a shield of 15% of it: crit is worth about half as much again" },
+      { "Inspiration", 3, "crit heals give the target +25% armor: crit is worth more while you heal a tank" },
+      { "Meditation", 3, "half your Spirit regen keeps running while you cast: Spirit is worth much more with it" },
+      { "Mental Strength", 5, "+2% Intellect per rank: more mana and crit" },
+      { "Soul Warding", 1, "Power Word: Shield 15% cheaper and sooner off cooldown" },
+      { "Mental Agility", 3, "-10% mana on instants (shield, Renew)" },
+      { "Improved Healing", 3, "-15% mana on Greater Heal, Heal and Penance" },
+      { "Twin Disciplines", 5, "+5% to the shield, Renew and Penance; multiplies, so it barely changes what stats are worth" },
+      { "Divine Fury", 5, "faster Greater Heal: it becomes a bigger share of your healing" },
+      { "Inner Focus", 1, "one free spell every 3 min; not priced (it doesn't change what a point of a stat is worth)" },
+      { "Power Infusion", 1, "+20% for 15 sec; multiplies everything, not priced" },
+    },
+    notes = {
+      "Chosen automatically with most points in Discipline (or /gm profile discipline).",
+      "Score measures your healing output, shields included. 10 points = 1% of your score. Heals never miss, so hit and expertise score 0.",
+      "Your shield is a big part of your healing but takes only 10% of your healing power, so a point of healing power is worth less in % than for a Holy priest (about +28 healing per 1% at 60, Holy about +20).",
+      "No sim publishes Discipline healing weights: the split from Holy rests on talent logic (shield share, Divine Aegis, Renewed Hope, no Spiritual Guidance), checked against SixtySim's structure and the guides' stat orders.",
+      "Crit pays three ways: +50% on the heal, a Divine Aegis shield of 15% of it, and Inspiration armor on the tank. Renew can crit too, for the 50% only.",
+      "Mana: Intellect, Spirit and mana per 5 are priced over how long one mana bar lasts: a raid boss at 60 (3 min), one mob at a time below 60 (25 sec fights, 25 sec between them), or with /gm contexts on a dungeon (three 40 sec pulls per bar). Your measured fight length and downtime replace those. How much mana matters at all is /gm mana (or measured).",
+      "Intellect is above Spirit for Discipline (no Spiritual Guidance); mp5 is the best mana stat per point.",
+      "Once the Combat tab has seen your heals, your own spell mix replaces the assumed one. If the game's meter shows no shields, the assumed shield share is kept.",
+      "Not modeled: overhealing per spell (one assumed rate), Power Infusion, Inner Focus, Holy Nova, downranked Heal or Lesser Heal past level 40.",
+    },
+  },
+  holypriest = {
+    talents = {
+      { "Spiritual Guidance", 5, "+5% of your Spirit as healing power per rank: at 5/5 a quarter of every Spirit point is healing power, whatever your mana" },
+      { "Meditation", 3, "half your Spirit regen keeps running while you cast at 3/3: Spirit is worth much more with it" },
+      { "Inspiration", 3, "your direct-heal crits give the target +25% armor for 15 sec: on a tank, crit saves healing as well as adding it" },
+      { "Improved Healing", 3, "-5% mana per rank on Lesser Heal, Heal, Greater Heal and Prayer of Mending: every mana stat heals more" },
+      { "Litany of Light", 2, "refunds 5% of the base cost per rank when the heal before was a different one" },
+      { "Divine Fury", 5, "Heal and Greater Heal 0.1 sec faster per rank: more of your healing comes from them" },
+      { "Improved Renew", 3, "+5% Renew per rank: a bigger Renew share, whose own base is small, so healing power adds more" },
+      { "Twin Disciplines", 5, "+1% per rank to instant heals (Renew, Prayer of Mending)" },
+      { "Mental Strength", 5, "+2% Intellect per rank: more mana and crit" },
+      { "Holy Binding", 1, "Flash Heal on someone else heals you too (mostly overheal; a quarter counted)" },
+      { "Prayer of Mending", 1, "adds Prayer of Mending to your heals from level 40" },
+      { "Spiritual Healing", 3, "+10% healing; multiplies every heal, so it doesn't change what stats are worth" },
+    },
+    notes = {
+      "Chosen automatically with most points in Holy; or /gm profile holypriest. A priest with no talents yet gets Shadow.",
+      "Score measures your healing output. 10 points = 1% of your score. Heals never miss, so hit and expertise score 0.",
+      "Healing base = your heals' own base over their share of healing power, weighted by how much of your healing each is (from 40: Greater Heal 30%, Renew 20%, Heal, Flash Heal 15% each, Prayer of Mending 12%, Prayer of Healing 8%; the highest rank your level allows). Once the Combat tab has seen your heals, your own mix replaces those.",
+      "Forever cuts a low rank's share of healing power 5% a level once you are 12 levels past it, so Heal rank 4 keeps about half its share at 60.",
+      "Mana: Intellect, Spirit and mana per 5 are priced over how long one mana bar lasts: a raid boss at 60 (3 min), one mob at a time below 60 (25 sec fights, 25 sec between them), or with /gm contexts on a dungeon (three 40 sec pulls per bar). Your measured fight length and downtime replace those. How much mana matters at all is /gm mana (or measured).",
+      "Spirit counts three ways: Spiritual Guidance's healing power, regen while casting (Meditation) and between pulls. Intellect is mana once plus crit.",
+      "Crit: +50% per crit, 60% of it on missing health, plus Inspiration's armor on the tank. The crit you already have lowers what more adds.",
+      "Checked against the draft's published lists (Icy Veins, ConquestCapped, Wowhead, SixtySim): per point mp5 > healing power > Intellect ~ Spirit > crit at /gm mana high.",
+      "Not modeled: overhealing per spell (one assumed rate), Inner Focus, Holy Nova, Power Infusion, which rank you actually cast.",
+    },
+  },
+  shadow = {
+    talents = {
+      { "Shadowform", 1, "Shadow crits hit for 200% and your Shadow spells cost half: crit is worth twice as much, and mana goes twice as far" },
+      { "Shadow Focus", 5, "+1% hit with Shadow spells per rank, counted toward your hit cap" },
+      { "Meditation", 3, "half your Spirit regen keeps running while you cast at 3/3: the difference between running dry and not on a long boss" },
+      { "Spirit Tap", 5, "double Spirit for 15 sec after a kill: Spirit is worth more while leveling (measured uptime once seen)" },
+      { "Dark Inspiration", 5, "+3% Spirit per rank while up: more regen" },
+      { "Mind Flay", 1, "your filler from 20; without it the wand fills the gaps and wand damage counts more" },
+      { "Improved Mind Flay", 2, "each Mind Flay tick deals more than the last (+21% a channel at 2/2)" },
+      { "Improved Mind Blast", 5, "Mind Blast cooldown 0.5 sec shorter per rank: more Mind Blasts" },
+      { "Improved Shadow Word: Pain", 2, "one more Shadow Word: Pain tick per rank" },
+      { "Devouring Contagion", 2, "-25% Devouring Plague cost per rank" },
+      { "Mental Agility", 3, "-10% mana on instants at 3/3 (Shadow Word: Pain, Devouring Plague, Shadow Word: Death)" },
+      { "Mental Strength", 5, "+2% Intellect per rank: more mana and crit" },
+      { "Darkness", 5, "+2% Shadow damage per rank; multiplies, so it barely changes what stats are worth" },
+      { "Shadow Weaving", 3, "+2% Shadow damage taken per stack, 5 stacks; multiplies Shadow, not the wand or Starshards" },
+      { "Wand Specialization", 5, "+5% wand damage per rank: wand damage per second counts more" },
+    },
+    notes = {
+      "Chosen automatically with most points in Shadow, and on a priest with no talents yet (or /gm profile shadow).",
+      "The weights are for one kind of fight: a raid boss at 60 (3 min, 17% to hit, started full with a potion) or one mob your level below 60 (25 sec fights, 20 sec between them, 4% to hit). With /gm contexts on, /gm gear solo, dungeon or raid picks the fight instead. Once the Combat tab has 5 minutes of yours, your own fight length and downtime replace those.",
+      "Your score = your rotation (Shadow Word: Pain and Devouring Plague kept up, Mind Blast and Shadow Word: Death on cooldown, Mind Flay in between) in spell power units: its own base damage over its spell power, plus spell power. About 860 at 60.",
+      "Crit: every Shadow spell crits, ticks included; with Shadowform a crit hits for 200%. Hit: a missed Mind Blast or Mind Flay is lost; a missed DoT costs a recast. Hit past the target's miss chance is worth 0.",
+      "Mana: the model works out from your own mana bar and regen while casting whether a fight's rotation runs dry. If it does, Intellect, Spirit and mana per 5 are worth the spells they buy back (Intellect can pass a point of spell power); if not, /gm mana (or measured) sets them. Priced over how long one mana bar lasts in your fights.",
+      "Haste only shortens Mind Blast and the global cooldown; the time it frees goes to Mind Flay, so it is worth little.",
+      "Checked against ForeverDB's sim (no Meditation, 3 min: per spell power, Intellect 3.85, hit rating 1.39, haste rating 0.43; the model gives 2.4, 1.4 and 0.2 there) and SixtySim, MythicSim and DistillNote with Meditation (hit rating 0.9-1.2, crit rating 0.9-1.0, Intellect about 0.26).",
+      "Not modeled: Vampiric Embrace, Inner Focus, Power Infusion, Shadow Word: Death's backlash, trinkets, which rank you actually cast.",
+    },
+  },  healing = {
     talents = {
       { "Mental Quickness", 2, "15% of your Intellect per rank becomes healing power as well as spell damage: with it, Intellect is one of your best stats" },
       { "Ancestral Knowledge", 5, "+2% Intellect per rank: more mana, more crit, and more healing through Mental Quickness" },
@@ -2737,13 +2796,13 @@ local INFO = {
     },
     notes = {
       "Pick it by hand with /gm profile healing; it is chosen automatically only with most points in Restoration. Your damage talents stay where they are, so this is the profile for healing on a damage build.",
-      "Score = healing. 10 score = 1% more healing. Heals never miss, so hit and expertise score 0 and the hit cap is ignored.",
+      "Score measures your healing output. 10 points = 1% of your score. Heals never miss, so hit and expertise score 0 and the hit cap is ignored.",
       "One cast heals for the spell's own base plus your healing power times the spell's share of it. Healing Wave's share is about 86% (3 second cast / 3.5, Forever keeps the Classic formula), and the addon uses the highest rank your level allows.",
       "+healing and +spell power both count. An item that reads 'healing by up to 48 and damage by up to 16' scores the 48; an item with spell damage only scores nothing here.",
       "Intellect is worth more than it looks: mana, spell crit, and with Mental Quickness 2/2 another 30% of it straight into healing power.",
       "Mana weights (Intellect, Spirit, mana per 5) are a judgment call, not sim output: there is no published Forever resto sim to check them against. /gm mana low||med||high moves them - 'low' for short fights where you never run dry, 'high' for long ones.",
       "Stamina and armor count: a healer who dies heals nothing. Crit counts at +50% per crit, diluted by the crit you already have.",
-      "Not modeled: Chain Heal and overhealing, Healing Stream Totem, downranking, or which spell you actually cast. The Combat tab can't help here either - the game's meter reports damage, not healing.",
+      "Not modeled: Chain Heal and overhealing, Healing Stream Totem, downranking, or which spell you actually cast. The Measurements tab can't help here either - the game's meter reports damage, not healing.",
     },
   },
   enhtank = {
@@ -2761,7 +2820,7 @@ local INFO = {
     },
     notes = {
       "Chosen automatically when you're Enhancement with a shield equipped (or /gm profile enhtank). Two-handers and off-hand items other than shields are skipped.",
-      "Score = threat part + survival part. Default 50/50; /gm tank <survival %> changes it (e.g. /gm tank 70 for harder dungeons). 10 score = 1% overall.",
+      "Score = threat part + survival part. Default 50/50; /gm tank <survival %> changes it (e.g. /gm tank 70 for harder dungeons). 10 points = 1% of your score.",
       "Threat (all of it x1.3 from Spirit Weapons with Rockbiter, which doesn't change what stats are worth): melee with Rockbiter Weapon (no Windfury) + Earth Shock (2x threat, 38.6% of spell power, cast on half its cooldowns) + Fire Nova (14.3% of spell power, 3 targets, half its cooldowns) + Lightning Shield orbs.",
       "Spell power therefore counts for much more than for DPS: your shocks, Fire Nova and Lightning Shield are a big share of your threat. The Character tab shows the split at your level.",
       "Survival = effective health: damage you can take before dying, after armor and avoidance. Uses your live health, armor, dodge, parry and block, against mobs 2 levels above you.",
@@ -2769,7 +2828,7 @@ local INFO = {
       "Talent values (Improved Stormstrike reset chance, Reverberation, Concussion, Toughness, Improved Reincarnation, Improved Lightning Shield) are read from your own talent tooltips at login; if Blizzard changes them, the math follows.",
       "Forever ratings: 12 dodge, 15 parry, 5 block = 1% (level 60). 1 Defense Rating = 1 defense = 0.04% dodge, miss, parry, block and 0.04% fewer crits taken; fewer crits count double (spike damage). Strength adds block value (20 = 1) with a shield.",
       "Hit and crit help your spells' threat too (one Hit and one Crit stat in Forever). Reverberation shortens Earth Shock's cooldown and Concussion raises its damage, so both raise spell power's value.",
-      "Expertise cap is 10% while leveling: from the front, mobs both dodge and parry. At level 60 the defaults are 8% hit and 6.5% expertise (raid bosses).",
+      "Expertise cap is 10% while leveling: from the front, mobs both dodge and parry. At level 60 they are 8% hit and 6.5% expertise (raid bosses).",
       "Mana counts double: it's a Shaman tank's main limit.",
       "Estimates: how often you cast Earth Shock and Fire Nova, pack size, Lightning Shield's coefficient, 85% physical damage taken, typical mob hit 20 + 5 x level (block value).",
       "Improved Stormstrike: each dodge or parry has a 50% chance per rank to reset Stormstrike (every one at 2/2), so dodge, parry, Agility and defense also add threat (enemy swings ~0.5 per sec, estimate).",
@@ -2785,13 +2844,40 @@ local INFO = {
       { "Mindfulness", 3, "mana regen while casting, so Spirit is worth more" },
     },
     notes = {
-      "Damage base = spell power + 7 x level (an estimate of your spells' base damage, in spell power).",
+      "Your score = spell power + 7 x level (an estimate of your spells' base damage, in spell power).",
       "School damage: Nature counts 88%, Fire 9%, Frost 3%.",
       "Checked against MythicSim's Elemental weights at 60 (31/11/9): per 1 spell damage, 1% hit 13.2, 1% haste 9.6, 1% crit 9.7, Nature damage 0.88. Sims assume a 2-minute raid fight where mana hardly matters; /gm mana low matches that.",
-      "Hit cap: 4% while leveling (mobs your level). At level 60 the default is 17% for raid bosses (level 63); for level 62 dungeon bosses use /gm hitcap 6. Each 1% hit is worth 1 / your chance to land a spell, so it is worth more the further you are from the cap.",
+      "Hit cap: 4% while leveling (mobs your level). At level 60 it is 17% for raid bosses (level 63). Each 1% hit is worth 1 / your chance to land a spell, so it is worth more the further you are from the cap.",
       "Crit is valued with the crit you already have: the more crit, the less each extra 1% adds in %.",
       "Intellect = 15 mana + spell crit (59.2 Intellect per 1%).",
       "Water Shield returns mana on spell crits, so crit also has a small mana value.",
+    },
+  },
+  balance = {
+    talents = {
+      { "Nature's Reach", 2, "+2% spell hit per rank, counted toward your hit cap" },
+      { "Vengeance", 5, "+20% crit bonus per rank on every Balance spell, DoT ticks too: a crit hits for 200% at 5/5" },
+      { "Eclipse", 3, "each Wrath that lands banks 2 faster Starfires, and Wrath gets +7/13/20% crit: a missed Wrath costs about twice its own damage, so hit is worth more" },
+      { "Nature's Grace", 1, "a crit from a cast gives 10% cast speed for 3 sec: crit also buys haste (measured uptime once seen)" },
+      { "Improved Wrath", 5, "Starlight Wrath: Wrath and Starfire 0.1 sec faster and Wrath 10% cheaper per rank" },
+      { "Improved Moonfire", 2, "+5% crit on Moonfire per point" },
+      { "Insect Swarm", 1, "a Nature DoT, about 15% of your damage on a boss: more of your spell damage is Nature" },
+      { "Nature's Splendor", 1, "one more tick on Moonfire and Insect Swarm: fewer recasts, more time for Starfire" },
+      { "Moonglow", 3, "-3% mana cost per rank" },
+      { "Moonkin Form", 1, "Omen of Clarity procs twice as often: cheaper casting" },
+      { "Heart of the Wild", 5, "+4% Intellect per rank: more mana and crit" },
+      { "Reflection", 3, "5% of your Spirit regen per rank keeps running while you cast" },
+    },
+    notes = {
+      "Chosen automatically with most points in Balance, and on a druid with no talents yet (or /gm profile balance).",
+      "Your score = your rotation (Moonfire and Insect Swarm kept up, Wrath to bank Eclipse, Starfire on the charges) in spell power units: each spell's own base damage over its spell power, plus spell power. About 1100 at 60 with 600 spell power. 10 points = 1% of your score.",
+      "The weights are for one kind of fight: a raid boss at 60 (2 min, 16% to hit) or one mob your level below 60 (25 sec fights, 20 sec between them, 3% to hit). With /gm contexts on, /gm gear solo, dungeon or raid picks the fight instead. Your own fight length, downtime and spell mix replace those once measured.",
+      "Spell damage: Starfire and Moonfire are Arcane (about 62% of what spell damage adds on a boss), Wrath, Insect Swarm and Hurricane Nature. Arcane-only or Nature-only spell damage counts for that part only.",
+      "Crit: every spell crits, DoT ticks too; with Vengeance a crit hits for 200%. Nature's Grace adds the haste a crit buys. Hit: a missed Starfire or Wrath is lost, a missed Wrath also loses its Eclipse charges, a missed DoT costs a recast. Hit past 1% short of the target's miss chance is worth 0.",
+      "Haste: speeds every cast, not the DoT ticks; the time it frees goes to Starfire and Wrath.",
+      "Mana: Intellect, Spirit and mana per 5 are priced over how long one mana bar lasts in your fights (a 2 min boss, or a few pulls), not a fixed 3 minutes. How much mana matters at all is /gm mana (or measured).",
+      "Checked at 60 against MythicSim (38/0/13, one boss, 2 min; per spell power: hit rating 1.16, haste rating 1.00, crit rating 0.71, Intellect 0.21, Arcane 0.62 / Nature 0.38).",
+      "Not modeled: Dreamstate, Innervate, Faerie Fire, Moonkin Aura's raid value, Improved Starfire's stun, Omen of Clarity beyond mana, which rank you actually cast.",
     },
   },
   feral = {
@@ -2802,12 +2888,40 @@ local INFO = {
       { "Predatory Strikes", 3, "flat Attack Power by level; doesn't change what stats are worth" },
     },
     notes = {
-      "Assumes Cat Form damage, not Bear tanking.",
-      "Damage base = (Attack Power + 14 x weapon DPS) / 0.78: about 22% of a cat's damage (bleeds, ability base damage) doesn't grow with Attack Power. Forever adds weapon DPS to form damage.",
+      "Assumes Cat Form damage. In Bear Form the Feral Bear tank profile takes over (it stays until you go Cat Form again).",
+      "Your score = (Attack Power + 9.2 x weapon DPS) / 0.78: about 22% of a cat's damage (bleeds, ability base damage) doesn't grow with Attack Power.",
+      "Weapon DPS: Cat Form swings with your weapon's DPS (one swing a second), so the weapon isn't just a stat stick. Only white swings and Shred/Claw use it; Rip, Rake and Ferocious Bite grow with Attack Power alone, so 1 weapon DPS = 9.2 Attack Power (MythicSim: weapon damage 3.31 per Agility), not the 14 other melee get.",
       "Checked against MythicSim's Feral weights at 60 (9/32/10): per 1 Agility, Strength 0.89, 1% crit 10.9, 1% hit 6.9, 1% expertise 6.7, 1% haste 5.5, Attack Power 0.36. Hit and expertise are worth less than for other melee because most of a missed ability's energy comes back.",
-      "Caps: while leveling 5% hit and 5% expertise (mobs your level). At level 60 the defaults are for raid bosses: 8% hit, 6.5% expertise from behind. Dungeon-only? /gm hitcap 6. Past the cap they score 0.",
+      "Caps: while leveling 5% hit and 5% expertise (mobs your level). At level 60 they are for raid bosses: 8% hit, 6.5% expertise from behind. Past the cap they score 0.",
       "Crit is valued with the crit you already have: the more crit, the less each extra 1% adds in %.",
       "Strength = 2 AP. Agility = 1 AP + crit (20 Agility per 1%).",
+    },
+  },
+  bear = {
+    talents = {
+      { "Heart of the Wild", 5, "+4% Stamina per rank in bear forms, so Stamina is worth more" },
+      { "Thick Hide", 3, "base armor, plus 2 armor per Defense point past 5 x your level at 3/3: Defense is worth a little armor too" },
+      { "Natural Instinct", 2, "+10% crit damage bonus per rank, so crit is worth more" },
+      { "Savage Fury", 2, "+5% Maul and Swipe damage per rank" },
+      { "Feral Instinct", 3, "+10% Swipe damage per rank (dungeon packs)" },
+      { "Primal Bite", 1, "a swing + 42 at triple threat every 6 sec: a big share of your threat" },
+      { "Lacerate", 1, "the filler: its hit and bleed at x3.3 threat" },
+      { "Blood Frenzy", 2, "crits give Rage for more Mauls, so crit is worth a little more" },
+      { "Predatory Strikes", 3, "flat Attack Power by level; doesn't change what stats are worth" },
+      { "Natural Reaction", 5, "flat dodge and Rage on dodge; read live from your character" },
+    },
+    notes = {
+      "Chosen automatically for a Feral druid in Bear Form. It stays after you leave Bear Form (you look at gear in town in caster form) until you go Cat Form, which picks Feral (Cat) again. Or /gm profile bear.",
+      "Your score = threat part + survival part. Default 45% survival / 55% threat, as for a Protection Warrior; /gm tank <survival %> changes it. 10 points = 1% of your score.",
+      "Threat: white swings, Maul, Primal Bite, Lacerate and, on packs, Swipe. All of it grows with Attack Power and with the paw's weapon DPS (14 AP per 1 DPS, swings of 2.5 sec). Lacerate's bleed, Demoralizing Roar and Faerie Fire don't grow with gear.",
+      "Hit: 8% against a raid boss. Expertise takes 1% off the boss's dodge and 1% off its parry (you hit it from the front), so it is worth twice hit; the cap shown is its dodge, 6.5%.",
+      "Armor: armor on items counts x4.6 in Dire Bear Form (x2.8 in Bear Form below 40), so it is your best survival stat per point after Stamina. Agility's 2 armor isn't multiplied. Out of form the sheet's armor is scaled up to the form's for the math.",
+      "Defense: at level 60 each point below 440 is worth 15 Stamina, because below it bosses can crit you. Past 440 it counts as dodge, miss and Thick Hide's armor. Below 60 there is no cap to chase.",
+      "Dodge counts at a fraction of its on-paper value: a dodged hit gives you no Rage (Method's sims value dodge near 0). You can't parry or block in bear forms.",
+      "No mana in Bear Form: Intellect, Spirit and mana per 5 score 0.",
+      "Encounter: raid at 60 (one boss, Lacerate and Primal Bite), solo below 60; /gm contexts on scores for the context you pick. A dungeon pull is three mobs on you, so Swipe counts there.",
+      "Checked at 60 against Method's Forever bear EP table (Dec 2026): per Attack Power, Strength 2.2, weapon DPS 14, 1% hit 40, 1% expertise 78, 1% crit 24, 1% haste 15; Stamina first on the survival side.",
+      "Not modeled: Frenzied Regeneration, Barkskin, Enrage's armor loss, Feral Combat skill (no item stat for it), magic damage and the threat of taunts.",
     },
   },
   affliction = {
@@ -2820,13 +2934,41 @@ local INFO = {
       { "Malevolence", 5, "flat crit; doesn't change what stats are worth" },
     },
     notes = {
-      "Damage base = spell power + 6 x level (an estimate of your spells' base damage, in spell power).",
+      "Your score = spell power + 6 x level (an estimate of your spells' base damage, in spell power).",
       "School damage: Shadow 85%, Fire 15% (Immolate) while leveling; all Shadow at level 60.",
       "Checked against MythicSim's Affliction weights at 60 (35/11/5): per 1 spell damage, 1% crit 9.7, 1% hit 5.2, 1% haste 2.2. Hit counts about half as much as for other casters: a missed DoT is recast and costs one cast, not its whole damage. Haste is low because DoTs don't tick faster.",
-      "Hit cap: 4% while leveling (mobs your level). At level 60 the default is 17% for raid bosses (level 63); for level 62 dungeon bosses use /gm hitcap 6. Each 1% hit is worth 1 / your chance to land a spell, so it is worth more the further you are from the cap.",
+      "Hit cap: 4% while leveling (mobs your level). At level 60 it is 17% for raid bosses (level 63). Each 1% hit is worth 1 / your chance to land a spell, so it is worth more the further you are from the cap.",
       "Crit is valued with the crit you already have: the more crit, the less each extra 1% adds in %.",
       "Intellect = 15 mana + spell crit (60.6 Intellect per 1%).",
       "Wand DPS counts while leveling (0.6 per DPS, 0.2 at 60), since the wand is your filler.",
+    },
+  },
+  demonology = {
+    talents = {
+      { "Demonic Pact", 1, "keeps your Demonic Sacrifice bonus with a different demon out: you get +15% to one school AND your demon's damage" },
+      { "Demonic Sacrifice", 1, "Imp sacrificed: +15% Shadow; Succubus sacrificed: +15% Fire. Multiplies, so it shapes which school damage is worth more" },
+      { "Master Demonologist", 5, "+10% to the school of the demon you keep out (Succubus Shadow, Imp Fire), for you and the demon" },
+      { "Demonic Knowledge", 3, "spell power equal to your level for you and your demon (already in your character sheet)" },
+      { "Demonic Brand", 3, "Searing Pain brands the target: your demon's next hits add 65-68 + 7.8% of your spell power. Hit counts for more: the brand fires on the demon's hits that land" },
+      { "Ruin", 5, "Shadow Bolt, Searing Pain, Immolate and Soul Fire crit for 200%: crit is worth more" },
+      { "Improved Shadow Bolt", 5, "Shadow variant: each Shadow Bolt crit gives +20% Shadow damage for 12 s, so crit is worth more again" },
+      { "Decimation", 2, "below 35%: Fire variant casts fast, free Soul Fire; Shadow variant's Shadow Bolts hit harder" },
+      { "Unholy Power", 5, "+10% demon damage" },
+      { "Soul Link", 1, "+3% damage for you and the demon; it takes 30% of the damage you take" },
+      { "Fel Vitality", 3, "+15% mana for you and the demon: Intellect's mana is worth more" },
+      { "Demonic Energies", 2, "your Life Taps fill the demon's mana too: with the Imp out, Spirit is worth more" },
+      { "Malevolence", 5, "+1% crit a rank on Shadow spells (leveling builds)" },
+      { "Suppression", 5, "+1% hit a rank, counted toward your hit cap" },
+    },
+    notes = {
+      "Chosen automatically with most points in Demonology (or /gm profile demonology).",
+      "Two variants: Shadow (Succubus out, Imp sacrificed, Shadow Bolt filler) and Fire (Imp out, Succubus sacrificed, Searing Pain filler, Soul Fire in the execute). Picked from the demon that is out, else from your talents (Improved Shadow Bolt / Improved Sayaad vs Improved Imp / Aftermath).",
+      "Your demon is about a fifth of your damage on a raid boss and about two fifths while leveling. It uses your spell hit and crit, and 10% of your spell power (17% as attack power), so hit and crit count for both of you while spell power mostly counts for you.",
+      "The weights are for one kind of fight: a raid boss at 60 (2.5 min, 17% to hit) or one mob your level below 60 (your demon tanks, you DoT and Drain Life). With /gm contexts on, /gm gear solo, dungeon or raid picks the fight instead. Once the Combat tab has 5 minutes of yours, your fight length, downtime and spell mix (demon included) replace those.",
+      "Shadow damage counts about 78% of spell damage in the Shadow variant and Fire about 73% in the Fire variant; the other school about a fifth.",
+      "Mana: Life Tap is your mana. Spirit adds to every tap, Intellect is 15 mana a bar, mana per 5 runs the whole horizon. Solo, the health you tap is a second bar, so Stamina is worth more.",
+      "Checked at 60 against MythicSim (1% hit 13, crit 10.8, haste 8.7, Shadow 0.79, Fire 0.18 per spell damage, Shadow build) and Wowhead / ConquestCapped (hit about 10; crit about 10 Shadow, 7 Fire; haste 7 Shadow, 6 Fire).",
+      "Not modeled: Doom/Agony timing, cooldown stacking, the demon dying, Soul Fire travel time, trinkets, and your demon's melee hit past your spell hit cap.",
     },
   },
   destruction = {
@@ -2838,13 +2980,42 @@ local INFO = {
       { "Demonic Embrace", 5, "+3% Stamina per rank" },
     },
     notes = {
-      "Damage base = spell power + 7 x level (an estimate of your spells' base damage, in spell power).",
+      "Your score = spell power + 7 x level (an estimate of your spells' base damage, in spell power).",
       "School damage: Shadow Bolt build Shadow 78%, Fire 22%. With the Incinerate talent (Fire build): Fire 65%, Shadow 35%, and haste is worth more.",
       "Checked against MythicSim's Destruction weights at 60 (20/0/31 Shadow Bolt): per 1 spell damage, 1% hit 11.4, 1% crit 11.8, 1% haste 7.9, Shadow damage 0.77, Fire damage 0.21.",
-      "Hit cap: 4% while leveling (mobs your level). At level 60 the default is 17% for raid bosses (level 63); for level 62 dungeon bosses use /gm hitcap 6. Each 1% hit is worth 1 / your chance to land a spell, so it is worth more the further you are from the cap.",
+      "Hit cap: 4% while leveling (mobs your level). At level 60 it is 17% for raid bosses (level 63). Each 1% hit is worth 1 / your chance to land a spell, so it is worth more the further you are from the cap.",
       "Crit is valued with the crit you already have: the more crit, the less each extra 1% adds in %.",
       "Intellect = 15 mana + spell crit (60.6 Intellect per 1%).",
       "Wand DPS counts while leveling (0.6 per DPS, 0.2 at 60).",
+    },
+  },
+  assassination = {
+    talents = {
+      { "Mutilate", 1, "90% weapon damage + 40 with both weapons, +20% on a poisoned target: needs a dagger in the main hand (else Sinister Strike)" },
+      { "Venom", 1, "Shank makes poisons hit 30% harder and land 20% more often for 6 sec: poisons worth more" },
+      { "Vile Poisons", 5, "+4% poison damage per rank" },
+      { "Improved Poisons", 5, "+2% chance per rank to apply a poison" },
+      { "Seal Fate", 3, "builder crits add a combo point: crit also means more Eviscerates" },
+      { "Lethality", 2, "+10% Mutilate and Sinister Strike crit damage per rank: crit worth more" },
+      { "Puncturing Wounds", 3, "+5% Mutilate crit per rank" },
+      { "Relentless Strikes", 5, "finishers give Energy back: more Mutilates" },
+      { "Ruthlessness", 3, "finishers leave a combo point behind" },
+      { "Improved Slice and Dice", 3, "Slice and Dice lasts longer: less Energy spent on it" },
+      { "Aggression", 3, "+5% Eviscerate and Sinister Strike damage per rank" },
+      { "Flawless Execution", 1, "Eviscerate costs 15 less Energy" },
+      { "Dual Wield Specialization", 2, "+25% off-hand damage per rank" },
+      { "Precision", 3, "+1% hit per rank, counted toward your hit cap" },
+      { "Malice", 5, "flat crit; doesn't change what stats are worth" },
+    },
+    notes = {
+      "Chosen automatically with most points in Assassination (or /gm profile assassination).",
+      "The weights are for one kind of fight: a raid boss at 60 (level 63, 3 min, 8% to hit, 6.5% dodged) or one mob your level below 60 (25 sec, 5% / 5%). With /gm contexts on, /gm gear solo, dungeon or raid picks the fight instead (a dungeon is level 62 mobs, 6% / 6%). Once the Combat tab has 5 minutes of yours, your own fight length replaces the default.",
+      "Your score = your damage (white swings, Mutilate, Eviscerate at 5 combo points, Shank, Instant Poison on the main hand, Deadly Poison on the off hand) in Attack Power units: what it would take in Attack Power alone. About 2700 at 60 in pre-raid gear. 10 points = 1% of your score.",
+      "Poisons are about 40% of it. They are Nature damage, so a boss's armor doesn't reduce them, and they grow with Attack Power and crit but not weapon DPS: a point of weapon DPS is worth about 5 Attack Power in the main hand and 2.5 in the off hand, not 14.",
+      "Energy: haste speeds up Energy as well as swings (Forever), so it buys more Mutilates too. Hit and expertise also make more combo points (a missed Mutilate gives none). Intellect and mana score 0.",
+      "Caps: the hit table of the fight (8% hit and 6.5% expertise on a raid boss). Past the hit cap, dual-wield white swings keep missing for 19% more; hit there counts at a reduced rate.",
+      "Checked against WoWSims' Forever Assassination weights at 60 (31/19/1, per 1 Attack Power): Agility 2.06, 1% crit 28.3, 1% hit 28, 1% expertise 27.7, 1% haste 19.3. The model is within 15% on each.",
+      "Not modeled: Rupture, Envenom, Cold Blood's burst, Remorseless Attacks, armor penetration, Felstriker-style procs. A Mutilate build holding a sword prices it with Sinister Strike (Mutilate needs a dagger).",
     },
   },
   combat = {
@@ -2856,14 +3027,43 @@ local INFO = {
       { "Malice", 5, "flat crit; doesn't change what stats are worth" },
     },
     notes = {
-      "Damage base = Attack Power + 14 x (main-hand DPS + off-hand DPS x off-hand factor).",
+      "Your score = Attack Power + 14 x (main-hand DPS + off-hand DPS x off-hand factor).",
       "Main-hand DPS is worth 16 (abilities use it); off-hand DPS 7 to 10.5 depending on Dual Wield Specialization.",
       "Agility = 1 AP + crit (29 Agility per 1%). Strength = 1 AP.",
       "Hit above the cap still counts at 40% (dual-wield auto attacks miss more), up to +19%.",
       "Checked against MythicSim's Combat weights at 60 (21/30/0): per 1 Attack Power, Agility 1.81, 1% expertise 28, 1% hit 22.8, 1% crit 18.8, 1% haste 16.",
-      "Caps: while leveling 5% hit and 5% expertise (mobs your level). At level 60 the defaults are for raid bosses: 8% hit, 6.5% expertise from behind. Dungeon-only? /gm hitcap 6. Past the cap they score 0.",
+      "Caps: while leveling 5% hit and 5% expertise (mobs your level). At level 60 they are for raid bosses: 8% hit, 6.5% expertise from behind. Past the cap they score 0.",
       "Crit is valued with the crit you already have: the more crit, the less each extra 1% adds in %.",
       "Two-handers are skipped: the build dual-wields.",
+    },
+  },
+  subtlety = {
+    talents = {
+      { "Hemorrhage", 1, "the builder: 100% weapon damage, 145% with a dagger in the main hand; the target takes 15% more from Rupture and Garrote (else Sinister Strike)" },
+      { "Ghostly Strike", 1, "every 20 sec: 125% weapon damage (180% with a main-hand dagger), and Garrote without Stealth" },
+      { "Serrated Blades", 3, "ignores 3% of armor and +10% Rupture damage per rank" },
+      { "Death Mark", 1, "a 5-point finisher every 10 sec: stores 60% of your damage for 6 sec, released up to 578 + 4% of Attack Power" },
+      { "Boot Knife", 5, "Shank: 20% per rank to add 2 combo points" },
+      { "Opportunity", 5, "+4% Garrote damage per rank" },
+      { "Initiative", 3, "Garrote adds a combo point (certain at 3/3)" },
+      { "Dirty Deeds", 2, "Garrote costs less Energy (10 per rank, guess)" },
+      { "Ruthlessness", 3, "finishers leave a combo point behind" },
+      { "Relentless Strikes", 5, "finishers give Energy back" },
+      { "Improved Slice and Dice", 3, "Slice and Dice lasts longer: less Energy spent on it" },
+      { "Lethality", 2, "+10% Hemorrhage and Sinister Strike crit damage per rank: crit worth more" },
+      { "Efficient Strikes", 2, "Sinister Strike costs less (only without Hemorrhage)" },
+      { "Precision", 3, "+1% hit per rank, counted toward your hit cap" },
+      { "Malice", 5, "flat crit; doesn't change what stats are worth" },
+    },
+    notes = {
+      "Chosen automatically with most points in Subtlety (or /gm profile subtlety).",
+      "The weights are for one kind of fight: a raid boss at 60 (level 63, 3 min, 8% to hit, 6.5% dodged) or one mob your level below 60 (25 sec, 5% / 5%). With /gm contexts on, /gm gear solo, dungeon or raid picks the fight instead (a dungeon is level 62 mobs, 6% / 6%). Once the Combat tab has 5 minutes of yours, your own fight length replaces the default.",
+      "Your score = your damage (white swings, Hemorrhage, Ghostly Strike, Garrote, Rupture at 5 combo points, Death Mark, Shank, Eviscerate with what's left, Instant Poison on the main hand, Deadly Poison on the off hand) in Attack Power units: what it would take in Attack Power alone. About 2600 at 60 in pre-raid gear. 10 points = 1% of your score.",
+      "Rupture and Garrote are about a quarter of it. They ignore armor and don't crit, so crit is worth less than for Assassination; hit and expertise are worth more (a missed builder gives no combo point).",
+      "Energy: haste speeds up Energy as well as swings (Forever), so it buys more Hemorrhages. Combo points run short before Death Mark's cooldown does, so anything that lands more builders feeds Death Mark. Intellect and mana score 0.",
+      "Caps: the hit table of the fight (8% hit and 6.5% expertise on a raid boss). Past the hit cap, dual-wield white swings keep missing for 19% more; hit there counts at a reduced rate.",
+      "Checked against WoWSims' Forever Subtlety weights at 60 (12/8/31 Hemorrhage, per 1 Attack Power): expertise 24.2, hit 21.2, crit 22.8, haste 14.3 per 1%, Agility 1.93. The model is within 20% on each but haste (about 30% high: the Energy from haste). Raid confidence is low to medium: Subtlety is mostly played in PvP and its raid numbers are thin.",
+      "Not modeled: Ambush and Premeditation openers, Backstab, Setup, Preparation and Vanish resets, armor penetration, Felstriker-style procs. Rupture's and Garrote's level 60 ranks are guesses.",
     },
   },
 }
@@ -3062,7 +3262,8 @@ function Doll.Refresh()
           f.hex = false; f.pct:SetText("") -- empty slots never get a coloured border
         else
           f.hex = (up and "4fbf5f") or (not r.weapon and TIER_COL[r.tier]) or false
-          f.pct:SetText(string.format("%+.1f%%", r.pct))
+          -- what this item is worth, not a change: no "+" (a negative keeps its "-") (#181)
+          f.pct:SetText(string.format("%.1f%%", math.abs(r.pct) < 0.05 and 0 or r.pct))
           f.pct:SetTextColor(1, 1, 1)
         end
         f.glow:SetShown(up ~= nil)
@@ -3079,10 +3280,14 @@ local function BuildDollPanel()
   local p = CreateFrame("Frame", "GearMeterDollPanel", PaperDollFrame, BackdropTemplateMixin and "BackdropTemplate" or nil)
   p:SetSize(230, 10)  -- height set dynamically in RefreshDollPanel
   local anchor = CharacterFrame or PaperDollFrame
+  -- saved drag offsets from before the panel moved under the window were measured from the
+  -- window's top-right corner; they mean something else now, so drop them once
+  if DB.dollPanelAnchor ~= "below" then DB.dollPanelX, DB.dollPanelY, DB.dollPanelAnchor = nil, nil, "below" end
   local function place()
     p:ClearAllPoints()
-    -- default: right of the tab icons on the window's right edge
-    p:SetPoint("TOPLEFT", anchor, "TOPRIGHT", DB.dollPanelX or 92, DB.dollPanelY or -14)
+    -- default: directly below the character window, left edges aligned, so it reads as
+    -- part of it; Doll.Fit flips it flush beside the window when below runs off-screen
+    p:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", DB.dollPanelX or 0, DB.dollPanelY or 0)
   end
   p.place = place
   place()
@@ -3093,7 +3298,7 @@ local function BuildDollPanel()
   p:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
     local l, t = self:GetLeft(), self:GetTop()
-    local ar, at = anchor:GetRight(), anchor:GetTop()
+    local ar, at = anchor:GetLeft(), anchor:GetBottom()
     if l and t and ar and at then
       local scale = self:GetEffectiveScale() / anchor:GetEffectiveScale()
       DB.dollPanelX = math.floor(l * scale - ar + 0.5)
@@ -3102,9 +3307,11 @@ local function BuildDollPanel()
     place()
   end)
   if p.SetBackdrop then
-    p:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-      tile = true, tileSize = 16, edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-    p:SetBackdropBorderColor(0.45, 0.4, 0.3)
+    -- the toast look: gold-tinted tooltip border, addon-window brown at 85%
+    p:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+      edgeSize = 16, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
+    p:SetBackdropColor(30 / 255, 23 / 255, 18 / 255, 0.85)
+    p:SetBackdropBorderColor(0.8, 0.6, 0.22) -- the addon window's gold border
   end
   p.title = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   p.title:SetPoint("TOPLEFT", 12, -10)
@@ -3126,6 +3333,23 @@ local function BuildDollPanel()
   Doll.panel = p
 end
 
+-- Below the character window by default; if that would run off the bottom of the screen
+-- (and the player hasn't dragged it elsewhere) sit flush against its right edge instead.
+function Doll.Fit(p)
+  if DB.dollPanelX or DB.dollPanelY then return end
+  local anchor = CharacterFrame or PaperDollFrame
+  local bottom = anchor.GetBottom and anchor:GetBottom()
+  local h = p:GetHeight()
+  if type(bottom) ~= "number" or type(h) ~= "number" then return end
+  local scale = (p.GetEffectiveScale and anchor.GetEffectiveScale) and p:GetEffectiveScale() / anchor:GetEffectiveScale() or 1
+  p:ClearAllPoints()
+  if bottom - h * scale >= 0 then
+    p:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, 0)
+  else
+    p:SetPoint("TOPLEFT", anchor, "TOPRIGHT", 0, 0)
+  end
+end
+
 RefreshDollPanel = function(d)
   if not (DB and DB.enabled and DB.doll) then if Doll.panel then Doll.panel:Hide() end return end
   BuildDollPanel()
@@ -3133,7 +3357,7 @@ RefreshDollPanel = function(d)
   if not p then return end
   p:Show()
   if not d then p.title:SetText("GearMeter: no profile"); return end
-  p.title:SetText(IconOf(d.prof) .. " GearMeter")
+  p.title:SetText(Header(nil, d.prof))
   local nShown = 0
   for i = 1, 4 do
     local row, u = p.ups[i], d.upList[i]
@@ -3153,6 +3377,7 @@ RefreshDollPanel = function(d)
   local rowCount = math.max(nShown, 1)
   local h = 46 + rowCount * 30 + 16
   p:SetHeight(h)
+  Doll.Fit(p)
 end
 
 local dollPendingRefresh = false
@@ -3182,7 +3407,10 @@ local function H(t) return "\n" .. GOLD .. t .. "|r\n" end
 
 local function Why(k, prof, c, hitCap, expCap)
   local L = c.level
-  if k == "wdps" then return "damage added to every weapon swing (14 AP = 1 DPS)" end
+  if k == "wdps" then
+    if prof.wdpsWhy then return prof.wdpsWhy end
+    return "damage added to every weapon swing (14 AP = 1 DPS)"
+  end
   if k == "ohdps" then return "off-hand weapon damage, reduced by the off-hand penalty" end
   if k == "wanddps" then return "wand damage while leveling" end
   if k == "rangeddps" then return "Auto Shot and shot damage (14 ranged AP = 1 DPS)" end
@@ -3192,16 +3420,18 @@ local function Why(k, prof, c, hitCap, expCap)
   if k == "agi" then
     local t = {}
     if prof.agiAP then t[#t + 1] = prof.agiAP .. " " .. (prof.apLabel or "AP") end
+    if prof.agiRAP then t[#t + 1] = prof.agiRAP .. " ranged AP" end
     if prof.agiCrit then t[#t + 1] = "crit (" .. prof.agiCrit .. " per 1%)" end
     t[#t + 1] = "2 armor"
     return table.concat(t, " + ")
   end
   if k == "int" then
     local ap = prof.intAP and prof.intAP(c) > 0 and (" + Attack Power (" .. (prof.intAPName or "talent") .. ")") or ""
+    if prof.intSP and prof.intSP(c) > 0 then ap = ap .. " + spell damage (" .. (prof.intSPName or "talent") .. ")" end
     return "mana" .. ap .. ((prof.intCrit and prof.unit == "spell power") and " + spell crit" or "")
   end
   if k == "ap" then
-    if prof.weapons == "hunter" then return "Attack Power on items counts for ranged too" end
+    if prof.class == "HUNTER" then return "Attack Power on items counts for ranged too" end
     return "Attack Power" .. (prof.unit == "Attack Power" and "" or " (unused by this spec)")
   end
   if k == "heal" then return "how much more your heals land for" end
@@ -3230,31 +3460,6 @@ local function Why(k, prof, c, hitCap, expCap)
   return ""
 end
 
-local function TabOverview(expanded)
-  local t = {}
-  t[#t + 1] = H("TL;DR")
-  t[#t + 1] = "- Hover any item: GearMeter shows whether it's an upgrade for your spec, as a " .. WHITE .. "score|r and an estimated % damage change."
-  t[#t + 1] = "- Score = all of an item's stats combined into one number for your character. Higher is better; the % is the estimated change."
-  t[#t + 1] = "- Hold " .. WHITE .. "Shift|r on a tooltip for the stat-by-stat breakdown. " .. WHITE .. "Weights|r = your stat priority, " .. WHITE .. "Explain|r = the full math for any item."
-  t[#t + 1] = "- Items in your bags that are upgrades of at least " .. (DB.bagThreshold or 1) .. "% damage get an upgrade mark (change the threshold in Settings below)."
-  t[#t + 1] = "- Big differences are reliable; a few score either way is a close call."
-  t[#t + 1] = "- Every setting below is also a chat command: type " .. WHITE .. "/gm help|r to list them."
-  if not expanded then return table.concat(t, "\n") end
-  t[#t + 1] = H("What GearMeter does")
-  t[#t + 1] = "When you hover an item, it compares it with what you're wearing in that slot and shows whether it's an upgrade for your spec, using your actual level, talents and gear."
-  t[#t + 1] = H("Reading the tooltip")
-  t[#t + 1] = "  " .. GREEN .. "Upgrade: +12.4 score (+1.3% dmg)|r\n  " .. GRAY .. "vs [your current item]|r"
-  t[#t + 1] = "\nEvery stat on both items is converted into one number, the " .. WHITE .. "score|r, so different stats can be added up. Higher is better. The % is the estimated change (damage for damage profiles, overall tank value for the tank profile)."
-  t[#t + 1] = "\nHold " .. WHITE .. "Shift|r while hovering to see the breakdown: what each stat difference does and how much score it's worth."
-  t[#t + 1] = H("How the profile is chosen")
-  t[#t + 1] = "Your class plus the talent tree with the most points (for example, most points in Affliction = Affliction profile). Talents outside that tree are still counted where they matter. You can force a profile with /gm profile <name>."
-  t[#t + 1] = H("What is NOT counted")
-  t[#t + 1] = "- Enchants (they stay on your old item), set bonuses, \"Use:\" effects and chance-on-hit procs (the tooltip tells you when an item has one)\n- Items your class can't wear or wield are skipped\n- Hit and expertise above your cap"
-  t[#t + 1] = H("How much to trust it")
-  t[#t + 1] = "The conversions (Strength to AP, rating to %, talent effects) come from WoW Forever's talent data and stat guides. Some values are estimates, marked in the Math tab: how much 1% crit or 1% damage is worth, and the caster base damage. Small differences (a few score) are close calls; big ones are reliable. Every weight can be overridden in the Weights tab (Edit weights)."
-  return table.concat(t, "\n")
-end
-
 local function TalentValue(name, v)
   if not v then return "?" end
   if name == "Reverberation" then return string.format("%.1f sec", v) end
@@ -3262,36 +3467,12 @@ local function TalentValue(name, v)
 end
 local COL = { gold = "e6c36a", green = "4fbf5f", orange = "e08a3a", blue = "4a9eff", red = "c0473a", gray = "7a715f", teal = "3fb8a8", purple = "9b7fd4" }
 local function Pct(x) return math.floor(x * 100 + 0.5) end
-local function CapBar(label, now, cap)
-  if cap <= 0 then return nil end
-  local done = now >= cap - 0.005
-  return string.format("@@bar~%s~%.3f~%s~%s", label, now / cap, done and COL.green or COL.blue,
-    done and string.format("|cff7fe08acapped|r (%.1f%%)", cap) or string.format("%.1f / %.1f%%", now, cap))
-end
-
 local TabCharacter
-do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLAUDE.md)
-  -- Racial passives that change what a stat is worth (WoW Forever, from game data).
-  -- Flat bonuses (Human +1% crit, Skyborne +2% haste) don't change weights; Dwarf +1% hit
-  -- counts toward the hit cap; Orc Command (+5% pet damage) is in the hunter pet share.
-  local RACIALS = {
-    Human    = "Ruthless +1% crit (flat), The Human Spirit +10% Spirit (Spirit worth 10% more)",
-    Dwarf    = "Artisan's Precision +1% hit (counted toward your hit cap)",
-    NightElf = "Elune's Light +10% crit for 15 sec (cooldown, not counted)",
-    Gnome    = "Expansive Mind +5% max mana (Intellect's mana worth 5% more)",
-    Orc      = "Command +5% pet damage (hunter pet share); Blood Fury cooldown not counted",
-    Scourge  = "no stat-related racials",
-    Tauren   = "Endurance +5% health (no stat effect)",
-    Troll    = "Berserking cooldown (not counted)",
-    Skyborne = "Wind Blessed +2% haste (flat)",
-  }
-
-  function TabCharacter(key, prof, manual, c, D, hitCap, expCap)
+do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see docs/engineering.md)
+  -- measured: lines from Cal.DamageSplit (Cal is declared below this block, so the caller passes them)
+  function TabCharacter(key, prof, manual, c, D, hitCap, expCap, measured, w)
     local _, class = UnitClass("player")
     local pts = TreePoints(class)
-    local mc = c.manaUsed or DB.manaCare
-    local manaName = ((mc <= 0.008 and "low") or (mc <= 0.02 and "medium") or "high")
-      .. (c.manaAuto and " (measured from your play)" or "")
     local t = {}
     if c.level < 10 then
       t[#t + 1] = string.format("%s%s|r %s(%s; talents unlock at level 10)|r", WHITE, prof.name, GRAY, manual and "set manually" or "chosen by class")
@@ -3304,7 +3485,8 @@ do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLA
       t[#t + 1] = string.format("|cffff8080Your '%s' set isn't loaded|r %s(in the bank, most likely), so these are the stats you have on. Visit the bank once and it will use the set.|r", c.setUnread, GRAY)
     end
     if c.setName then
-      t[#t + 1] = string.format("%sStats from your '%s' equipment set, not what you have on.|r", GRAY, c.setName)
+      -- prominent on purpose: swapping worn pieces does not move these numbers, which looks like a bug
+      t[#t + 1] = string.format("|cffffd100These numbers are your '%s' equipment set, not the gear you have on.|r %sSwapping pieces here won't change them until you save the swap into that set (or change which set this profile uses: /gm gearset, or the Settings tab).|r", c.setName, GRAY)
       if c.setMissing then
         t[#t + 1] = string.format("|cffff8080%d slot%s of that set the game hasn't loaded yet|r %s(it is in the bank, most likely). Those slots are missing from these numbers. Visit the bank once, or reopen this in a moment.|r",
           c.setMissing, c.setMissing == 1 and "" or "s", GRAY)
@@ -3327,12 +3509,16 @@ do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLA
     else
       chips[#chips + 1] = "Attack Power=" .. c.ap
       chips[#chips + 1] = string.format("Weapon DPS=%.1f", c.wdps)
+      if prof.class == "HUNTER" then
+        chips[#chips + 1] = "Ranged AP=" .. c.rap
+        chips[#chips + 1] = string.format("Ranged DPS=%.1f", c.rdps)
+      end
     end
     if prof.tank then
       chips[#chips + 1] = "Health=" .. (c.hp or 0)
-      chips[#chips + 1] = "score per +1% overall=10"
+      chips[#chips + 1] = "1% of your score=10"
     else
-      chips[#chips + 1] = string.format("score per +1%% %s=%.1f", prof.pctLabel or "damage", D / 100)
+      chips[#chips + 1] = string.format("1%% of your score=%.1f", D / 100)
     end
     t[#t + 1] = "@@chips~" .. table.concat(chips, ";")
 
@@ -3361,33 +3547,59 @@ do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLA
         t[#t + 1] = GRAY .. (c.level < 10 and "No pet yet: hunters get one at level 10. Until then all your damage is your own, and the weights count it that way."
           or "No pet counted (Lone Wolf, or Tame Beast not learned yet).") .. "|r"
       end
+    elseif prof.key == "survival" then
+      local x = prof.parts(c, true)
+      t[#t + 1] = H("Your score: " .. math.floor(D + 0.5))
+      local seg = {}
+      for _, e in ipairs({ { "Your shots", x.r, COL.blue }, { "Melee", x.m, COL.gold }, { "Pet", x.s, COL.orange },
+        { "Hawks", x.h, COL.green }, { "Traps", x.t, COL.purple }, { "Other", math.max(1 - x.r - x.m - x.s - x.h - x.t, 0), COL.gray } }) do
+        if e[2] > 0.0005 then seg[#seg + 1] = string.format("%s:%.3f:%s", e[1], e[2], e[3]) end
+      end
+      t[#t + 1] = "@@stack~" .. table.concat(seg, ";")
+      t[#t + 1] = GRAY .. "Where your damage comes from. Ranged AP moves your shots, pet and hawks; Strength only your melee. Hit helps everything but the pet.|r"
     elseif prof.healing then
       local Dh, own = prof.healParts(c)
       t[#t + 1] = H("Where one heal comes from")
       t[#t + 1] = string.format("@@stack~Your healing power:%.3f:%s;The spell's own base:%.3f:%s",
         math.max(Dh - own, 0) / Dh, COL.purple, own / Dh, COL.gray)
-      t[#t + 1] = GRAY .. "Healing Wave takes about 86% of your healing power per cast (its 3 second cast / 3.5). The bigger the spell's own base, the less each extra point of healing power adds in %.|r"
+      t[#t + 1] = GRAY .. (prof.healNote or "Healing Wave takes about 86% of your healing power per cast (its 3 second cast / 3.5). The bigger the spell's own base, the less each extra point of healing power adds in %.") .. "|r"
+    elseif prof.damageParts then
+      local list, Dt, note = prof.damageParts(c)
+      local seg = {}
+      for _, e in ipairs(list) do
+        if e[2] > 0 and Dt > 0 then seg[#seg + 1] = string.format("%s:%.4f:%s", e[1], e[2] / Dt, COL[e[3]]) end
+      end
+      t[#t + 1] = H("Where your damage comes from")
+      t[#t + 1] = "@@stack~" .. table.concat(seg, ";")
+      t[#t + 1] = GRAY .. note .. "|r"
     elseif prof.unit == "spell power" then
       local base = math.max(D - c.sp, 0)
-      t[#t + 1] = H("Your damage base: " .. math.floor(D + 0.5) .. " score")
+      t[#t + 1] = H("Your score: " .. math.floor(D + 0.5))
       t[#t + 1] = string.format("@@stack~Spell power:%.3f:%s;Spells' base damage:%.3f:%s", c.sp / D, COL.purple, base / D, COL.gray)
       t[#t + 1] = GRAY .. "The bigger the base, the less each extra point of spell power adds in %.|r"
     else
       local oShare, oLabel = 0, nil
       if prof.other then oShare, oLabel = prof.other(c) end
       local wpart = math.max(D * (1 - oShare) - c.ap, 0)
-      t[#t + 1] = H("Your damage base: " .. math.floor(D + 0.5) .. " score")
-      t[#t + 1] = string.format("@@stack~Attack Power:%.3f:%s;Weapon DPS x14:%.3f:%s", c.ap / D, COL.gold, wpart / D, COL.orange)
+      t[#t + 1] = H("Your score: " .. math.floor(D + 0.5))
+      local wAP = prof.wdpsAP or 14
+      t[#t + 1] = string.format("@@stack~Attack Power:%.3f:%s;Weapon DPS x%s:%.3f:%s", c.ap / D, COL.gold,
+        wAP == math.floor(wAP) and string.format("%d", wAP) or string.format("%.1f", wAP), wpart / D, COL.orange)
         .. (oLabel and string.format(";%s:%.3f:%s", oLabel, oShare, COL.purple) or "")
       t[#t + 1] = GRAY .. "Crit, hit and haste are valued as a % of this base.|r"
     end
-
-    -- caps
-    t[#t + 1] = H("Caps")
-    t[#t + 1] = CapBar("Hit", c.hitNow, hitCap)
-    local eb = CapBar("Expertise", c.expNow, expCap)
-    if eb then t[#t + 1] = eb end
-    t[#t + 1] = GRAY .. "Includes gear, talents and racials. Stats past the cap score 0.|r"
+    -- type check: callers pass Caps(...) last, whose third return (defense cap) lands here
+    -- the measured split is for damage dealers; tank and healer profiles don't show it (#185)
+    if type(measured) == "table" and not prof.tank and not prof.healing then
+      for _, line in ipairs(measured) do t[#t + 1] = line end
+    end
+    -- what used to live on the Weights tab (#186, #187)
+    if type(w) == "table" then
+      t[#t + 1] = H("Recommended stat priority right now")
+      t[#t + 1] = Doll.Priority(prof, c, w, hitCap, expCap)
+      local notes = Doll.CalNotes(c)
+      if notes then t[#t + 1] = notes end
+    end
 
     -- tank defenses
     if prof.tank then
@@ -3407,12 +3619,6 @@ do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see CLA
         c.shield and string.format(" (block value %d)", c.blockTotal or c.blockValue or 0) or " (no shield)", d.hp)
     end
 
-    t[#t + 1] = H("Racials")
-    t[#t + 1] = (c.race or "?") .. ": " .. (RACIALS[c.race or ""] or "none that affect stats")
-    t[#t + 1] = H("Settings")
-    t[#t + 1] = string.format("Mana importance: %s\nRatings scale with level: %s\nBag upgrade marks: %s (at least +%s%%)\nCharacter pane numbers: %s (/gm doll)\nWeight overrides for this profile: %d",
-      manaName, DB.scale and "on" or "off", DB.bags and "on" or "off", tostring(DB.bagThreshold or 1),
-      DB.doll and "on" or "off", (function() local n = 0; for _ in pairs(DB.overrides[key] or {}) do n = n + 1 end; return n end)())
     return table.concat(t, "\n")
   end
 end
@@ -3464,186 +3670,18 @@ local function Priority(prof, c, w, hitCap, expCap)
   return table.concat(t, "\n")
 end
 
-local function TabWeights(key, prof, c, w, hitCap, expCap)
+Doll.Priority = Priority
+
+-- "Adjusted to how you play" block, or nil when nothing was adjusted
+function Doll.CalNotes(c)
+  if not (c.calNotes and #c.calNotes > 0) then return nil end
   local t = {}
-  t[#t + 1] = H("Recommended stat priority right now")
-  t[#t + 1] = Priority(prof, c, w, hitCap, expCap)
-  if c.calNotes and #c.calNotes > 0 then
-    t[#t + 1] = H("Adjusted to how you play (" .. c.cal.ctx .. ", " .. math.floor(c.cal.time / 60) .. " min of combat)")
-    for _, n in ipairs(c.calNotes) do
-      t[#t + 1] = string.format("%s: model %d%%, measured %s%d%%|r, used %s%d%%|r", n[1], Pct(n[2]), WHITE, Pct(n[3]), GOLD, Pct(n[4]))
-    end
-    t[#t + 1] = GRAY .. (c.cal.b < 1 and string.format("Measurements count %d%% so far; fully after 30 minutes of combat. ", Pct(c.cal.b)) or "")
-      .. "Crit, hit and haste values stay model-based. /gm log apply off for the model only.|r"
+  t[#t + 1] = H("Adjusted to how you play (" .. c.cal.ctx .. ", " .. math.floor(c.cal.time / 60) .. " min of combat)")
+  for _, n in ipairs(c.calNotes) do
+    t[#t + 1] = string.format("%s: model %d%%, measured %s%d%%|r, used %s%d%%|r", n[1], Pct(n[2]), WHITE, Pct(n[3]), GOLD, Pct(n[4]))
   end
-  t[#t + 1] = H("Score per point of each stat")
-  t[#t + 1] = GRAY .. "Sorted from most to least valuable. * = your manual override.|r\n"
-  local list = {}
-  for _, k in ipairs(STAT_ORDER) do if w[k] and w[k] > 0 then list[#list + 1] = k end end
-  table.sort(list, function(a, b) return w[a] > w[b] end)
-  local ov = DB.overrides[key] or {}
-  for _, k in ipairs(list) do
-    t[#t + 1] = string.format("%s%-6.2f|r %s%s|r%s  %s- %s|r", GREEN, w[k], WHITE, STAT_NAMES[k], ov[k] and "*" or "", GRAY, Why(k, prof, c, hitCap, expCap))
-  end
-  t[#t + 1] = "\n" .. GRAY .. "Percent stats (Crit %, Hit %) are per 1%. Ratings are per point. Hit and expertise only count up to your cap.|r"
-  return table.concat(t, "\n")
-end
-
-local function TabTalents(key, prof)
-  local info = INFO[key]
-  local t = {}
-  CheckTalents()
-  if UnitLevel("player") < 10 then
-    t[#t + 1] = H("Talents")
-    t[#t + 1] = "Talents unlock at level 10. Until then the weights use no talents; the list below shows what will change the math once you take them."
-  end
-  t[#t + 1] = H("Talents that change the math (" .. prof.name .. ")")
-  for _, row in ipairs(info.talents) do
-    local r = TalentRank(row[1])
-    local col = r > 0 and GREEN or GRAY
-    t[#t + 1] = string.format("%s%s %d/%d|r\n   %s", col, row[1], r, row[2], row[3])
-  end
-  t[#t + 1] = "\n" .. GRAY .. "Talents with no rank are still listed: the weights change as soon as you take them.|r"
-  t[#t + 1] = H("All talents read from your character")
-  if not talentCache then talentCache = ReadTalents() end
-  local list = {}
-  for n, r in pairs(talentCache) do list[#list + 1] = n .. " " .. r end
-  table.sort(list)
-  t[#t + 1] = #list > 0 and table.concat(list, ", ") or (GRAY .. "none yet|r")
-  return table.concat(t, "\n")
-end
-
-local function TabMath(key, prof)
-  local info = INFO[key]
-  local t = {}
-  t[#t + 1] = H("How the score is calculated")
-  t[#t + 1] = "1. Read both items' stats from their tooltips (without enchants).\n2. Multiply each stat by its score per point (Weights tab).\n3. Hit and expertise: only the part that fits under your cap counts, based on what the rest of your gear already gives.\n4. Score of new item minus score of current item = the number in the tooltip.\n5. Rings and trinkets: compared with your weaker one. Two-handers: compared with main hand + off hand."
-  t[#t + 1] = H(prof.name .. " specifics")
-  for _, n in ipairs(info.notes) do t[#t + 1] = "- " .. n end
-  t[#t + 1] = H("Shared rules")
-  t[#t + 1] = "- Crit: +1% crit = 1% more damage, times your crit damage bonus (talents raise it).\n- Hit: +1% hit = about 1% more damage while under the cap.\n- Ratings: 10 hit, 14 crit, 10 haste, 10 expertise per 1% at level 60" .. (DB.scale and ", fewer below 60 (assumed TBC-style scaling, unverified for Forever)" or "") .. ".\n- Mana stats (Intellect's mana, Spirit, mana per 5) depend on the mana importance setting.\n- Stamina and armor have small survival values; set them to 0 with /gm set sta 0 to judge on damage only."
-  t[#t + 1] = H("Estimates (least certain)")
-  t[#t + 1] = "- The damage base, especially for casters (spell power + a per-level base).\n- How much crit, haste and hit are worth relative to the damage base.\n- School shares (for example how much of Affliction's damage is Fire).\nClose calls of a few score can go either way; trust large differences."
-  return table.concat(t, "\n")
-end
-
--- Full calculation for one item, stat by stat
-local function FindItemLink(text)
-  if not text or text == "" then return nil end
-  local link = text:match("|H(item:[^|]+)|h") and text
-  if link then return link end
-  local name = text:gsub("^%s+", ""):gsub("%s+$", ""):lower()
-  local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-  local _, l = getInfo(text)
-  if l then return l end
-  local function match(l2) return l2 and l2:match("%[(.-)%]") and l2:match("%[(.-)%]"):lower() == name end
-  for s2 = 1, 19 do local l2 = GetInventoryItemLink("player", s2); if match(l2) then return l2 end end
-  local C = C_Container
-  for bag = 0, 4 do
-    local n = (C and C.GetContainerNumSlots and C.GetContainerNumSlots(bag)) or (GetContainerNumSlots and GetContainerNumSlots(bag)) or 0
-    for slot = 1, n do
-      local l2 = (C and C.GetContainerItemLink and C.GetContainerItemLink(bag, slot)) or (GetContainerItemLink and GetContainerItemLink(bag, slot))
-      if match(l2) then return l2 end
-    end
-  end
-end
-
-local function ExplainItem(link)
-  local key, prof = ActiveProfile()
-  if not prof then return "No profile for your class." end
-  local slots, equipLoc, why = CheckItem(link, prof)
-  if not slots then
-    return H("Not compared") .. link .. "\n\nGearMeter doesn't compare this item for " .. prof.name .. ": " .. (why or "unknown reason") .. ".\nThis is the same check the tooltip uses."
-  end
-  local cand = ParseItem(link)
-  if not cand then return "The game hasn't loaded this item yet. Hover it once and try again." end
-  local c, w, D, hitCap, expCap, usedSet = CharFor(key, prof)
-  local gear = usedSet and Sets.Gear(usedSet.id)
-
-  local best, bestSlot, bestWorn, bestWornLink
-  for _, slot in ipairs(slots) do
-    local wl = Sets.Link(slot, gear)
-    local worn = (wl and ParseItem(wl)) or {}
-    local vNew = ItemValue(cand, worn, c, w, prof, slot, hitCap, expCap)
-    local vOld = ItemValue(worn, worn, c, w, prof, slot, hitCap, expCap)
-    if not best or vNew - vOld > best then best, bestSlot, bestWorn, bestWornLink = vNew - vOld, slot, worn, wl end
-  end
-
-  local t = {}
-  t[#t + 1] = H("Item")
-  t[#t + 1] = link .. "\nvs " .. (bestWornLink or "(empty slot)") .. string.format("  %s(slot %d)|r", GRAY, bestSlot)
-  t[#t + 1] = "Profile " .. prof.name
-  t[#t + 1] = H("Stat by stat:  (new - current) x score per point")
-  local keys = {}
-  local function used(k) return not SKIP[k] and not (w.defcap and (k == "def" or k == "defr")) end
-  for k, v in pairs(cand) do if type(v) == "number" and used(k) then keys[k] = true end end
-  for k, v in pairs(bestWorn) do if type(v) == "number" and used(k) then keys[k] = true end end
-  local order, total = {}, 0
-  for k in pairs(keys) do order[#order + 1] = k end
-  table.sort(order)
-  for _, k in ipairs(order) do
-    local a, b = cand[k] or 0, bestWorn[k] or 0
-    local wk = w[k]
-    local note = ""
-    if k == "wdps" then
-      if bestSlot == 17 then wk = w.ohdps or 0; note = " (off-hand)" elseif bestSlot == 18 then wk = w.rangeddps or w.wanddps or 0; note = " (ranged weapon)" end
-    end
-    if wk and a ~= b then
-      local v = (a - b) * wk
-      total = total + v
-      t[#t + 1] = string.format("%s%s|r%s: (%g - %g) x %.2f = %s%+.1f|r", WHITE, STAT_NAMES[k] or k, note, a, b, wk, color(v), v)
-    elseif not wk and a ~= b then
-      t[#t + 1] = string.format("%s%s|r: not used by this profile (0)", GRAY, STAT_NAMES[k] or k)
-    end
-  end
-  -- hit and expertise with caps
-  local function capped(label, itemPct, wornPct, now, cap, weight, soft)
-    if itemPct == 0 and wornPct == 0 then return end
-    local rest = now - wornPct
-    local gNew = CappedGain(itemPct, wornPct, now, cap)
-    local v = (gNew - math.min(wornPct, math.max(cap - rest, 0))) * weight
-    t[#t + 1] = string.format("%s%s|r: new %.2f%%, current %.2f%%. Rest of your gear and talents give %.2f%%, cap %.1f%%,", WHITE, label, itemPct, wornPct, rest, cap)
-    t[#t + 1] = string.format("   so %.2f%% vs %.2f%% counts: (%.2f - %.2f) x %.2f = %s%+.1f|r",
-      gNew, math.min(wornPct, math.max(cap - rest, 0)), gNew, math.min(wornPct, math.max(cap - rest, 0)), weight, color(v), v)
-    total = total + v
-  end
-  capped("Hit", ItemHitPct(cand, c.level), ItemHitPct(bestWorn, c.level), c.hitNow, hitCap, w.hitp or 0)
-  capped("Expertise", ItemExpPct(cand, c.level), ItemExpPct(bestWorn, c.level), c.expNow, expCap, w.expp or 0)
-  if w.defcap and (ItemDef(cand) ~= 0 or ItemDef(bestWorn) ~= 0) then
-    local _, _, defCap = Caps(key, prof)
-    local dN, dO, now = ItemDef(cand), ItemDef(bestWorn), c.defense or 0
-    local rest = now - dO
-    local uN, uO = CappedGain(dN, dO, now, defCap), CappedGain(dO, dO, now, defCap)
-    local v = (uN - uO) * w.defcap + ((dN - uN) - (dO - uO)) * (w.def or 0)
-    t[#t + 1] = string.format("%sDefense|r: new %d, current %d. Without this slot you have %d, cap %d,", WHITE, dN, dO, rest, defCap)
-    t[#t + 1] = string.format("   below the cap: (%d - %d) x %.2f; past it: (%d - %d) x %.2f = %s%+.1f|r",
-      uN, uO, w.defcap, dN - uN, dO - uO, w.def or 0, color(v), v)
-    total = total + v
-  end
-  if WEAPON_KIND[equipLoc] == "2h" then
-    local oh = GetInventoryItemLink("player", 17)
-    local ohSt = oh and ParseItem(oh)
-    if ohSt then
-      local v2 = ItemValue(ohSt, ohSt, c, w, prof, 17, hitCap, expCap)
-      total = total - v2
-      t[#t + 1] = string.format("%sOff-hand you'd remove|r %s: %s%+.1f|r", WHITE, oh, color(-v2), -v2)
-    end
-  end
-  t[#t + 1] = H("Result")
-  t[#t + 1] = string.format("Total: %s%+.1f score|r", color(total), total)
-  if prof.pctLabel then
-    t[#t + 1] = string.format("10 score = 1%%, so %+.1f score = %s%+.1f%% %s|r", total, color(total), total / D * 100, prof.pctLabel)
-  else
-    t[#t + 1] = string.format("Your damage base is %.0f score, so %+.1f / %.0f = %s%+.1f%% damage|r", D, total, D, color(total), total / D * 100)
-  end
-  if cand._proc or bestWorn._proc then t[#t + 1] = GRAY .. "A chance-on-hit effect on one of the items is not counted.|r" end
-  for _, e in ipairs(cand._cond or {}) do
-    t[#t + 1] = GRAY .. (STAT_NAMES[e.key] or e.key) .. " that only applies " .. e.text .. " is not counted (it isn't there otherwise).|r"
-  end
-  for _, e in ipairs(bestWorn._cond or {}) do
-    t[#t + 1] = GRAY .. "your current item's " .. (STAT_NAMES[e.key] or e.key) .. " that only applies " .. e.text .. " is not counted (it isn't there otherwise).|r"
-  end
-  t[#t + 1] = "\n" .. GRAY .. "Each score per point comes from the Weights tab; why each stat is worth that is in the Math tab.|r"
+  t[#t + 1] = GRAY .. (c.cal.b < 1 and string.format("Measurements count %d%% so far; fully after 30 minutes of combat. ", Pct(c.cal.b)) or "")
+    .. "Crit, hit and haste values stay model-based. /gm log apply off for the model only.|r"
   return table.concat(t, "\n")
 end
 
@@ -3663,17 +3701,24 @@ do
   -- the meter gives no damage school, so the common spells of the supported specs are listed here
   local SCHOOLS = {
     Physical = { "Stormstrike", "Windfury Attack", "Windfury Weapon", "Raptor Strike", "Mongoose Bite", "Multi-Shot", "Aimed Shot", "Wing Clip",
-      "Claw", "Bite", "Gore", "Furious Howl", "Sinister Strike", "Eviscerate", "Backstab", "Shred", "Ferocious Bite", "Rake", "Rip", "Mangle", "Cleave",
+      "Strider Kick", "Lacerating Strikes", "Counterattack", "Summon Hawk",
+      "Claw", "Bite", "Gore", "Furious Howl", "Sinister Strike", "Eviscerate", "Backstab", "Mutilate", "Shank", "Rupture", "Garrote", "Ambush", "Hemorrhage", "Ghostly Strike", "Death Mark", "Shred", "Ferocious Bite", "Rake", "Rip", "Mangle", "Cleave",
       "Shield Slam", "Revenge", "Heroic Strike", "Sunder Armor", "Thunder Clap", "Rend", "Deep Wounds", "Execute", "Concussion Blow",
-      "Shield Bash", "Overpower", "Hamstring", "Mortal Strike", "Bloodthirst", "Whirlwind", "Slam", "Mocking Blow", "Pummel" },
-    Nature = { "Earth Shock", "Lightning Bolt", "Chain Lightning", "Lightning Shield", "Serpent Sting", "Lightning Breath", "Scorpid Poison", "Wrath", "Thorns", "Instant Poison", "Deadly Poison" },
+      "Shield Bash", "Overpower", "Hamstring", "Mortal Strike", "Bloodthirst", "Whirlwind", "Slam", "Mocking Blow", "Pummel", "Spearing Strike" },
+    Nature = { "Earth Shock", "Lightning Bolt", "Chain Lightning", "Lightning Shield", "Serpent Sting", "Lightning Breath", "Scorpid Poison", "Wrath", "Thorns", "Instant Poison", "Deadly Poison",
+      "Insect Swarm", "Hurricane", "Entangling Roots" },
     Fire = { "Flame Shock", "Fire Nova", "Fire Nova Totem", "Searing Totem", "Magma Totem", "Flametongue Attack", "Flametongue Weapon", "Immolate", "Searing Pain",
       "Conflagrate", "Rain of Fire", "Hellfire", "Soul Fire", "Firebolt", "Fire Shield", "Immolation Trap", "Explosive Trap", "Fire Breath", "Incinerate",
       "Fireball", "Pyroblast", "Scorch", "Fire Blast", "Flamestrike", "Blast Wave", "Ignite", "Frostfire Bolt" },
     Frost = { "Frost Shock", "Frostbrand Attack", "Frostbrand Weapon", "Frostbolt", "Cone of Cold", "Frost Nova", "Blizzard", "Ice Lance" },
     Shadow = { "Shadow Bolt", "Corruption", "Curse of Agony", "Curse of Doom", "Bane of Agony", "Bane of Doom", "Bane of Havoc", "Drain Life", "Drain Soul", "Siphon Life", "Death Coil", "Shadowburn",
-      "Lash of Pain", "Unstable Affliction", "Haunt", "Wrack", "Dark Pact", "Shadow Bite", "Torment", "Suffering", "Seed of Corruption" },
-    Arcane = { "Arcane Shot", "Volley", "Arcane Blast", "Arcane Missiles", "Arcane Explosion", "Arcane Wrath" },
+      "Lash of Pain", "Unstable Affliction", "Haunt", "Wrack", "Dark Pact", "Shadow Bite", "Torment", "Suffering", "Seed of Corruption",
+      "Mind Flay", "Mind Blast", "Shadow Word: Pain", "Devouring Plague", "Shadow Word: Death", "Shadowguard", "Touch of Weakness" },
+    Arcane = { "Arcane Shot", "Volley", "Arcane Blast", "Arcane Missiles", "Arcane Explosion", "Arcane Wrath", "Starshards", "Starfire", "Moonfire" },
+    Holy = { "Smite", "Holy Fire", "Holy Nova", "Penance",
+      "Seal of Command", "Seal of Righteousness", "Seal of Fury", "Judgement", "Judgement of Command",
+      "Judgement of Righteousness", "Judgement of Fury", "Holy Strike", "Consecration", "Hammer of Wrath",
+      "Exorcism", "Holy Wrath", "Holy Shock" },
   }
   local SCHOOL_OF = {}
   for school, list in pairs(SCHOOLS) do for _, n in ipairs(list) do SCHOOL_OF[n] = school end end
@@ -3685,9 +3730,26 @@ do
     enhancement = { { "player", "Flurry" }, { "player", "Elemental Devastation" } },
     enhtank = { { "player", "Flurry" }, { "player", "Lightning Shield" } },
     protection = { { "player", "Shield Block" }, { "player", "Enrage" } },
+    fury = { { "player", "Flurry" }, { "player", "Enrage" } },
+    assassination = { { "player", "Slice and Dice" }, { "player", "Venom" } },
+    subtlety = { { "player", "Slice and Dice" } },
+    arms = { { "player", "Enrage" }, { "player", "Sweeping Strikes" } },
     fire = { { "player", "Heating Up" }, { "player", "Combustion" }, { "player", "Clearcasting" } },
+    frost = { { "player", "Fingers of Frost" }, { "player", "Missile Barrage" }, { "player", "Clearcasting" } },
+    arcane = { { "player", "Arcane Blast" }, { "player", "Missile Barrage" }, { "player", "Clearcasting" }, { "player", "Arcane Power" } },
     affliction = { { "player", "Shadow Trance" } },
+    demonology = { { "player", "Decimation" }, { "pet", "Demonic Brand" } },
+    holypaladin = { { "player", "Infusion of Light" } },
+    restodruid = { { "player", "Innervate" }, { "player", "Clearcasting" } },
+    retribution = { { "player", "Vengeance" } },
+    balance = { { "player", "Eclipse" }, { "player", "Nature's Grace" }, { "player", "Clearcasting" } },
+    protpaladin = { { "player", "Holy Shield" }, { "player", "Redoubt" } },
+    holypriest = { { "player", "Spirit Tap" } },
+    discipline = { { "player", "Spirit Tap" } },
+    shadow = { { "player", "Spirit Tap" }, { "player", "Dark Inspiration" } },
     beastmastery = { { "pet", "Frenzy" }, { "pet", "Bestial Wrath" }, { "player", "Rapid Fire" } },
+    survival = { { "player", "Rapid Fire" }, { "player", "Quick Strikes" } },
+    bear = { { "player", "Enrage" }, { "player", "Frenzied Regeneration" } },
   }
   local function secret(v) return issecretvalue ~= nil and issecretvalue(v) == true end
   local state = { inCombat = false, tick = 0, meter = "not read yet", reads = 0 }
@@ -3696,10 +3758,13 @@ do
   local function Context()
     local inInst, kind = false, nil
     if IsInInstance then inInst, kind = IsInInstance() end
-    if not inInst then return "solo" end
-    if kind == "party" then return "dungeon" end
-    if kind == "raid" then return "raid" end
-    return nil -- battlegrounds and arenas aren't recorded
+    local ctx
+    if not inInst then ctx = "solo"
+    elseif kind == "party" then ctx = "dungeon"
+    elseif kind == "raid" then ctx = "raid" end
+    -- battlegrounds and arenas aren't recorded; with the split off every fight pools in "solo"
+    if ctx and not DB.contexts then return "solo" end
+    return ctx
   end
   Cal.Context = Context
 
@@ -3873,6 +3938,7 @@ do
     if snap then
       state.reads = state.reads + 1
       Apply(snap)
+      Doll.LiveSoon()
       local ht = HealType()
       if ht then
         local hsnap = ReadMeter(false, ht)
@@ -3999,6 +4065,23 @@ do
   -- counted. Improved Stormstrike is priced off exactly this.
   local AV_IN  = { DODGE = "dodge", PARRY = "parry", BLOCK = "block", MISS = "miss", WOUND = "hit" }
   local AV_OUT = { DODGE = "dodged", PARRY = "parried", MISS = "missed", WOUND = "hit" }
+  Cal.OUT_V = 2 -- s.out version: 2 = counted solo only
+
+  -- true when every hit on your target is yours: not in an instance, no group, no pet
+  function Cal.Solo()
+    if IsInInstance and IsInInstance() then return false end
+    if IsInGroup and IsInGroup() then return false end
+    if GetNumGroupMembers and (GetNumGroupMembers() or 0) > 0 then return false end
+    if UnitExists and UnitExists("pet") then return false end
+    -- a damaging fire totem hits your target too, and isn't a pet
+    if GetTotemInfo then
+      local ok, have, name = pcall(GetTotemInfo, 1)
+      -- in combat `have` is a secret boolean: testing it throws, so skip the check (as for a secret name)
+      if ok and not secret(have) and have and type(name) == "string" and not secret(name)
+        and (name:find("Searing") or name:find("Magma") or name:find("Fire Nova")) then return false end
+    end
+    return true
+  end
 
   local function Avoid(unit, action, descriptor, amount)
     local s = Store(true)
@@ -4013,6 +4096,11 @@ do
     elseif unit == "target" then
       local k = AV_OUT[action]
       if not k then return end
+      -- UNIT_COMBAT on "target" is every hit that lands on the mob, from anyone. Only solo
+      -- (no instance, no group, no pet) is it all yours, so nothing else is counted.
+      if not Cal.Solo() then return end
+      -- counts from before this rule may hold other players' hits: start over once
+      if s.outV ~= Cal.OUT_V then s.out, s.outV = nil, Cal.OUT_V end
       s.out = s.out or {}
       if k == "hit" then
         local crit = (descriptor == "CRITICAL")
@@ -4111,7 +4199,7 @@ do
       Cal.unitEvent = pcall(f.RegisterEvent, f, "UNIT_COMBAT")
     end
     f:SetScript("OnEvent", function(_, e, unit, action, descriptor, amount)
-      if not (DB and DB.enabled and DB.calOn) then return end
+      if not (DB and DB.enabled) then return end
       if e == "UNIT_COMBAT" then
         Cal.sawUnitCombat = true
         Trace("swing", unit, action .. (descriptor == "CRITICAL" and "+crit" or ""), secret(amount) and "secret" or amount)
@@ -4140,13 +4228,13 @@ do
       end
     end)
     f:SetScript("OnUpdate", function(_, elapsed)
-      if not state.inCombat or not (DB and DB.enabled and DB.calOn) then return end
+      if not state.inCombat or not (DB and DB.enabled) then return end
       state.tick = state.tick + (elapsed or 0)
       if state.tick >= 0.5 then state.tick = 0; SafeCall("combat meter", Tick) end
     end)
     -- baseline, so damage from before this login isn't counted again
     if C_Timer and C_Timer.After then
-      C_Timer.After(6, function() if DB and DB.calOn then SafeCall("combat meter", TryRead, 1) end end)
+      C_Timer.After(6, function() if DB then SafeCall("combat meter", TryRead, 1) end end)
     end
   end
 
@@ -4157,6 +4245,7 @@ do
   end
   -- the context your scores are for: your choice (/gm gear), else where you have fought the most
   function Cal.GearCtx(key)
+    if not DB.contexts then return "solo", false end
     local pick = DB.gearFor and DB.gearFor[CharKey()]
     if pick then return pick, false end
     local best, bt = "solo", 0
@@ -4168,7 +4257,8 @@ do
   end
   local MIN_TIME, FULL_TIME = 300, 1800   -- nothing under 5 minutes, full weight from 30
   -- healing that barely grows with your gear
-  local HEAL_SCALE = { ["Healing Stream Totem"] = 0.1, ["Water Shield"] = 0, ["Mana Spring Totem"] = 0 }
+  local HEAL_SCALE = { ["Healing Stream Totem"] = 0.1, ["Water Shield"] = 0, ["Mana Spring Totem"] = 0,
+    ["Lay on Hands"] = 0, ["Seal of Light"] = 0, ["Judgement of Light"] = 0 }
 
   -- How much mana really limits you. Fight length is NOT part of this on purpose:
   -- blowing your bar to kill something fast is a short fight AND a mana problem.
@@ -4244,12 +4334,17 @@ do
     end
     return m
   end
+  CalHook.HasBuff = HasBuff   -- ActiveProfile: a paladin with Righteous Fury on is tanking
+  -- ActiveProfile: Righteous Fury on or off changes a paladin's profile, so cached scores go
+  Cal.Invalidate = InvalidateUpgrades
+  CalHook.Invalidate = function() return Cal.Invalidate() end
   CalHook.For = function(key)
     if not key or DB.calApply == false then return nil end
     return Measure(key, CalHook.force or Cal.GearCtx(key))
   end
   CalHook.Others = function(key, mine)
     local t = {}
+    if not DB.contexts then return t end
     for _, ctx in ipairs(CTXS) do
       if ctx ~= mine and Measure(key, ctx) then t[#t + 1] = ctx end
     end
@@ -4267,90 +4362,16 @@ do
     return string.format("%d min", math.floor(t / 60 + 0.5))
   end
 
-  -- the Combat tab
-  function Cal.Tab(key, prof, c)
-    local t = {}
-    local ctx = DB.calView or (Cal.GearCtx and Cal.GearCtx(key)) or Context() or "solo"
-    local s = DB.cal and DB.cal[CharKey()] and DB.cal[CharKey()][key] and DB.cal[CharKey()][key][ctx]
-    t[#t + 1] = H("Combat measurements (" .. prof.name .. ", " .. ctx .. ")")
-    t[#t + 1] = "GearMeter measures how you actually play and adjusts your weights to it (/gm log apply off for the model only)."
-    t[#t + 1] = GRAY .. "Damage is read from the game's own damage meter after each fight (addons can't read the combat log in WoW Forever). Solo, dungeon and raid are kept apart: /gm log solo, dungeon, raid or auto. /gm log off stops recording, /gm log reset clears this character.|r"
-    if not DB.calOn then t[#t + 1] = "\n|cfff0a35aRecording is off (/gm log on).|r" end
+  -- the store the Measurements tab shows (and the Character tab's damage split reads)
+  local function ViewStore(key)
+    local split = DB.contexts and true or false
+    local ctx = split and (DB.calView or (Cal.GearCtx and Cal.GearCtx(key)) or Context()) or "solo"
+    return DB.cal and DB.cal[CharKey()] and DB.cal[CharKey()][key] and DB.cal[CharKey()][key][ctx], ctx, split
+  end
 
-    -- Avoidance, counted rather than read off the character sheet. The sheet's dodge %
-    -- says what would happen if something swung at you; this says what actually did.
-    do
-      local a = Cal.Avoidance and Cal.Avoidance()
-      if a then
-        t[#t + 1] = H("What actually hit you")
-        t[#t + 1] = string.format("%d incoming attacks, %.1f per fight.", a.swings, a.perFight)
-        t[#t + 1] = string.format("@@chips~dodged=%d (%.1f%%);parried=%d (%.1f%%);blocked=%d;they missed=%d;landed=%d",
-          a.dodge, a.dodgePct, a.parry, a.parryPct, a.block, a.miss, a.hit)
-        local sheet = (c and c.dodge or 0) + (c and c.parry or 0)
-        if sheet > 0 then
-          t[#t + 1] = string.format("%sYour character sheet says %.1f%% dodge + parry; you actually avoided %.1f%%.|r",
-            GRAY, sheet, a.avoidPct)
-        end
-        if a.avoidPct < 0.5 and a.swings >= 50 then
-          t[#t + 1] = "|cfff0a35aAlmost nothing is swinging at you, so talents that key off dodging or parrying (Improved Stormstrike) are worth close to nothing as you play now.|r"
-        end
-        local o = a.out
-        if o and ((o.crit or 0) + (o.hit or 0)) > 0 then
-          local n = (o.crit or 0) + (o.hit or 0)
-          t[#t + 1] = H("Your own hits (on your current target)")
-          t[#t + 1] = string.format("@@chips~crit=%.1f%%;biggest hit=%d;biggest crit=%d;missed/dodged/parried=%d",
-            (o.crit or 0) / n * 100, o.max or 0, o.maxCrit or 0, (o.missed or 0) + (o.dodged or 0) + (o.parried or 0))
-          t[#t + 1] = GRAY .. "Counted only while the mob is your target, so this is accurate solo and partial in a group.|r"
-        end
-      elseif Cal.sawUnitCombat == false then
-        t[#t + 1] = "\n" .. GRAY .. "No avoidance counted yet - fight something and come back.|r"
-      end
-    end
-    -- Flurry uptime and Lightning Bolt casts, next to your own hits
-    if s then
-      local chips = {}
-      for _, wb in ipairs(WATCH[key] or {}) do
-        if wb[2] == "Flurry" and (s.samples or 0) > 0 then
-          local n = s.buffN and s.buffN.Flurry or 0
-          chips[#chips + 1] = n > 0 and string.format("Flurry up=%d%%", Pct((s.buffs.Flurry or 0) / n)) or "Flurry up=hidden in combat"
-        end
-      end
-      if (s.lb or 0) > 0 then
-        chips[#chips + 1] = string.format("Lightning Bolt=%d casts", math.floor(s.lb + 0.5))
-        if (s.time or 0) > 0 then chips[#chips + 1] = string.format("per minute=%.1f", s.lb / (s.time / 60)) end
-      end
-      if #chips > 0 then
-        t[#t + 1] = H("Flurry and Lightning Bolt")
-        t[#t + 1] = "@@chips~" .. table.concat(chips, ";")
-        t[#t + 1] = GRAY .. "Every Lightning Bolt is counted: the game doesn't say which ones a Maelstrom Weapon proc made instant.|r"
-      end
-    end
-    do
-      local g, auto = Cal.GearCtx(key)
-      local gs = CtxStore(key, g)
-      local gt = gs and gs.time or 0
-      local state2 = (DB.calApply == false and "|cfff0a35aoff|r")
-        or (gt < MIN_TIME and string.format("|cfff0a35anot yet: %d of 5 minutes of %s combat|r", math.floor(gt / 60), g))
-        or (gt < FULL_TIME and string.format("|cfff0a35apartly (%d%%): full weight after 30 minutes|r", math.floor(gt / FULL_TIME * 100)))
-        or "|cff7fe08afully|r"
-      t[#t + 1] = string.format("\nItem scores are for: %s%s|r%s. Measurements applied: %s", WHITE, g,
-        auto and " (where you have fought the most)" or "", state2)
-      t[#t + 1] = GRAY .. "Pick with the buttons above (or /gm gear). Scores don't change with where you are standing. This tab shows the measurements for your pick. The Weights tab lists what was adjusted.|r"
-    end
-    local status = string.format("%sDamage meter: %s. Reads this session: %d.%s|r", GRAY, state.meter, state.reads,
-      state.carry and " Older damage left in the meter at login was ignored." or "")
-    if not s or s.time <= 0 then
-      t[#t + 1] = "\nNothing recorded yet for this profile here. Go fight something, then come back."
-      t[#t + 1] = status
-      return table.concat(t, "\n")
-    end
-    local conf = (s.time < 300 and "|cffe3725flow: under 5 min|r") or (s.time < 1800 and "|cfff0a35aok|r") or "|cff7fe08agood|r"
-    t[#t + 1] = ""
-    t[#t + 1] = string.format("@@chips~Combat time=%s;Fights=%d;Avg fight=%d sec", Time(s.time), s.fights,
-      s.fights > 0 and math.floor(s.time / s.fights + 0.5) or 0)
-    t[#t + 1] = "Confidence: " .. conf .. GRAY .. "  (30+ minutes of combat gives stable numbers)|r"
-
-    -- sources recorded before GearMeter knew their damage type
+  -- sources recorded before GearMeter knew their damage type. The scoring reads the
+  -- stored sources, so this one-time cleanup runs whichever tab reads them first.
+  local function FixSources(s)
     local renames = {}
     for name, e in pairs(s.src or {}) do
       if e.school == "Other" and SCHOOL_OF[name] then e.school = SCHOOL_OF[name] end
@@ -4363,9 +4384,15 @@ do
       if s.src[new] then s.src[new].d = s.src[new].d + e.d else s.src[new] = e end
       s.src[name] = nil
     end
-    -- damage shares
-    local total, groups, list = 0, {}, {}
-    for name, e in pairs(s.src or {}) do
+  end
+
+  -- Character tab: measured damage split, and what the math assumes. Returns lines.
+  function Cal.DamageSplit(key, prof, c)
+    local t = { H("Where your damage really comes from") }
+    local s = ViewStore(key)
+    if s then FixSources(s) end
+    local total, groups = 0, {}
+    for name, e in pairs(s and s.src or {}) do
       total = total + e.d
       local g
       if e.kind == "pet" then g = "Pet"
@@ -4375,129 +4402,121 @@ do
       elseif e.school == "Other" then g = "Other"
       else g = e.school .. " spells" end
       groups[g] = (groups[g] or 0) + e.d
-      list[#list + 1] = { name = name, e = e }
     end
-    if total > 0 then
-      t[#t + 1] = H("Where your damage really comes from")
-      local order, segs = {}, {}
-      for g, d in pairs(groups) do order[#order + 1] = { g, d } end
-      table.sort(order, function(a, b) return a[2] > b[2] end)
-      local gcol = { ["White hits"] = COL.gold, ["Weapon attacks"] = COL.orange, Pet = COL.teal, ["Totems and guardians"] = "b08a5a", Other = COL.gray }
-      for _, g in ipairs(order) do
-        local col = gcol[g[1]] or SCHOOL_COL[(g[1]:gsub(" spells", ""))] or COL.blue
-        segs[#segs + 1] = string.format("%s:%.4f:%s", g[1], g[2] / total, col)
+    if total <= 0 then
+      t[#t + 1] = GRAY .. "No damage measured yet. It's read from the game's meter about 2 seconds after a fight ends.|r"
+      return t
+    end
+    local order, segs = {}, {}
+    for g, d in pairs(groups) do order[#order + 1] = { g, d } end
+    table.sort(order, function(a, b) return a[2] > b[2] end)
+    local gcol = { ["White hits"] = COL.gold, ["Weapon attacks"] = COL.orange, Pet = COL.teal, ["Totems and guardians"] = "b08a5a", Other = COL.gray }
+    for _, g in ipairs(order) do
+      local col = gcol[g[1]] or SCHOOL_COL[(g[1]:gsub(" spells", ""))] or COL.blue
+      segs[#segs + 1] = string.format("%s:%.4f:%s", g[1], g[2] / total, col)
+    end
+    t[#t + 1] = "@@stack~" .. table.concat(segs, ";")
+    if prof.petShare then
+      t[#t + 1] = string.format("Pet share: measured %s%d%%|r, the math assumes %d%%", WHITE, Pct((groups.Pet or 0) / total), Pct(prof.petShare(c)))
+    end
+    if key == "affliction" or key == "destruction" then
+      local sh, fi = groups["Shadow spells"] or 0, groups["Fire spells"] or 0
+      if sh + fi > 0 then
+        t[#t + 1] = string.format("Shadow / Fire: measured %s%d / %d|r, the math assumes %s", WHITE, Pct(sh / (sh + fi)), Pct(fi / (sh + fi)), (key == "affliction" and (c.level >= 60 and "100 / 0" or "85 / 15")) or (c.t("Incinerate") > 0 and "35 / 65" or "78 / 22"))
       end
-      t[#t + 1] = "@@stack~" .. table.concat(segs, ";")
-      -- what the math assumes today
-      if prof.petShare then
-        t[#t + 1] = string.format("Pet share: measured %s%d%%|r, the math assumes %d%%", WHITE, Pct((groups.Pet or 0) / total), Pct(prof.petShare(c)))
+    end
+    if prof.unit == "Attack Power" then
+      local spell = 0
+      for g, d in pairs(groups) do if g:find(" spells") or g == "Totems and guardians" then spell = spell + d end end
+      t[#t + 1] = string.format("Spells and totems are %s%d%%|r of your damage %s(this sets how much spell power and Intellect are worth)|r", WHITE, Pct(spell / total), GRAY)
+    end
+    if groups.Other then
+      t[#t + 1] = GRAY .. "\"Other\" = sources GearMeter can't place in a damage type yet.|r"
+    end
+    return t
+  end
+
+  -- the Measurements tab
+  function Cal.Tab(key, prof, c)
+    local t = {}
+    local s, ctx, split = ViewStore(key)
+    t[#t + 1] = H("Measurements (" .. prof.name .. (split and (", " .. ctx) or "") .. ")")
+    t[#t + 1] = "GearMeter measures how you actually play and adjusts your weights to it (/gm log apply off for the model only)."
+
+    -- Avoidance, counted rather than read off the character sheet. The sheet's dodge %
+    -- says what would happen if something swung at you; this says what actually did.
+    -- Read from the store this tab shows, so every section is about the same play.
+    local a = s and Cal.AvoidFrom(s)
+    if a then
+      t[#t + 1] = H("What actually hit you")
+      t[#t + 1] = string.format("%d incoming attacks, %.1f per fight.", a.swings, a.perFight)
+      t[#t + 1] = string.format("@@chips~dodged=%d (%.1f%%);parried=%d (%.1f%%);blocked=%d;they missed=%d;landed=%d",
+        a.dodge, a.dodgePct, a.parry, a.parryPct, a.block, a.miss, a.hit)
+      local sheet = (c and c.dodge or 0) + (c and c.parry or 0)
+      if sheet > 0 then
+        t[#t + 1] = string.format("%sYour character sheet says %.1f%% dodge + parry; you actually avoided %.1f%%.|r",
+          GRAY, sheet, a.avoidPct)
       end
-      if key == "affliction" or key == "destruction" then
-        local sh, fi = groups["Shadow spells"] or 0, groups["Fire spells"] or 0
-        if sh + fi > 0 then
-          t[#t + 1] = string.format("Shadow / Fire: measured %s%d / %d|r, the math assumes %s", WHITE, Pct(sh / (sh + fi)), Pct(fi / (sh + fi)), (key == "affliction" and (c.level >= 60 and "100 / 0" or "85 / 15")) or (c.t("Incinerate") > 0 and "35 / 65" or "78 / 22"))
-        end
+      if a.avoidPct < 0.5 and a.swings >= 50 then
+        t[#t + 1] = "|cfff0a35aAlmost nothing is swinging at you, so talents that key off dodging or parrying (Improved Stormstrike) are worth close to nothing as you play now.|r"
       end
-      if prof.unit == "Attack Power" then
-        local spell = 0
-        for g, d in pairs(groups) do if g:find(" spells") or g == "Totems and guardians" then spell = spell + d end end
-        t[#t + 1] = string.format("Spells and totems are %s%d%%|r of your damage %s(this will set how much spell power and Intellect are worth)|r", WHITE, Pct(spell / total), GRAY)
-      end
-      if groups.Other then
-        t[#t + 1] = GRAY .. "\"Other\" = sources GearMeter can't place in a damage type yet. Tell Claude their names from the list below.|r"
-      end
-      t[#t + 1] = H("Top damage sources")
-      table.sort(list, function(a, b) return a.e.d > b.e.d end)
-      local top = list[1].e.d
-      for i = 1, math.min(#list, 10) do
-        local e = list[i].e
-        local col = (e.kind == "pet" and COL.teal) or SCHOOL_COL[e.school] or COL.blue
-        t[#t + 1] = string.format("@@bar~%s~%.3f~%s~%d%%  %.0f per min", list[i].name:sub(1, 22), e.d / top, col, Pct(e.d / total), e.d / (s.time / 60))
-      end
-      -- procs: damage from things that aren't your spells
-      local procs = {}
-      for _, it in ipairs(list) do if it.e.proc then procs[#procs + 1] = it end end
-      if #procs > 0 then
-        t[#t + 1] = H("Procs and weapon imbues (not in your spellbook)")
-        for i = 1, math.min(#procs, 5) do
-          local e = procs[i].e
-          t[#t + 1] = string.format("- %s: %s%.1f%%|r of your damage, %.1f damage per second of combat", procs[i].name, WHITE, e.d / total * 100, e.d / s.time)
-        end
-        t[#t + 1] = GRAY .. "This is what a chance-on-hit effect really gives you; it will be used to score items with procs.|r"
-      end
+    elseif Cal.sawUnitCombat == false then
+      t[#t + 1] = "\n" .. GRAY .. "No avoidance counted yet - fight something and come back.|r"
+    end
+
+    -- your own hits: counted only solo (see Cal.Avoid); counts from before that rule may
+    -- hold other players' hits, so only the current version is shown
+    local o = s and s.outV == Cal.OUT_V and s.out
+    local landed = o and ((o.crit or 0) + (o.hit or 0)) or 0
+    t[#t + 1] = H("Your own hits (solo only)")
+    if landed > 0 then
+      local avoided = (o.missed or 0) + (o.dodged or 0) + (o.parried or 0)
+      t[#t + 1] = string.format("@@chips~swings=%d;crit=%.1f%%;biggest hit=%d;biggest crit=%d;avoided=%d",
+        landed + avoided, (o.crit or 0) / landed * 100, o.max or 0, o.maxCrit or 0, avoided)
     else
-      t[#t + 1] = "\n|cfff0a35aNo damage read from the game's meter yet.|r It's read about 2 seconds after a fight ends; the first read after login only sets a starting point."
+      t[#t + 1] = "Nothing counted yet."
     end
+    t[#t + 1] = GRAY .. "Counted only outside dungeons and raids, with no group, pet or fire totem out: the game doesn't say whose hit landed on your target, so anyone else's would count as yours. Swings include your spell hits; the game doesn't tell them apart here.|r"
 
-    -- buffs
-    local watch = WATCH[key]
-    if watch and s.samples > 0 then
-      t[#t + 1] = H("Buff uptime in combat")
-      for _, wb in ipairs(watch) do
-        local n = s.buffN and s.buffN[wb[2]] or 0
-        if n > 0 then
-          local f = math.min(1, (s.buffs[wb[2]] or 0) / n)
-          t[#t + 1] = string.format("@@bar~%s~%.3f~%s~%d%%", wb[2], f, COL.green, Pct(f))
-        else
-          t[#t + 1] = string.format("@@bar~%s~0~%s~hidden in combat (the game doesn't show it to addons)", wb[2], COL.gray)
-        end
-      end
-    end
-
-    -- healing
-    local healTot = 0
-    for _, e in pairs(s.heal or {}) do healTot = healTot + e.h end
-    if healTot > 0 then
-      t[#t + 1] = H("Healing you did")
-      local list = {}
-      for name, e in pairs(s.heal) do list[#list + 1] = { name, e.h } end
-      table.sort(list, function(x, y) return x[2] > y[2] end)
-      for i = 1, math.min(#list, 6) do
-        local f = list[i][2] / healTot
-        t[#t + 1] = string.format("@@bar~%s~%.3f~%s~%d%%  %d per min", list[i][1], f, COL.teal, Pct(f),
-          math.floor(list[i][2] / math.max(s.time / 60, 0.1)))
-      end
-    elseif state.healType == false then
-      t[#t + 1] = GRAY .. "\nThe game's meter on this client reports damage only, so healing can't be measured.|r"
-    end
-
-    -- mana
-    if s.manaEndN > 0 and s.samples > 0 then
-      t[#t + 1] = H("Mana")
-      local low, left = s.manaLow / s.samples, s.manaEnd / s.manaEndN
-      t[#t + 1] = string.format("@@bar~Time under 20%%~%.3f~%s~%d%% of combat", low, COL.red, Pct(low))
-      t[#t + 1] = string.format("@@bar~Left after a fight~%.3f~%s~%d%% on average", left, COL.blue, Pct(left))
-      local score, parts = Cal.ManaScore(s)
-      if parts and parts.startAvg then
-        t[#t + 1] = string.format("@@bar~Back up by the next fight~%.3f~%s~%d%% on average%s", parts.startAvg, COL.green,
-          Pct(parts.startAvg), parts.down and string.format(", after %d sec out of combat", math.floor(parts.down)) or "")
-      end
-      if score then
-        local care = 0.005 + score * 0.025
-        local name = (care <= 0.008 and "low") or (care <= 0.02 and "medium") or "high"
-        if DB.manaAuto ~= false then
-          t[#t + 1] = string.format("Mana is set to %s%s|r from this, not from a setting. Fight length is deliberately left out: "
-            .. "burning your bar to kill something fast is a short fight and a mana problem at once.", WHITE, name)
-        else
-          local now = (DB.manaCare <= 0.005 and "low") or (DB.manaCare <= 0.015 and "medium") or "high"
-          t[#t + 1] = string.format("This reads as %s%s|r; you have it set to %s%s|r by hand%s", WHITE, name, WHITE, now,
-            name ~= now and " (/gm mana auto measures it instead)." or ".")
-        end
+    do
+      local g, auto = Cal.GearCtx(key)
+      local gs = CtxStore(key, g)
+      local gt = gs and gs.time or 0
+      local state2 = (DB.calApply == false and "|cfff0a35aoff|r")
+        or (gt < MIN_TIME and string.format("|cfff0a35anot yet: %d of 5 minutes of %scombat|r", math.floor(gt / 60), split and (g .. " ") or ""))
+        or (gt < FULL_TIME and string.format("|cfff0a35apartly (%d%%): full weight after 30 minutes|r", math.floor(gt / FULL_TIME * 100)))
+        or "|cff7fe08afully|r"
+      if split then
+        t[#t + 1] = string.format("\nItem scores are for: %s%s|r%s. Measurements applied: %s", WHITE, g,
+          auto and " (where you have fought the most)" or "", state2)
+        t[#t + 1] = GRAY .. "Pick with the buttons above (or /gm gear). Scores don't change with where you are standing. This tab shows the measurements for your pick. The Character tab lists what was adjusted.|r"
       else
-        t[#t + 1] = GRAY .. "Not enough fights yet to judge how much mana limits you.|r"
+        t[#t + 1] = "\nMeasurements applied: " .. state2
+        t[#t + 1] = GRAY .. "Every fight counts together, wherever you fight. The Character tab lists what was adjusted.|r"
       end
     end
-    t[#t + 1] = "\n" .. status
-    t[#t + 1] = string.format("%sAverage fight: %.0f sec over %d fights. Mana deliberately does not use it: a fast kill that empties your bar is a short fight and a mana problem at once.|r",
-      GRAY, s.time / math.max(s.fights or 1, 1), math.floor(s.fights or 0))
-    t[#t + 1] = GRAY .. "Not measurable in WoW Forever: misses, dodges, crit counts and procs per swing (the game doesn't give addons per-hit data).|r"
+    local disclaimer = GRAY .. "Not measurable in WoW Forever: your hits in a group, and procs per swing (the game doesn't give addons per-hit data).|r"
+    if not s or s.time <= 0 then
+      t[#t + 1] = "\nNothing recorded yet for this profile here. Go fight something, then come back."
+      t[#t + 1] = "\n" .. disclaimer
+      return table.concat(t, "\n")
+    end
+    local conf = (s.time < 300 and "|cffe3725flow: under 5 min|r") or (s.time < 1800 and "|cfff0a35aok|r") or "|cff7fe08agood|r"
+    t[#t + 1] = ""
+    t[#t + 1] = string.format("@@chips~Combat time=%s;Fights=%d;Avg fight=%d sec", Time(s.time), s.fights,
+      s.fights > 0 and math.floor(s.time / s.fights + 0.5) or 0)
+    t[#t + 1] = "Confidence: " .. conf .. GRAY .. "  (30+ minutes of combat gives stable numbers)|r"
+
+    FixSources(s)
+
+    t[#t + 1] = "\n" .. disclaimer
     return table.concat(t, "\n")
   end
 end
 
 
 
-local TABS = { "Overview", "Character", "Weights", "Talents", "Math", "Combat", "Explain" }
+local TABS = { "Settings", "Character", "Measurements" }
 local win, winText, winScrollChild, tabButtons, currentTab = nil, nil, nil, {}, 1
 
 -- Text layout: each line is its own text block so bullets ("- ") and numbered
@@ -4629,6 +4648,8 @@ local function Layout(text, y)
         fs:SetText(rest)
         y = y - math.max(fs:GetStringHeight(), m:GetStringHeight()) - 3
       else
+        -- a section heading (H(): a whole line in gold) gets extra room above it
+        if y < -8 and body:find("^|cffe6c36a") and body:find("|r$") then y = y - 10 end
         local fs = NewFS()
         fs:SetPoint("TOPLEFT", indent, y); fs:SetWidth(WIDTH - indent)
         fs:SetText(body)
@@ -4638,16 +4659,16 @@ local function Layout(text, y)
   end
   return y
 end
-local function ShowText(text, overviewMore)
+local function ShowText(text)
   for i = 1, fsUsed do fsPool[i]:Hide() end
   fsUsed = 0
   for i = 1, texUsed do texPool[i]:Hide() end
   texUsed = 0
-  local y = Layout(text, -4)
-  -- Settings block (Overview) and stat-weight editor (Weights) sit under the text; their
+  local y = text == "" and 2 or Layout(text, -4)
+  -- Settings block (Settings tab) and stat-weight editor (Weights) sit under the text; their
   -- heights come from win.SyncSettings / win.SyncWeights, run by RefreshWindow just before
   local showS = currentTab == 1 and type(win.settingsH) == "number"
-  local showW = currentTab == 3 and type(win.weightH) == "number"
+  local showW = currentTab == 2 and type(win.weightH) == "number"
   if win.settings then win.settings:SetShown(showS) end
   if win.weightEd then win.weightEd:SetShown(showW) end
   if showS then
@@ -4659,49 +4680,35 @@ local function ShowText(text, overviewMore)
     win.weightEd:ClearAllPoints(); win.weightEd:SetPoint("TOPLEFT", 4, y)
     y = y - win.weightH
   end
-  if win.moreBtn then
-    win.moreBtn:SetShown(overviewMore ~= nil)
-    if overviewMore ~= nil then
-      y = y - 14
-      win.moreBtn:ClearAllPoints()
-      win.moreBtn:SetPoint("TOPLEFT", 4, y)
-      win.moreBtn:SetText(win.overviewExpanded and "Show less" or "Click to read more")
-      y = y - 22 - 10
-      if win.overviewExpanded then y = Layout(overviewMore, y) end
-    end
-  end
   winScrollChild:SetHeight(-y + 20)
+  -- a scroll bar only when the tab's content is taller than the window shows
+  local sc = win.scroll
+  local bar = sc and (sc.usBar or sc.ScrollBar or _G[(sc.GetName and sc:GetName() or "") .. "ScrollBar"])
+  if type(bar) == "table" and type(bar.SetShown) == "function" then
+    local fits = (-y + 20) <= ((sc.GetHeight and sc:GetHeight()) or 0) + 1
+    bar:SetShown(not fits)
+    if fits and sc.SetVerticalScroll then sc:SetVerticalScroll(0) end
+  end
 end
 
 local function RefreshWindow()
   if not win then return end
   local key, prof, manual = ActiveProfile()
-  local text, more, swt
+  local text, swt, swc, swh, swe
   if currentTab == 1 then
-    text = TabOverview(false)
-    more = TabOverview(true):sub(#text + 1)
+    text = "" -- the Settings frame is the whole tab (ShowText places it)
   elseif not prof then
     text = H("No profile") .. "GearMeter doesn't have a profile for your class yet. Supported: Enhancement and Elemental Shaman, Feral Druid, Affliction and Destruction Warlock, Combat Rogue, Beast Mastery Hunter."
   else
     talentCache = nil
     local c, w, D, hitCap, expCap = CharFor(key, prof)
-    swt = w
-    if currentTab == 2 then text = TabCharacter(key, prof, manual, c, D, hitCap, expCap)
-    elseif currentTab == 3 then text = TabWeights(key, prof, c, w, hitCap, expCap)
-    elseif currentTab == 4 then text = TabTalents(key, prof)
-    elseif currentTab == 5 then text = TabMath(key, prof)
-    elseif currentTab == 6 then text = Cal.Tab(key, prof, c)
-    else
-      local link = win.explainLink
-      text = link and ExplainItem(link) or (H("Explain an item") .. "Shift-click an item (in your bags, character window, loot, chat or a vendor) while this tab is open, or type its name in the box above and press Enter.")
+    swt, swc, swh, swe = w, c, hitCap, expCap
+    if currentTab == 2 then text = TabCharacter(key, prof, manual, c, D, hitCap, expCap, Cal.DamageSplit(key, prof, c), w)
+    elseif currentTab == 3 then text = Cal.Tab(key, prof, c)
     end
   end
-  local explain = currentTab == #TABS
-  local gearTab = (currentTab == 6) and prof ~= nil
-  if win.explainBox then
-    win.explainBox:SetShown(explain)
-    win.scroll:SetPoint("TOPLEFT", 14, (explain or gearTab) and -92 or -60)
-  end
+  local gearTab = (currentTab == 3) and prof ~= nil and DB.contexts and true or false
+  win.scroll:SetPoint("TOPLEFT", 14, gearTab and -92 or -60)
   if win.gearRow then
     win.gearRow:SetShown(gearTab)
     if gearTab then
@@ -4716,9 +4723,9 @@ local function RefreshWindow()
   end
   if type(win.SyncSettings) == "function" and win.settings then
     if currentTab == 1 then win.SyncSettings(key, prof) end
-    if currentTab == 3 then win.SyncWeights(key, prof, swt) end
+    if currentTab == 2 and swt then win.SyncWeights(key, prof, swt, swc, swh, swe) end
   end
-  ShowText(text, more)
+  ShowText(text)
   for i, b in ipairs(tabButtons) do
     if b.usSideTab == true then
       b:SetChecked(i == currentTab)
@@ -4727,9 +4734,22 @@ local function RefreshWindow()
     elseif i == currentTab then b:LockHighlight() else b:UnlockHighlight() end
   end
   if type(win.pageTitle) == "table" then win.pageTitle:SetText(TABS[currentTab] or "") end
-  if win.profileLabel then
-    win.profileLabel:SetText(prof and (IconOf(prof) .. " " .. prof.name) or "")
+end
+
+-- The Character tab redraws itself while it is open (#184): gear, talents, level, buffs,
+-- fight results. Coalesced so a burst of aura events is one redraw.
+local livePending = false
+function Doll.LiveSoon()
+  if livePending or not win or not win:IsShown() or currentTab ~= 2 then return end
+  livePending = true
+  local function run()
+    livePending = false
+    -- the client updates stats a beat after the event that caused it, and CharFor holds a
+    -- read for 10 seconds: drop it so the redraw reads the numbers as they are now
+    wipe(charCache)
+    if win and win:IsShown() and currentTab == 2 then SafeCall("window", RefreshWindow) end
   end
+  if C_Timer and C_Timer.After then C_Timer.After(1, run) else run() end
 end
 
 -- WoW Forever's control art, as Questie's options draw it (Modules/Options/QuestieOptionsControls.lua): the red
@@ -4815,6 +4835,15 @@ local function BuildWindow()
     if ok and f then
       f.usForever = true
       if f.SetTitle then f:SetTitle("GearMeter") end
+      -- title left-aligned just right of the portrait, like ForeverGold's, not centred
+      do
+        local tt = (f.GetTitleText and f:GetTitleText()) or (type(f.TitleContainer) == "table" and f.TitleContainer.TitleText) or f.TitleText
+        if type(tt) == "table" and tt.ClearAllPoints and tt.SetPoint then
+          tt:ClearAllPoints()
+          tt:SetPoint("TOPLEFT", f, "TOPLEFT", 62, -5)
+          if tt.SetJustifyH then tt:SetJustifyH("LEFT") end
+        end
+      end
       if f.SetPortraitToAsset then pcall(f.SetPortraitToAsset, f, "Interface\\AddOns\\GearMeter\\Media\\GearMeter-icon") end
       -- Questie's Forever background (QuestieOptionsWindow.lua): the template's Bg as a dark brown at 85%
       if type(f.Bg) == "table" and f.Bg.SetColorTexture then f.Bg:SetColorTexture(30 / 255, 23 / 255, 18 / 255, 0.85) end
@@ -4835,7 +4864,10 @@ local function BuildWindow()
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -4, -4)
   end
-  f:SetSize(640, 500)
+  -- tall enough that Settings and Measurements show everything without scrolling (#268); capped to the screen
+  local winH = 680
+  if UIParent and type(UIParent.GetHeight) == "function" then winH = math.min(winH, math.floor((UIParent:GetHeight() or 768) * 0.92)) end
+  f:SetSize(640, winH)
   f:SetPoint("CENTER")
   f:SetFrameStrata("DIALOG")
   f:SetMovable(true); f:EnableMouse(true)
@@ -4849,8 +4881,6 @@ local function BuildWindow()
     title:SetPoint("TOP", 0, -6)
     title:SetText("GearMeter")
   end
-  f.profileLabel = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  f.profileLabel:SetPoint("BOTTOMLEFT", 14, 14)
 
   local sideTabs = f.usForever == true and known("LargeSideTabButtonTemplate")
   local topTabs = not sideTabs and f.usForever == true and known("PanelTopTabButtonTemplate") and type(PanelTemplates_TabResize) == "function"
@@ -4861,8 +4891,7 @@ local function BuildWindow()
     f.pageTitle = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     f.pageTitle:SetPoint("TOP", f, "TOP", 0, -32)
   end
-  local TAB_ICONS = { "INV_Misc_Note_01", "INV_Chest_Chain_05", "INV_Ingot_03", "INV_Misc_Book_11", "INV_Scroll_03",
-    "INV_Sword_04", "INV_Misc_QuestionMark" }
+  local TAB_ICONS = { "INV_Misc_Note_01", "INV_Chest_Chain_05", "INV_Sword_04" }
   for i, name in ipairs(TABS) do
     local b
     if sideTabs then
@@ -4940,19 +4969,7 @@ local function BuildWindow()
   scroll:SetPoint("BOTTOMRIGHT", -32, 32)
   f.scroll = scroll
 
-  -- Explain tab: item name box; shift-clicking an item fills it
-  local box = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
-  box:SetSize(400, 22); box:SetPoint("TOPLEFT", 22, -62); box:SetAutoFocus(false)
-  box:SetScript("OnEnterPressed", function(self)
-    local l = FindItemLink(self:GetText())
-    win.explainLink = l
-    if not l then ShowText(H("Not found") .. "Couldn't find that item. Check the spelling, or shift-click the item instead."); return end
-    self:ClearFocus(); SafeCall("window", RefreshWindow)
-  end)
-  box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  f.explainBox = box
-
-  -- Combat tab: which kind of play your item scores are for
+  -- Measurements tab: which kind of play your item scores are for
   local gear = CreateFrame("Frame", nil, f)
   gear:SetSize(560, 24); gear:SetPoint("TOPLEFT", 18, -60)
   local gl = gear:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -4978,35 +4995,13 @@ local function BuildWindow()
   gear:Hide()
   f.gearRow = gear
 
-  local function TakeLink(l)
-    if not (l and l:find("item:")) then return end
-    if not (win and win:IsShown() and currentTab == #TABS) then return end
-    box:SetText(l:match("%[(.-)%]") or "")
-    box:ClearFocus()
-    win.explainLink = l
-    SafeCall("window", RefreshWindow)
-  end
-  if hooksecurefunc then
-    if ChatEdit_InsertLink then hooksecurefunc("ChatEdit_InsertLink", TakeLink) end
-    if HandleModifiedItemClick then
-      hooksecurefunc("HandleModifiedItemClick", function(l) if IsShiftKeyDown() then TakeLink(l) end end)
-    end
-  end
   local child = CreateFrame("Frame", nil, scroll)
   child:SetSize(550, 400)
   scroll:SetScrollChild(child)
   winScrollChild = child
-  -- Overview: "Click to read more" button, placed under the TL;DR by ShowText
-  local more = CreateFrame("Button", nil, child, "UIPanelButtonTemplate")
-  more:SetSize(170, 22); Doll.ForeverButton(more)
-  more:SetScript("OnClick", function()
-    win.overviewExpanded = not win.overviewExpanded
-    SafeCall("window", RefreshWindow)
-  end)
-  f.moreBtn = more
 
   ----------------------------------------------------------------------
-  -- Settings (Overview tab) and the stat-weight editor (Weights tab).
+  -- Settings (Settings tab) and the stat-weight editor (Character tab).
   -- No setting logic lives here: every control runs the matching slash command
   -- (f.Run), so the window and chat can never disagree. Widgets are laid out by
   -- f.SyncSettings / f.SyncWeights on every RefreshWindow; ShowText places the frames.
@@ -5041,9 +5036,9 @@ local function BuildWindow()
     fs:SetJustifyH("LEFT"); fs:SetWidth(width or (WIDTH - 8)); fs:SetText(text)
     return fs
   end
-  local function Btn(parent, name, text, w, fn)
+  local function Btn(parent, name, text, w, fn, h)
     local b = CreateFrame("Button", name, parent, "UIPanelButtonTemplate")
-    b:SetSize(w, 22); b:SetText(text); b:SetScript("OnClick", fn)
+    b:SetSize(w, h or 22); b:SetText(text); b:SetScript("OnClick", fn)
     Doll.ForeverButton(b)
     return b
   end
@@ -5079,43 +5074,67 @@ local function BuildWindow()
   local s = CreateFrame("Frame", nil, child)
   s:SetSize(WIDTH, 400); s:Hide()
   f.settings = s
-  local hdr = Lbl(s, GOLD .. "Settings|r", "GameFontNormal", 300)
 
-  local function Check(name, text, get, fn)
+  local function Check(name, text, get, fn, tip)
     local cb = CreateFrame("CheckButton", name, s, "UICheckButtonTemplate")
     cb:SetSize(24, 24); Doll.ForeverCheck(cb)
     cb:SetScript("OnClick", function(self) fn(self:GetChecked() and true or false) end)
+    cb.tip = tip
+    cb:SetScript("OnEnter", function(self)
+      if not self.tip then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText(text, 1, 1, 1)
+      GameTooltip:AddLine(self.tip, nil, nil, nil, true)
+      GameTooltip:Show()
+    end)
+    cb:SetScript("OnLeave", function() GameTooltip:Hide() end)
     local l = Lbl(s, text, nil, 230)
     l:SetPoint("LEFT", cb, "RIGHT", 2, 0)
-    cb.get = get
+    cb.get = get; cb.lbl = l
     return cb
   end
   local function OnOff(v) return v and "on" or "off" end
   local checks = {
-    Check("GearMeterOptEnabled", "GearMeter enabled", function() return DB.enabled end, function(v) f.Run(OnOff(v)) end),
-    Check("GearMeterOptBags", "Upgrade marks on bag items", function() return DB.bags end, function(v) f.Run("bags " .. OnOff(v)) end),
-    Check("GearMeterOptDoll", "Numbers on the character pane", function() return DB.doll end, function(v) f.Run("doll " .. OnOff(v)) end),
-    Check("GearMeterOptMinimap", "Minimap button", function() return DB.minimap ~= false end, function(v) f.Run("minimap " .. OnOff(v)) end),
-    Check("GearMeterOptScale", "Ratings worth more below 60", function() return DB.scale end, function(v) f.Run("scale " .. OnOff(v)) end),
-    Check("GearMeterOptCalOn", "Record combat measurements", function() return DB.calOn end, function(v) f.Run("log " .. OnOff(v)) end),
-    Check("GearMeterOptCalApply", "Adjust weights to measurements", function() return DB.calApply ~= false end, function(v) f.Run("log apply " .. OnOff(v)) end),
+    Check("GearMeterOptEnabled", "GearMeter enabled", function() return DB.enabled end, function(v) f.Run(OnOff(v)) end, "Turns every GearMeter tooltip line, mark and number on or off. Same as /gm on and /gm off."),
+    Check("GearMeterOptBags", "Upgrade marks on bag items", function() return DB.bags end, function(v) f.Run("bags " .. OnOff(v)) end, "Marks items in your bags that would be an upgrade for your spec, with the percentage."),
+    Check("GearMeterOptDoll", "Numbers on the character pane", function() return DB.doll end, function(v) f.Run("doll " .. OnOff(v)) end, "Shows each equipped item's score next to its slot on the character pane."),
+    Check("GearMeterOptMinimap", "Minimap button", function() return DB.minimap ~= false end, function(v) f.Run("minimap " .. OnOff(v)) end, "Shows the GearMeter button on the minimap. Click it to open this window."),
+    Check("GearMeterOptScale", "Ratings worth more below 60", function() return DB.scale end, function(v) f.Run("scale " .. OnOff(v)) end, "Ratings like crit and hit are worth more at lower levels. On, GearMeter scales their value by your level; at level 60 it changes nothing."),
+    Check("GearMeterOptCalApply", "Adjust weights to measurements", function() return DB.calApply ~= false end, function(v) f.Run("log apply " .. OnOff(v)) end, "Lets GearMeter nudge your stat weights toward what it measured in your own fights. Off, weights stay at the model's values; the measurements are still recorded."),
+    Check("GearMeterOptEmote", "Emote upgrades", function() return DB.upgradeEmote ~= false end, function(v) f.Run("emote " .. OnOff(v)) end, "Sends a public emote when you loot or first equip a real upgrade. At most one every 10 minutes, never in combat."),
+    Check("GearMeterOptToast", "Gear-swap toast", function() return DB.equipDiff ~= false end, function(v) f.Run("toast " .. OnOff(v)) end, "Pops up a small card with the score change when you swap a piece of gear."),
+    Check("GearMeterOptToastLock", "Unlock the toast to move it", function() return DB.equipDiffLock == false end, function(v) f.Run(v and "toast unlock" or "toast lock") end, "Unlocks the gear-swap toast so you can drag it where you want it. Untick to lock it in place."),
+    -- the solo/dungeon/raid split (DB.contexts, default off) is hidden on purpose: no box here,
+    -- not in /gm help or the README. /gm contexts on brings it back.
   }
+  local dollReset = Btn(s, "GearMeterOptDollReset", "Reset character pane position", 220, function() f.Run("doll reset") end, 30)
 
   local function Row(label, name, w, scoring, get, commit)
     return { lbl = Lbl(s, label, nil, 290), box = Box(s, name, w, get, commit), scoring = scoring }
   end
-  local function CapGet(i)
-    return function() local k, p = ActiveProfile(); return p and Fmt((select(i, Caps(k, p)))) or "" end
+  -- a slider row: the same shape as a box row (lbl, scoring, get) with the slider in r.box and its value beside it
+  local function SliderRow(label, name, scoring, lo, hi, step, get, cmd)
+    local sl = CreateFrame("Slider", name, s, "OptionsSliderTemplate")
+    sl:SetSize(150, 16); sl:SetMinMaxValues(lo, hi); sl:SetValueStep(step)
+    if sl.SetObeyStepOnDrag then sl:SetObeyStepOnDrag(true) end
+    for _, k in ipairs({ "Low", "High", "Text" }) do
+      local fs = _G[name .. k]; if fs and fs.Hide then fs:Hide() end
+    end
+    local val = Lbl(s, "", "GameFontNormalSmall", 50)
+    sl.get, sl.val = get, val
+    sl:SetScript("OnValueChanged", function(self, v)
+      v = math.floor(v / step + 0.5) * step
+      val:SetText(Fmt(v))
+      if not self.syncing then f.Run(cmd .. " " .. Fmt(v)) end
+    end)
+    return { lbl = Lbl(s, label, nil, 290), box = sl, scoring = scoring, slider = true }
   end
   local setRow
   local rows = {
-    Row("Mark bag upgrades of at least (% damage)", "GearMeterOptThreshold", 70, false,
-      function() return Fmt(DB.bagThreshold or 1) end, NumCommit("threshold")),
-    Row("Hit cap (%)", "GearMeterOptHitCap", 70, true, CapGet(1), NumCommit("hitcap")),
-    Row("Expertise cap (%)", "GearMeterOptExpCap", 70, true, CapGet(2), NumCommit("expcap")),
-    Row("Defense cap (Protection Warrior)", "GearMeterOptDefCap", 70, true, CapGet(3), NumCommit("defcap")),
-    Row("Tank score: % survival (rest is threat)", "GearMeterOptTank", 70, true,
-      function() local _, p = ActiveProfile(); return p and Fmt(DB.tankSurvival or p.mix or 50) or "" end, NumCommit("tank")),
+    SliderRow("Mark bag upgrades of at least (% of score)", "GearMeterOptThreshold", false, 0, 20, 0.5,
+      function() return DB.bagThreshold or 1 end, "threshold"),
+    SliderRow("Tank score: % survival (rest is threat)", "GearMeterOptTank", true, 0, 100, 5,
+      function() local _, p = ActiveProfile(); return p and (DB.tankSurvival or p.mix or 50) or 0 end, "tank"),
   }
   -- the box shows your own choice, else the set picked by name; leaving the picked name
   -- as it is must not turn it into a manual choice
@@ -5154,40 +5173,97 @@ local function BuildWindow()
     end
     return g
   end
+  -- a dropdown: a button showing the current choice, a menu of option buttons under it. Each option runs
+  -- its command and closes the menu (f.Run refreshes the window, which redraws the button text).
+  f.dropAll = {}
+  local function Drop(label, name, scoring, w, specs)
+    local d = { lbl = Lbl(s, label, nil, 290), scoring = scoring, w = w, opts = {}, open = false, all = f.dropAll }
+    f.dropAll[#f.dropAll + 1] = d
+    d.btn = Btn(s, name, "", w, function()
+      local was = d.open
+      for _, o in ipairs(d.all) do o.open = false end -- one menu at a time
+      d.open = not was; SafeCall("window", RefreshWindow)
+    end, 24)
+    d.menu = CreateFrame("Frame", nil, s, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    d.menu:SetFrameStrata("DIALOG"); d.menu:SetSize(w + 8, #specs * 24 + 8)
+    if d.menu.SetBackdrop then d.menu:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+      edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+      d.menu:SetBackdropColor(0, 0, 0, 1)
+    end
+    d.menu:Hide()
+    for i, sp in ipairs(specs) do
+      local b = Btn(d.menu, sp[1], sp[2], w, function() d.open = false; f.Run(sp[3]) end, 22)
+      b:SetPoint("TOPLEFT", d.menu, "TOPLEFT", 4, -4 - (i - 1) * 24)
+      b.opt, b.label = sp[4], sp[2]
+      d.opts[i] = b
+    end
+    return d
+  end
   local profSpecs = { { "GearMeterOptProfile_auto", "Auto", "profile auto", "auto" } }
   for _, k in ipairs(ClassProfiles()) do
     profSpecs[#profSpecs + 1] = { "GearMeterOptProfile_" .. k, PROFILES[k].name, "profile " .. k, k }
   end
-  local gProf = Group("Profile (which spec scores your gear)", true, 126, 4, profSpecs)
-  local gGear = Group("Score items for", true, 100, 5, {
+  local gProf = Drop("Profile (which spec scores your gear)", "GearMeterOptProfile", true, 200, profSpecs)
+  local gGear = Group("Score items for", true, 130, 4, {
     { "GearMeterOptGear_auto", "Auto", "gear auto", "auto" }, { "GearMeterOptGear_solo", "Solo", "gear solo", "solo" },
     { "GearMeterOptGear_dungeon", "Dungeons", "gear dungeon", "dungeon" }, { "GearMeterOptGear_raid", "Raids", "gear raid", "raid" } })
-  local gMana = Group("How much mana matters", false, 100, 5, {
+  local gMana = Drop("How much mana matters", "GearMeterOptMana", false, 200, {
     { "GearMeterOptMana_auto", "Auto", "mana auto", "auto" }, { "GearMeterOptMana_low", "Low", "mana low", "low" },
     { "GearMeterOptMana_med", "Medium", "mana med", "med" }, { "GearMeterOptMana_high", "High", "mana high", "high" } })
+  -- vertical rhythm of the Settings tab: a row of checkboxes or boxes, a row of buttons, and the
+  -- gap above each section (group heading, the boxes, the reset button, the footer)
+  local SP = { check = 28, row = 30, button = 28, section = 14 }
   local function PlaceGroup(g, show, y)
     g.lbl:SetShown(show)
     for _, b in ipairs(g.btns) do b:SetShown(show) end
     if not show then return y end
+    y = y - SP.section
     Pos(s, g.lbl, 4, y); y = y - 20
     for i, b in ipairs(g.btns) do
-      Pos(s, b, 4 + ((i - 1) % g.per) * (g.w + 4), y - math.floor((i - 1) / g.per) * 25)
+      Pos(s, b, 4 + ((i - 1) % g.per) * (g.w + 4), y - math.floor((i - 1) / g.per) * SP.button)
     end
-    return y - math.ceil(#g.btns / g.per) * 25 - 6
+    return y - math.ceil(#g.btns / g.per) * SP.button
+  end
+  -- lays a dropdown row out: heading on the left, the button at x=300, the open menu under it
+  local function PlaceDrop(d, show, y)
+    d.lbl:SetShown(show); d.btn:SetShown(show)
+    d.menu:SetShown(show and d.open)
+    if not show then return y end
+    y = y - SP.section
+    Pos(s, d.lbl, 4, y - 4); Pos(s, d.btn, 300, y)
+    if d.open then
+      Pos(s, d.menu, 296, y - 26)
+      f.menuBottom = -(y - 26) + #d.opts * 24 + 8
+    end
+    return y - SP.row
   end
   local function Light(b, on) if on then b:LockHighlight() else b:UnlockHighlight() end end
 
-  local bagNote = Lbl(s, GRAY .. "Using Baganator: to see the marks, enable GearMeter in Baganator's settings - pick it as the upgrade"
-    .. " source for the arrow, and turn on the \"GearMeter: upgrade %\" corner icon for the number.|r")
-  local note = Lbl(s, GRAY .. "Diagnostics (debug, trace, probe, errors) and every setting above: /gm help|r")
-
-  -- danger zone: each button only asks; the command runs when the player accepts
-  local RED = "|cffe3725f"
-  f.dangerOpen = false
-  local dangerToggle = Btn(s, "GearMeterOptDangerToggle", "", 200, function()
-    f.dangerOpen = not f.dangerOpen
-    SafeCall("window", RefreshWindow)
+  -- info icon beside the bag-marks box (Baganator only): Baganator draws the marks itself, and only once
+  -- the player turns them on there, so the tooltip says where
+  local bagHelp = CreateFrame("Button", "GearMeterOptBagsHelp", s)
+  bagHelp:SetSize(16, 16)
+  -- the client's own info icon, as WoW Forever's ForeverForge addon uses it
+  bagHelp:SetNormalTexture("Interface\\FriendsFrame\\InformationIcon")
+  bagHelp:SetHighlightTexture("Interface\\FriendsFrame\\InformationIcon-Highlight", "ADD")
+  bagHelp.tip = "To see the marks, enable GearMeter in Baganator's settings: pick it as the upgrade source for the arrow,"
+    .. " and turn on the \"GearMeter: upgrade %\" corner icon for the number."
+  bagHelp:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText("Using Baganator", 1, 1, 1)
+    GameTooltip:AddLine(self.tip, nil, nil, nil, true)
+    GameTooltip:Show()
   end)
+  bagHelp:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  local note = Lbl(s, GRAY .. "Type /gm help for all commands.|r")
+
+  -- danger zone: a checkbox (off every time the window opens, never saved) reveals the buttons;
+  -- each button only asks, and the command runs when the player accepts
+  f.dangerOpen = false
+  local dangerCheck = Check("GearMeterOptDanger", "Danger Zone", function() return f.dangerOpen end, function(v)
+    f.dangerOpen = v
+    SafeCall("window", RefreshWindow)
+  end, "Shows the buttons that delete data: your combat measurements and your manual stat weights. Each one asks you to confirm first.")
   local function ProfName() local _, p = ActiveProfile(); return p and p.name or "this profile" end
   local dangers = {
     { "GearMeterOptDangerCalChar", "Clear this character's measurements", "log reset", function()
@@ -5196,29 +5272,28 @@ local function BuildWindow()
       return "Delete the combat measurements of ALL your characters? Their weights go back to the model's values until new data is gathered. This can't be undone." end },
     { "GearMeterOptDangerOverrides", "Clear manual weights (this profile)", "reset", function()
       return "Remove every stat weight you set by hand for " .. ProfName() .. "? They go back to GearMeter's calculated values. This can't be undone." end },
-    { "GearMeterOptDangerDollPos", "Reset character pane panel position", "doll reset", function()
-      return "Move the character pane numbers panel back to its default position? Your current position is forgotten and can't be restored." end },
   }
   local dangerBtns = {}
   for i, d in ipairs(dangers) do
-    dangerBtns[i] = Btn(s, d[1], RED .. d[2] .. "|r", 300, function()
+    dangerBtns[i] = Btn(s, d[1], d[2], 300, function()
       Confirm(d[4](), function() f.Run(d[3]) end)
-    end)
+    end, 30)
   end
 
   f.SyncSettings = function(key, prof)
     local y = 0
-    Pos(s, hdr, 4, y); y = y - 22
     for i, cb in ipairs(checks) do
       Pos(s, cb, (i % 2 == 1) and 0 or 270, y)
       cb:SetChecked(cb.get() and true or false)
-      if i % 2 == 0 or i == #checks then y = y - 26 end
+      if i % 2 == 0 or i == #checks then y = y - SP.check end
     end
-    -- Baganator draws the bag marks itself, and only once the player turns them on there
     local bag = (Baganator and Baganator.API) and true or false
-    bagNote:SetShown(bag)
-    if bag then Pos(s, bagNote, 4, y); y = y - bagNote:GetStringHeight() - 6 end
-    y = y - 4
+    bagHelp:SetShown(bag)
+    if bag then
+      local l = GearMeterOptBags.lbl
+      bagHelp:ClearAllPoints(); bagHelp:SetPoint("LEFT", l, "LEFT", (l:GetStringWidth() or 0) + 4, 0)
+    end
+    y = y - SP.section + 6
     if prof then
       setRow.lbl:SetText("Equipment set for " .. prof.name
         .. (SetChoice(key) and " (your choice; blank = match by name)" or " (matched by name)"))
@@ -5226,48 +5301,62 @@ local function BuildWindow()
     for _, r in ipairs(rows) do
       local show = prof ~= nil or not r.scoring
       r.lbl:SetShown(show); r.box:SetShown(show)
+      if r.slider and not show then r.box.val:Hide() end
       if show then
-        Pos(s, r.lbl, 4, y - 3); Pos(s, r.box, 300, y)
-        if not r.box:HasFocus() then r.box:SetText(r.box.get()) end
-        y = y - 26
+        -- a label that wraps (the equipment-set one) gets the room it needs
+        local lh = r.lbl:GetStringHeight() or 12
+        Pos(s, r.lbl, 4, y - 4); Pos(s, r.box, 300, y)
+        if r.slider then
+          r.box.syncing = true; r.box:SetValue(tonumber(r.box.get()) or 0); r.box.syncing = nil
+          r.box.val:SetText(Fmt(tonumber(r.box.get()) or 0)); r.box.val:SetShown(show)
+          Pos(s, r.box.val, 456, y - 2)
+        elseif not r.box:HasFocus() then r.box:SetText(r.box.get()) end
+        y = y - math.max(SP.row, lh + 14)
       end
     end
-    y = PlaceGroup(gProf, prof ~= nil, y)
+    f.menuBottom = 0
+    y = PlaceDrop(gProf, prof ~= nil, y)
     if prof then
       local forced = DB.profiles[CharKey()]
-      for _, b in ipairs(gProf.btns) do
+      gProf.btn:SetText(prof.name)
+      for _, b in ipairs(gProf.opts) do
         b:SetText((b.opt == "auto" and not forced) and ("Auto: " .. prof.name) or b.label)
         Light(b, (b.opt == "auto" and not forced) or b.opt == forced)
+        if b.opt == (forced or "auto") then gProf.btn:SetText(b:GetText()) end
       end
     end
-    y = PlaceGroup(gGear, prof ~= nil, y)
-    if prof and key then
+    y = PlaceGroup(gGear, prof ~= nil and DB.contexts and true or false, y)
+    if prof and key and DB.contexts then
       local g, auto = Cal.GearCtx(key)
       for _, b in ipairs(gGear.btns) do
         b:SetText((b.opt == "auto" and auto) and ("Auto: " .. g) or b.label)
         Light(b, (auto and b.opt == "auto") or (not auto and b.opt == g))
       end
     end
-    y = PlaceGroup(gMana, true, y)
+    y = PlaceDrop(gMana, true, y)
     local mc = DB.manaCare or 0.03
     local auto = DB.manaAuto ~= false
-    for _, b in ipairs(gMana.btns) do
-      Light(b, (b.opt == "auto" and auto) or (not auto and ((b.opt == "low" and mc <= 0.005)
-        or (b.opt == "med" and mc > 0.005 and mc <= 0.015) or (b.opt == "high" and mc > 0.015))))
+    for _, b in ipairs(gMana.opts) do
+      local on = (b.opt == "auto" and auto) or (not auto and ((b.opt == "low" and mc <= 0.005)
+        or (b.opt == "med" and mc > 0.005 and mc <= 0.015) or (b.opt == "high" and mc > 0.015)))
+      Light(b, on)
+      if on then gMana.btn:SetText(b.label) end
     end
-    Pos(s, note, 4, y); y = y - note:GetStringHeight() - 8
-    Pos(s, dangerToggle, 4, y)
-    dangerToggle:SetText(RED .. (f.dangerOpen and "Danger zone (hide)" or "Danger zone (show)") .. "|r")
-    y = y - 26
+    y = y - SP.section
+    Pos(s, dollReset, 4, y); y = y - 30 - SP.section
+    Pos(s, note, 4, y); y = y - note:GetStringHeight() - 10
+    Pos(s, dangerCheck, 0, y)
+    dangerCheck:SetChecked(f.dangerOpen and true or false)
+    y = y - SP.check
     for i, b in ipairs(dangerBtns) do
       b:SetShown(f.dangerOpen)
-      if f.dangerOpen then Pos(s, b, 20, y); y = y - 26 end
+      if f.dangerOpen then Pos(s, b, 20, y); y = y - 34 end
     end
-    f.settingsH = -y + 4
+    f.settingsH = math.max(-y + 4, f.menuBottom + 4)
     s:SetHeight(f.settingsH)
   end
 
-  -- Weights tab: locked until the player confirms, then one box per stat
+  -- Character tab weights: locked until the player confirms, then one box per stat
   local we = CreateFrame("Frame", nil, child)
   we:SetSize(WIDTH, 100); we:Hide()
   f.weightEd = we
@@ -5290,6 +5379,16 @@ local function BuildWindow()
   wAll:SetScript("OnClick", function(self) f.weightsAll = self:GetChecked() and true or false; SafeCall("window", RefreshWindow) end)
   local wAllLbl = Lbl(we, "Show every stat", nil, 130)
   wAllLbl:SetPoint("LEFT", wAll, "RIGHT", 2, 0)
+  -- Character tab (#188, #189): the adjust-weights switch, then the same editor behind a toggle
+  local cAdj = CreateFrame("CheckButton", "GearMeterCharCalApply", we, "UICheckButtonTemplate")
+  cAdj:SetSize(24, 24); Doll.ForeverCheck(cAdj)
+  cAdj:SetScript("OnClick", function(self) f.Run("log apply " .. (self:GetChecked() and "on" or "off")) end)
+  local cAdjLbl = Lbl(we, "Adjust weights to measurements", nil, 300)
+  cAdjLbl:SetPoint("LEFT", cAdj, "RIGHT", 2, 0)
+  f.weightsOpen = false
+  local cToggle = Btn(we, "GearMeterCharWeightsToggle", "Edit stat weights", 250, function()
+    f.weightsOpen = not f.weightsOpen; SafeCall("window", RefreshWindow)
+  end)
   local wrows = {}
   for _, k in ipairs(STAT_ORDER) do
     local r = { k = k }
@@ -5309,10 +5408,26 @@ local function BuildWindow()
     wrows[#wrows + 1] = r
   end
 
-  f.SyncWeights = function(key, prof, w)
+  f.SyncWeights = function(key, prof, w, c, hitCap, expCap)
     if not (prof and w) then f.weightH = nil; return end
     local un = f.weightsUnlocked
     local y = 0
+    local onChar = c ~= nil -- Character tab: collapsible;
+    for _, o in ipairs({ cAdj, cAdjLbl, cToggle }) do o:SetShown(onChar) end
+    if onChar then
+      cAdj:SetChecked(DB.calApply ~= false)
+      Pos(we, cAdj, 0, y); y = y - 28
+      Pos(we, cToggle, 4, y); y = y - 28
+      if f.weightsOpen then cToggle:LockHighlight() else cToggle:UnlockHighlight() end
+      if not f.weightsOpen then
+        for _, o in ipairs({ whead, wwarn, wEdit, wLock, wClearAll, wAll, wAllLbl }) do o:SetShown(false) end
+        for _, r in ipairs(wrows) do r.name:SetShown(false); r.star:SetShown(false); r.box:SetShown(false); r.clear:SetShown(false) end
+        f.weightH = -y + 4
+        we:SetHeight(f.weightH)
+        return
+      end
+    end
+    whead:SetShown(true); wwarn:SetShown(true)
     Pos(we, whead, 4, y); y = y - 20
     Pos(we, wwarn, 4, y); y = y - wwarn:GetStringHeight() - 6
     wEdit:SetShown(not un)
@@ -5344,7 +5459,7 @@ local function BuildWindow()
 
   f:Hide() -- new frames start visible; start hidden so the first /gm opens it
   f:SetScript("OnShow", function()
-    f.dangerOpen = false; f.weightsUnlocked = false -- risky controls start closed every time
+    f.dangerOpen = false; gProf.open, gMana.open = false, false; f.weightsUnlocked = false -- risky controls start closed every time
     SafeCall("window", RefreshWindow)
   end)
   win = f
@@ -5391,7 +5506,7 @@ local MANA = { low = 0.005, med = 0.015, medium = 0.015, high = 0.03 }
 -- Minimap button (uses LibDBIcon when another addon provides it, so minimap
 -- button collectors can gather it; otherwise draws its own)
 ------------------------------------------------------------------------
-local MINIMAP_ICON = "Interface\\AddOns\\GearMeter\\Media\\GearMeter-icon"
+local MINIMAP_ICON = "Interface\\AddOns\\GearMeter\\Media\\GearMeter-minimap"
 local minimapBtn, minimapLib
 
 local function MinimapTooltip(tt)
@@ -5410,6 +5525,12 @@ end
 
 -- Shift-click the minimap button: pick which profile scores your gear
 local profMenu
+-- WoW Forever has no global MouseIsOver (#174): ask the frame itself, fall back to the global
+function Doll.IsOver(f)
+  if type(f.IsMouseOver) == "function" then return f:IsMouseOver() and true or false end
+  if type(MouseIsOver) == "function" then return MouseIsOver(f) and true or false end
+  return false
+end
 local function SetProfile(k)
   DB.profiles[CharKey()] = k      -- nil means auto
   InvalidateUpgrades()
@@ -5438,7 +5559,7 @@ local function BuildProfileMenu()
     self.t = (self.t or 0) + el
     if self.t < 0.25 then return end
     self.t = 0
-    if MouseIsOver(self) or (minimapBtn and MouseIsOver(minimapBtn)) then self.away = 0
+    if Doll.IsOver(self) or (minimapBtn and Doll.IsOver(minimapBtn)) then self.away = 0
     else
       self.away = (self.away or 0) + 1
       if self.away >= 6 then self:Hide() end
@@ -5540,8 +5661,8 @@ local function CreateMinimapButton()
   bg:SetSize(20, 20); bg:SetPoint("TOPLEFT", 7, -5)
   local icon = b:CreateTexture(nil, "ARTWORK")
   icon:SetTexture(MINIMAP_ICON)
-  icon:SetSize(20, 20); icon:SetPoint("TOPLEFT", 7, -5)
-  icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  icon:SetSize(16, 16); icon:SetPoint("TOPLEFT", 9, -5)
+  icon:SetTexCoord(0, 1, 0, 1)
   local border = b:CreateTexture(nil, "OVERLAY")
   border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
   border:SetSize(53, 53); border:SetPoint("TOPLEFT")
@@ -5579,6 +5700,9 @@ local function SetMinimapShown(show)
   end
 end
 
+-- Declared before HandleSlash (which the /gm toast branch captures); filled in below.
+local Equip = { window = 0.3, retryDelay = 1, history = {}, keep = 20 }
+
 local function HandleSlash(msg)
   local cmd, a, b = (msg or ""):lower():match("^(%S*)%s*(%S*)%s*(%S*)")
   local key, prof = ActiveProfile()
@@ -5593,10 +5717,7 @@ local function HandleSlash(msg)
 /gm trace on||off  record raw swing and cast events, then /gm trace to read them
 /gm gearset  which equipment set each profile is judged against
 /gm gearset <profile> <set name>||auto  bind one by hand, or back to matching by name
-/gm gear solo||dungeon||raid||auto  which kind of play your item scores are for (default: where you have fought the most)
 /gm log apply on||off  adjust weights to your combat measurements
-/gm hitcap <n>, /gm expcap <n>  caps for the current profile
-/gm defcap <n>  Protection Warrior: defense needed so bosses can't crit you (default 440 at 60; 435 for dungeons)
 /gm mana auto||low||med||high  how much mana matters (auto = measured from whether you actually run dry)
 /gm scale on||off  ratings worth more below 60
 /gm set <stat> <value>, /gm unset <stat>, /gm reset  weight overrides
@@ -5604,8 +5725,10 @@ local function HandleSlash(msg)
 /gm threshold <pct>  minimum % gain to mark an item
 /gm tank <0-100>  tank profile: % survival vs threat (default 50; Protection Warrior 45)
 /gm doll on||off||reset  character pane numbers, reset the panel position
+/gm toast on||off||lock||unlock||reset  the gear-swap toast
+/gm emote on||off||<pct>||test  public /e when you loot or first equip an upgrade (default +1%, one per 10 min)
 /gm minimap on||off  show or hide the minimap button
-/gm log on||off||reset||resetall||solo||dungeon||raid||auto  combat measurements (Combat tab)
+/gm log reset||resetall  combat measurements (Measurements tab)
 /gm talents  re-read the talent data
 /gm debug  show the stats read from each item
 /gm errors  show recent errors
@@ -5626,11 +5749,6 @@ local function HandleSlash(msg)
     else
       Print("unknown profile. Options: auto, " .. table.concat(ORDER, ", "))
     end
-  elseif (cmd == "hitcap" or cmd == "expcap" or cmd == "defcap") and tonumber(a) and key then
-    DB.caps[key] = DB.caps[key] or {}
-    DB.caps[key][cmd == "hitcap" and "hit" or cmd == "expcap" and "exp" or "def"] = tonumber(a)
-    Print(prof.name .. " " .. (cmd == "hitcap" and "hit" or cmd == "expcap" and "expertise" or "defense") .. " cap " .. a .. (cmd == "defcap" and "" or "%"))
-    InvalidateUpgrades()
   elseif cmd == "mana" and MANA[a] then
     DB.manaCare = MANA[a]; DB.manaAuto = false; InvalidateUpgrades()
     Print("mana importance: " .. a .. " (set by hand; /gm mana auto goes back to measuring it)")
@@ -5644,7 +5762,7 @@ local function HandleSlash(msg)
   elseif cmd == "set" and key then
     local stat = nil
     for k in pairs(STAT_NAMES) do if k:lower() == a then stat = k end end
-    if stat and tonumber(b) then
+    if stat and FiniteNum(b) then
       DB.overrides[key] = DB.overrides[key] or {}
       DB.overrides[key][stat] = tonumber(b); Print(prof.name .. ": " .. STAT_NAMES[stat] .. " set to " .. b)
     else Print("usage: /gm set <stat> <value>") end
@@ -5662,16 +5780,17 @@ local function HandleSlash(msg)
   elseif cmd == "bags" and (a == "on" or a == "off") then
     DB.bags = (a == "on"); InvalidateUpgrades(); Print("bag upgrade marks " .. a)
   elseif cmd == "log" or cmd == "combat" then
-    if a == "on" or a == "off" then DB.calOn = (a == "on"); Print("combat measurements " .. (DB.calOn and "on" or "off"))
-    elseif a == "reset" then Cal.Reset(false); Print("combat measurements cleared for this character")
+    if a == "reset" then Cal.Reset(false); Print("combat measurements cleared for this character")
     elseif a == "resetall" then Cal.Reset(true); Print("all combat measurements cleared")
-    elseif a == "solo" or a == "dungeon" or a == "raid" then DB.calView = a; Print("Combat tab shows: " .. a)
-    elseif a == "auto" then DB.calView = nil; Print("Combat tab shows what you score items for")
+    elseif (a == "solo" or a == "dungeon" or a == "raid") and not DB.contexts then
+      Print("solo, dungeons and raids count together; /gm contexts on to keep them apart")
+    elseif a == "solo" or a == "dungeon" or a == "raid" then DB.calView = a; Print("Measurements tab shows: " .. a)
+    elseif a == "auto" then DB.calView = nil; Print("Measurements tab shows what you score items for")
     elseif a == "apply" then
       if b == "on" or b == "off" then DB.calApply = (b == "on") else DB.calApply = (DB.calApply == false) end
       InvalidateUpgrades()
       Print("measurements " .. (DB.calApply == false and "are not applied: scores use the model only" or "are applied to your weights"))
-    else Print("/gm log on||off||reset||resetall||solo||dungeon||raid||auto||apply on||off") end
+    else Print("/gm log reset||resetall||solo||dungeon||raid||auto||apply on||off") end
     if win and win:IsShown() then SafeCall("window", RefreshWindow) end
   elseif cmd == "gearset" then
     DB.sets = DB.sets or {}
@@ -5724,10 +5843,19 @@ local function HandleSlash(msg)
     if a == "solo" or a == "dungeon" or a == "raid" then DB.gearFor[CharKey()] = a
     elseif a == "auto" then DB.gearFor[CharKey()] = nil
     else Print("/gm gear solo||dungeon||raid||auto  which kind of play your item scores are for") end
-    if key then
+    if not DB.contexts then
+      Print("solo, dungeons and raids count together; /gm contexts on to keep them apart")
+    elseif key then
       local g, auto = Cal.GearCtx(key)
       Print("item scores are for: " .. g .. (auto and " (where you have fought the most)" or ""))
     end
+    InvalidateUpgrades()
+    if win and win:IsShown() then SafeCall("window", RefreshWindow) end
+  elseif cmd == "contexts" then
+    if a == "on" or a == "off" then DB.contexts = (a == "on") else DB.contexts = not DB.contexts end
+    DB.calView = nil
+    Print(DB.contexts and "solo, dungeon and raid measurements are kept apart (/gm gear picks which one scores items)"
+      or "solo, dungeon and raid measurements count together")
     InvalidateUpgrades()
     if win and win:IsShown() then SafeCall("window", RefreshWindow) end
   elseif cmd == "minimap" then
@@ -5741,11 +5869,34 @@ local function HandleSlash(msg)
     else DB.doll = not DB.doll end
     Doll.data = nil; SafeCall("character pane", Doll.Refresh)
     Print(string.format("character pane: %s", DB.doll and "on" or "off"))
-  elseif cmd == "tank" and tonumber(a) then
+  elseif cmd == "toast" then
+    if a == "on" or a == "off" then DB.equipDiff = (a == "on")
+    elseif a == "lock" or a == "unlock" then
+      DB.equipDiffLock = (a == "lock")
+      if a == "unlock" then DB.equipDiff = true end -- nothing to drag while the toast is off
+    elseif a == "reset" then DB.equipDiffPos = {}; Equip.Place()
+    else Print("/gm toast on||off||lock||unlock||reset  the gear-swap toast (drag it when unlocked)") end
+    if Equip.frame then Equip.ApplyLock() end
+    if a == "lock" or a == "off" then Equip.HideToast() end
+    if a == "unlock" then
+      -- stays up while unlocked so it can be placed
+      Equip.ShowToast(Equip.last or Equip.Sample())
+      Equip.toastGen = (Equip.toastGen or 0) + 1
+    end
+    Print(string.format("equip toast: %s, %s", DB.equipDiff and "on" or "off", DB.equipDiffLock == false and "unlocked" or "locked"))
+  elseif cmd == "emote" then
+    if a == "on" or a == "off" then DB.upgradeEmote = (a == "on")
+    elseif FiniteNum(a) then DB.upgradeEmoteMin = math.max(0, tonumber(a))
+    elseif a == "test" then
+      if not Equip.EmoteTest() then Print("emote test: nothing equipped to show") end
+    else Print("/gm emote on||off||<pct>||test  public /e when you loot or first equip an upgrade") end
+    Print(string.format("upgrade emote: %s, at least +%s%%, at most one per 10 minutes",
+      DB.upgradeEmote == false and "off" or "on", tostring(DB.upgradeEmoteMin or 1)))
+  elseif cmd == "tank" and FiniteNum(a) then
     DB.tankSurvival = math.max(0, math.min(100, tonumber(a))); InvalidateUpgrades()
     Print(string.format("tank score: %d%% survival, %d%% threat", DB.tankSurvival, 100 - DB.tankSurvival))
-  elseif cmd == "threshold" and tonumber(a) then
-    DB.bagThreshold = tonumber(a); InvalidateUpgrades(); Print("bags mark upgrades of at least +" .. a .. "% damage")
+  elseif cmd == "threshold" and FiniteNum(a) then
+    DB.bagThreshold = tonumber(a); InvalidateUpgrades(); Print("bags mark upgrades of at least +" .. a .. "% of your score")
   elseif cmd == "errors" then
     if #errLog == 0 then Print("no errors this session") end
     for _, e in ipairs(errLog) do Print("|cffe3725f" .. e .. "|r") end
@@ -5784,7 +5935,6 @@ end
 -- Record: { entries = { {slot, oldLink, newLink, pct, parts, oldParts, enchantOnly} },
 --           pct, profKey, D, alt = { {profKey, pct, D} } }
 ------------------------------------------------------------------------
-local Equip = { window = 0.3, retryDelay = 1, history = {}, keep = 20 }
 do
   -- shirt (4) and tabard (19) are not in SLOT_IDS, so they are never read or diffed
   function Equip.Read()
@@ -5793,13 +5943,16 @@ do
     return t
   end
 
+  -- after login/reload the client loads item links late: a slot that goes empty -> link inside
+  -- this window is the gear finishing loading, not a swap (#159)
+  Equip.graceSecs = 30
   -- quiet: login/zoning. The client re-fires equipment events while the world loads;
   -- everything up to the next flush only refreshes the snapshot.
   function Equip.Snapshot(quiet)
     Equip.snap = Equip.Read()
     Equip.snapProf = (ActiveProfile())   -- the profile the pre-swap tooltip used
     Equip.retried = nil
-    if quiet then Equip.quiet = true; Equip.Schedule() end
+    if quiet then Equip.quiet = true; Equip.grace = (GetTime and GetTime() or 0) + Equip.graceSecs; Equip.Schedule() end
   end
 
   function Equip.Schedule(delay)
@@ -5950,6 +6103,9 @@ do
   function Equip.Flush()
     local cur = Equip.Read()
     if not Equip.snap or Equip.quiet then Equip.quiet = nil; Equip.Snapshot(); return end
+    if Equip.grace and (GetTime and GetTime() or 0) < Equip.grace then
+      for _, s in ipairs(SLOT_IDS) do if Equip.snap[s] == false and cur[s] then Equip.snap[s] = cur[s] end end
+    end
     local rec, waiting = Equip.Diff(Equip.snap, cur, Equip.snapProf)
     -- an item the client has not loaded yet: wait once for it, then let the change go
     if waiting and not Equip.retried then Equip.retried = true; Equip.Schedule(Equip.retryDelay); return end
@@ -5959,7 +6115,463 @@ do
     table.insert(Equip.history, rec)
     if #Equip.history > Equip.keep then table.remove(Equip.history, 1) end
     if Equip.onDiff then SafeCall("equip diff", Equip.onDiff, rec) end
+    if Equip.EmoteEquip then SafeCall("emote", Equip.EmoteEquip, rec) end
     return rec
+  end
+
+  -- On-screen toast. A plain Frame (no secure template), so it shows in combat. Held
+  -- on the existing Equip table: no new top-level local.
+  local function pctColor(p)
+    if math.abs(p) < 0.1 then return "ff9d9d9d" end
+    return p > 0 and "ff4fbf5f" or "ffe3725f"
+  end
+  local function pctText(p)
+    if math.abs(p) < 0.05 then p = 0 end
+    return string.format("%+.1f%%", p)
+  end
+  function Equip.ClampPos(x, y)
+    local w = UIParent.GetWidth and UIParent:GetWidth() or 1920
+    local h = UIParent.GetHeight and UIParent:GetHeight() or 1080
+    x = math.max(-w / 2, math.min(w / 2, tonumber(x) or 0))
+    y = math.max(-h, math.min(0, tonumber(y) or Equip.DEFY))
+    return x, y
+  end
+  Equip.DEFY = -200   -- default distance below the top edge (#207: clear of the screen top)
+  Equip.ANIM = 0.5    -- fade-in and count-up seconds (#210)
+  function Equip.Place()
+    local f = Equip.frame
+    if not f then return end
+    local p = DB and DB.equipDiffPos or {}
+    local x, y = Equip.ClampPos(p.x or 0, p.y or Equip.DEFY)
+    f:ClearAllPoints()
+    f:SetPoint("TOP", UIParent, "TOP", x, y)
+  end
+  function Equip.Frame()
+    if Equip.frame then return Equip.frame end
+    Equip.pad = 0
+    Equip.tpl = nil
+    local f = CreateFrame("Frame", "GearMeterEquipDiff", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    f:SetSize(320, 120)
+    f:SetFrameStrata("HIGH")
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+    f:RegisterForDrag("LeftButton")
+    -- WoW look (feedback: the flat gradient was modern but didn't fit the game): the dark dialog
+    -- backdrop and gold-tinted tooltip border the other panels use. No icon (#208).
+    if f.SetBackdrop then
+      -- the toast look: gold-tinted tooltip border, addon-window brown at 85%
+      f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        edgeSize = 16, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
+      f:SetBackdropColor(30 / 255, 23 / 255, 18 / 255, 0.85)
+      f:SetBackdropBorderColor(0.8, 0.6, 0.22) -- the addon window's gold border
+    end
+    -- three lines (#209): new item, "replaces", old item
+    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.title:SetPoint("TOP", f, "TOP", 0, -14 - (Equip.pad or 0))
+    f.title:SetWidth(300)
+    f.repl = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.repl:SetPoint("TOP", f.title, "BOTTOM", 0, -2)
+    f.old = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.old:SetPoint("TOP", f.repl, "BOTTOM", 0, -2)
+    f.old:SetWidth(300)
+    if f.SetHyperlinksEnabled then f:SetHyperlinksEnabled(true) end
+    f:SetScript("OnHyperlinkEnter", function(self, link)
+      if GameTooltip then GameTooltip:SetOwner(self, "ANCHOR_BOTTOM"); GameTooltip:SetHyperlink(link); GameTooltip:Show() end
+    end)
+    f:SetScript("OnHyperlinkLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    f:SetScript("OnHyperlinkClick", function(_, link, text, button)
+      if SetItemRef then SetItemRef(link, text, button) end
+    end)
+    f.delta = f:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+    f.delta:SetPoint("TOP", f.old, "BOTTOM", 0, -12)
+    f.div = f:CreateTexture(nil, "ARTWORK")
+    if type(f.div) == "table" and f.div.SetTexture then
+      f.div:SetTexture("Interface\\Common\\UI-TooltipDivider-Transparent")
+      f.div:SetSize(260, 8)
+      f.div:SetPoint("TOP", f.old, "BOTTOM", 0, -3)
+    end
+    f.stats = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.stats:SetPoint("TOP", f.delta, "BOTTOM", 0, -4)
+    f.alt = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.alt:SetPoint("TOP", f.stats, "BOTTOM", 0, -4)
+    f:SetScript("OnUpdate", function(self, dt) Equip.Anim(self, dt) end)
+    f:SetScript("OnDragStart", function(self)
+      if DB and DB.equipDiffLock == false then self:StartMoving() end
+    end)
+    f:SetScript("OnDragStop", function(self)
+      self:StopMovingOrSizing()
+      local cx = self:GetCenter()
+      local pcx = UIParent:GetCenter()
+      local x, y = Equip.ClampPos((cx or pcx) - pcx, (self:GetTop() or UIParent:GetHeight()) - UIParent:GetHeight())
+      DB.equipDiffPos = { x = x, y = y }
+      Equip.Place()
+    end)
+    f:Hide()
+    Equip.frame = f
+    Equip.Place()
+    return f
+  end
+  function Equip.ApplyLock()
+    local f = Equip.frame
+    if f then f:EnableMouse(true) end -- links need the mouse; dragging is gated on the lock
+  end
+  -- fade in and count the percent up from 0 over Equip.ANIM seconds (#210); a sample toast has no percent
+  function Equip.DeltaText(f, p)
+    f.delta:SetText("|c" .. pctColor(f.pct) .. pctText(p) .. (f.pct >= 0.1 and " upgrade" or "") .. "|r")
+  end
+  function Equip.Anim(f, dt)
+    if not f.animT then return end
+    f.animT = f.animT + (dt or 0)
+    local k = math.min(1, f.animT / Equip.ANIM)
+    if f.animFade then f:SetAlpha(k) end
+    if f.pct then Equip.DeltaText(f, f.pct * k) end
+    if k >= 1 then f.animT = nil end
+  end
+  function Equip.HideToast()
+    Equip.toastGen = (Equip.toastGen or 0) + 1
+    if Equip.frame then Equip.frame.animT = nil; Equip.frame:Hide() end
+  end
+  local function nameOf(link)
+    return link or "(empty)"
+  end
+  -- what an unlocked toast shows before any swap: two equipped items, else a plain hint
+  function Equip.Sample()
+    local got = {}
+    for _, l in pairs(Equip.Read()) do if l then got[#got + 1] = l end end
+    table.sort(got)
+    if #got >= 2 then return { sample = true, newLink = got[1], oldLink = got[2] } end
+    return { sample = true }
+  end
+  function Equip.ShowToast(rec)
+    if not DB or DB.equipDiff == false or not rec then return end
+    if not rec.sample and not (rec.entries and rec.entries[1]) then return end
+    local f = Equip.Frame()
+    f.pct = nil
+    if rec.sample then
+      f.title:SetText(rec.newLink or ""); f.repl:SetText(rec.newLink and "replaces" or ""); f.old:SetText(rec.oldLink or "")
+      f.delta:SetText("|cff9d9d9dDrag to move|r")
+      f.stats:SetText(""); f.alt:SetText("")
+      f:SetHeight((rec.newLink and 100 or 56) + (Equip.pad or 0))
+    else
+    local e = rec.entries[1]
+    f.title:SetText(nameOf(e.newLink))
+    f.repl:SetText("replaces")
+    f.old:SetText(nameOf(e.oldLink) .. (#rec.entries > 1 and string.format(" (+%d more)", #rec.entries - 1) or ""))
+    f.pct = rec.pct
+    Equip.DeltaText(f, rec.pct)
+    local sl = {}
+    for _, l in ipairs(Equip.StatLines(e, 5)) do sl[#sl + 1] = l end
+    f.stats:SetText(table.concat(sl, "\n"))
+    local al = {}
+    for _, a in ipairs(rec.alt or {}) do
+      local pr = PROFILES[a.profKey]
+      al[#al + 1] = ((pr and pr.name) or a.profKey) .. ": |c" .. pctColor(a.pct) .. pctText(a.pct) .. "|r"
+    end
+    f.alt:SetText(table.concat(al, "\n"))
+    f:SetHeight(104 + (Equip.pad or 0) + 14 * #sl + 14 * #al)
+    end
+    Equip.ApplyLock()
+    Equip.Place()
+    if UIFrameFadeRemoveFrame then pcall(UIFrameFadeRemoveFrame, f) end -- cancel a running fade-out
+    f.animT, f.animFade = 0, true
+    f:SetAlpha(0)
+    if f.pct then Equip.DeltaText(f, 0) end
+    f:Show()
+    -- a new toast replaces the old one: bump the generation so the old timer is a no-op
+    Equip.toastGen = (Equip.toastGen or 0) + 1
+    local gen = Equip.toastGen
+    local function done()
+      if gen ~= Equip.toastGen or DB.equipDiffLock == false then return end
+      f.animT = nil -- a short duration must not leave the fade-in fighting the fade-out
+      if UIFrameFadeOut then
+        UIFrameFadeOut(f, 0.5, 1, 0)
+        if C_Timer and C_Timer.After then C_Timer.After(0.5, function() if gen == Equip.toastGen then f:Hide() end end) else f:Hide() end
+      else f:Hide() end
+    end
+    local dur = tonumber(DB.equipDiffDur) or 8
+    if C_Timer and C_Timer.After then C_Timer.After(dur, done) else done() end
+  end
+  Equip.onDiff = Equip.ShowToast
+end
+
+------------------------------------------------------------------------
+-- Upgrade emote (#135): a public /e when you loot (or take from the mailbox, #156), or equip for the first time, an item
+-- that beats the equipped one by at least DB.upgradeEmoteMin %. The pct is the tooltip's
+-- (CompareItem for loot, the equip diff's entry for an equip, both on the active profile).
+-- WoW Forever blocks SendChatMessage "EMOTE" outside a hardware event (#162: "Interface
+-- action failed because of an AddOn"), so the emote is held (one, newest wins, Equip.emoteHold
+-- seconds) and sent from the player's next key press (a keyboard frame that propagates every
+-- key) or world click (WorldFrame OnMouseDown). Never in combat: capture goes off on
+-- PLAYER_REGEN_DISABLED and nothing is sent until combat ends. At most one per
+-- Equip.emoteEvery seconds (wall clock, so /reload can't reset it), counted from the send.
+-- Held on Equip: no new top-level local.
+------------------------------------------------------------------------
+do
+  Equip.emoteEvery = 600
+  Equip.emoteHold = 60
+  -- only: "loot" or "equip" restricts a template to that trigger
+  Equip.EMOTES = {
+    { only = "loot",  text = "just looted {item} \226\128\148 GearMeter says it's a {pct} upgrade!" },
+    { only = "equip", text = "equips {item}: a {pct} upgrade for {spec}, per GearMeter." },
+    { text = "found a {pct} upgrade: {item}, scored by GearMeter." },
+    { text = "does a little dance: {item} is a {pct} upgrade (GearMeter)." },
+    { text = "upgrades again! {item}, a {pct} upgrade by GearMeter's math." },
+    { text = "checks the numbers: {item} is a {pct} upgrade. Thanks, GearMeter." },
+  }
+
+  -- "+2.3%" under 10, "+12%" from 10 up
+  function Equip.EmotePct(p)
+    if p < 9.95 then return string.format("+%.1f%%", p) end
+    return string.format("+%d%%", math.floor(p + 0.5))
+  end
+
+  -- pick: a template index (tests); nil picks at random among those that fit `kind`.
+  -- Returns nil when `pick` doesn't fit `kind`.
+  function Equip.EmoteText(kind, link, pct, spec, pick)
+    local fit = {}
+    for i, t in ipairs(Equip.EMOTES) do
+      if not t.only or t.only == kind then fit[#fit + 1] = i end
+    end
+    local i = pick
+    if i then
+      local t = Equip.EMOTES[i]
+      if not t or (t.only and t.only ~= kind) then return nil end
+    else
+      i = fit[math.random(#fit)]
+    end
+    local v = { item = link or "", pct = Equip.EmotePct(pct), spec = spec or "my spec" }
+    return (Equip.EMOTES[i].text:gsub("{(%a+)}", function(k) return v[k] end))
+  end
+
+  local function clock() return (time and time()) or (GetTime and GetTime()) or 0 end
+
+  -- force (/gm emote test): ignores the off switch, threshold, throttle and combat
+  function Equip.Emote(kind, link, pct, force)
+    if not DB or not link or type(pct) ~= "number" then return end
+    if not force then
+      if DB.enabled == false or DB.upgradeEmote == false then return end
+      if pct < (tonumber(DB.upgradeEmoteMin) or 1) then return end
+      if InCombatLockdown and InCombatLockdown() then return end
+      local last = tonumber(DB.upgradeEmoteLast)
+      local now = clock()
+      if last and now >= last and now - last < Equip.emoteEvery then return end
+    end
+    local _, prof = ActiveProfile()
+    local text = Equip.EmoteText(kind, link, pct, prof and prof.name)
+    -- /gm emote test runs from a typed command, itself a hardware event: send now
+    if force then Equip.emotePending = nil; Equip.EmoteArm(); return Equip.EmoteSend(link, text) end
+    Equip.emotePending = { link = link, text = text, at = clock() }
+    Equip.emoteGen = (Equip.emoteGen or 0) + 1
+    local gen = Equip.emoteGen
+    Equip.EmoteArm()
+    if C_Timer and C_Timer.After then
+      C_Timer.After(Equip.emoteHold, function()
+        if gen ~= Equip.emoteGen then return end
+        Equip.emotePending = nil
+        SafeCall("emote", Equip.EmoteArm)
+      end)
+    end
+    return text, true
+  end
+
+  -- the send itself; only here do the throttle start and the item count as seen
+  function Equip.EmoteSend(link, text)
+    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+    if not send or not text then return end
+    if not pcall(send, text, "EMOTE") then return end
+    DB.upgradeEmoteLast = clock()
+    -- the drop already had its emote: putting it on later is not news
+    local id = link and tonumber(link:match("item:(%d+)"))
+    if id then Equip.Seen()[id] = true end
+    return text
+  end
+
+  -- from a key press or world click (hardware events): send the pending emote, if still due
+  function Equip.EmoteFlush()
+    local p = Equip.emotePending
+    if not p or not DB then return end
+    if InCombatLockdown and InCombatLockdown() then return end
+    Equip.emotePending = nil
+    Equip.EmoteArm()
+    if clock() - p.at > Equip.emoteHold then return end
+    if DB.enabled == false or DB.upgradeEmote == false then return end
+    return Equip.EmoteSend(p.link, p.text)
+  end
+
+  -- keyboard capture on only while an emote is pending and out of combat. The frame propagates
+  -- every key, so movement and bindings still reach the game. A client without
+  -- SetPropagateKeyboardInput gets no keyboard frame (it would swallow keys): click only.
+  function Equip.EmoteArm()
+    local want = Equip.emotePending ~= nil
+    if want and not Equip.emoteMouse and WorldFrame and WorldFrame.HookScript then
+      Equip.emoteMouse = true
+      WorldFrame:HookScript("OnMouseDown", function() SafeCall("emote", Equip.EmoteFlush) end)
+    end
+    local f = Equip.emoteKeys
+    if f == nil and want and CreateFrame and not (InCombatLockdown and InCombatLockdown()) then
+      f = CreateFrame("Frame")
+      if f and f.SetPropagateKeyboardInput and f.EnableKeyboard then
+        f:EnableKeyboard(false)
+        f:SetPropagateKeyboardInput(true)
+        f:SetScript("OnKeyDown", function() SafeCall("emote", Equip.EmoteFlush) end)
+      else f = false end
+      Equip.emoteKeys = f
+      Equip.emoteKeysOn = false
+    end
+    if not f then return end
+    if InCombatLockdown and InCombatLockdown() then return end
+    if Equip.emoteKeysOn ~= want then
+      f:EnableKeyboard(want)
+      Equip.emoteKeysOn = want
+    end
+  end
+
+  -- PLAYER_REGEN_DISABLED fires before the lockdown: drop capture while we still may
+  function Equip.EmoteCombat(entering)
+    local f = Equip.emoteKeys
+    if entering then
+      if f and Equip.emoteKeysOn then pcall(f.EnableKeyboard, f, false); Equip.emoteKeysOn = false end
+    else
+      Equip.EmoteArm()
+    end
+  end
+
+  -- Lua patterns for your own loot line, from the client's localized format strings
+  -- ("You receive loot: %s." / "...: %sx%d."); the multiple form is tried first
+  function Equip.LootPats()
+    if Equip.lootPats then return Equip.lootPats end
+    local pats = {}
+    for _, g in ipairs({ LOOT_ITEM_SELF_MULTIPLE, LOOT_ITEM_SELF }) do
+      if type(g) == "string" and g ~= "" then
+        local p = g:gsub("%%%d?%$?s", "\001"):gsub("%%%d?%$?d", "\002")
+        p = p:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")
+        p = p:gsub("\001", "(.+)"):gsub("\002", "%%d+")
+        pats[#pats + 1] = "^" .. p .. "$"
+      end
+    end
+    Equip.lootPats = pats
+    return pats
+  end
+
+  function Equip.LootLink(msg)
+    if type(msg) ~= "string" then return nil end
+    for _, p in ipairs(Equip.LootPats()) do
+      local s = msg:match(p)
+      if s then return s:match("|c%x+|H[i]tem:.-|h|r") or (s:find("item:", 1, true) and s) or nil end
+    end
+  end
+
+  -- shared by loot lines and mail: score `link` against what's worn and emote an upgrade.
+  -- retried: an item the client hasn't loaded yet gets one second try
+  function Equip.EmoteItem(link, retried)
+    if not DB or DB.upgradeEmote == false or not link then return end
+    local r, why = CompareItem(link)
+    if not r then
+      -- an uncached item fails CheckItem's GetItemInfo first and comes back "silent"
+      local okI, info = pcall((C_Item and C_Item.GetItemInfo) or GetItemInfo, link)
+      if (why == "notloaded" or not okI or not info) and not retried and C_Timer and C_Timer.After then
+        C_Timer.After(1, function() SafeCall("emote", Equip.EmoteItem, link, true) end)
+      end
+      return
+    end
+    if r.tooLow or r.wearNote or not r.pct then return end
+    return Equip.Emote("loot", link, r.pct)
+  end
+
+  function Equip.EmoteLoot(msg)
+    if not DB or DB.upgradeEmote == false then return end
+    return Equip.EmoteItem(Equip.LootLink(msg))
+  end
+
+  -- Mail (#156): taking an attachment fires no loot line. Capture the link before the item
+  -- leaves the mail, then score it once it is in the bags. A bag count that did not rise
+  -- (declined COD, full bags) means it was never taken.
+  local function itemCount(link)
+    return GetItemCount and GetItemCount(link) or nil
+  end
+  function Equip.MailTake(index, attach, all)
+    if not DB or DB.upgradeEmote == false or not GetInboxItemLink or not (C_Timer and C_Timer.After) then return end
+    Equip.mailPending = Equip.mailPending or {}
+    local first, last = attach or 1, attach or 1
+    if all then first, last = 1, 12 end
+    for a = first, last do
+      local link = GetInboxItemLink(index, a)
+      if link and link:find("item:", 1, true) then
+        local id = tonumber(link:match("item:(%d+)"))
+        if id and not Equip.mailPending[id] then
+          Equip.mailPending[id] = true
+          local before = itemCount(link)
+          -- the server may take a few seconds to deliver: look up to 3 times, 1.5 s apart
+          local tries = 0
+          local function look()
+            tries = tries + 1
+            local now = itemCount(link)
+            if before and now and now <= before then
+              if tries < 3 then C_Timer.After(1.5, look) else Equip.mailPending[id] = nil end
+              return
+            end
+            Equip.mailPending[id] = nil
+            SafeCall("emote", Equip.EmoteItem, link)
+          end
+          C_Timer.After(1.5, look)
+        end
+      end
+    end
+  end
+  if hooksecurefunc then
+    if TakeInboxItem then
+      hooksecurefunc("TakeInboxItem", function(i, a) SafeCall("emote", Equip.MailTake, i, a) end)
+    end
+    if AutoLootMailItem then
+      hooksecurefunc("AutoLootMailItem", function(i) SafeCall("emote", Equip.MailTake, i, nil, true) end)
+    end
+  end
+
+  local function idOf(link) return link and tonumber(link:match("item:(%d+)")) end
+  -- per character: an alt's first equip of an item ID the main wore still counts
+  function Equip.Seen()
+    DB.emoteSeen = DB.emoteSeen or {}
+    local k = CharKey()
+    DB.emoteSeen[k] = type(DB.emoteSeen[k]) == "table" and DB.emoteSeen[k] or {}
+    return DB.emoteSeen[k]
+  end
+
+  -- every piece in an equip diff gets marked seen; the best not-seen-before upgrade emotes
+  function Equip.EmoteEquip(rec)
+    if not DB or not rec or not rec.entries then return end
+    local seen = Equip.Seen()
+    local best
+    for _, e in ipairs(rec.entries) do
+      for _, l in ipairs({ e.newLink or false, e.newLink2 or false }) do
+        local id = l and idOf(l)
+        if id then
+          if not seen[id] and l == e.newLink and not e.enchantOnly and (not best or e.pct > best.pct) then best = e end
+          seen[id] = true
+        end
+      end
+    end
+    if best then return Equip.Emote("equip", best.newLink, best.pct) end
+  end
+
+  -- gear worn at login is not a first equip
+  function Equip.SeedSeen()
+    if not DB then return end
+    local seen = Equip.Seen()
+    for _, s in ipairs(SLOT_IDS) do
+      local id = idOf(GetInventoryItemLink("player", s))
+      if id then seen[id] = true end
+    end
+  end
+
+  -- /gm emote test: a real equipped item, a sample number
+  function Equip.EmoteTest()
+    local links = {}
+    for _, s in ipairs(SLOT_IDS) do
+      local l = GetInventoryItemLink("player", s)
+      if l then links[#links + 1] = l end
+    end
+    if #links == 0 then return nil end
+    return Equip.Emote("equip", links[math.random(#links)], 4.2, true)
   end
 end
 
@@ -5977,6 +6589,21 @@ pcall(ev.RegisterEvent, ev, "BANKFRAME_OPENED")
 pcall(ev.RegisterEvent, ev, "PLAYERBANKSLOTS_CHANGED")
 pcall(ev.RegisterEvent, ev, "EQUIPMENT_SETS_CHANGED")
 pcall(ev.RegisterEvent, ev, "PLAYER_LOGIN")
+pcall(ev.RegisterEvent, ev, "CHAT_MSG_LOOT")
+-- a pending upgrade emote drops keyboard capture for combat (#162)
+pcall(ev.RegisterEvent, ev, "PLAYER_REGEN_DISABLED")
+pcall(ev.RegisterEvent, ev, "PLAYER_REGEN_ENABLED")
+-- a Feral druid's Bear / Cat Form picks the bear or cat profile
+pcall(ev.RegisterEvent, ev, "UPDATE_SHAPESHIFT_FORM")
+-- buffs, rating changes and the end of a fight move the Character tab's numbers too
+do
+  local lf = CreateFrame("Frame")
+  for _, e in ipairs({ "UNIT_AURA", "UNIT_STATS", "UNIT_ATTACK_POWER", "UNIT_RANGED_ATTACK_POWER", "COMBAT_RATING_UPDATE", "PLAYER_DAMAGE_DONE_MODS", "PLAYER_REGEN_ENABLED" }) do pcall(lf.RegisterEvent, lf, e) end
+  lf:SetScript("OnEvent", function(_, event, unit)
+    if event:sub(1, 5) == "UNIT_" and unit ~= "player" then return end
+    Doll.LiveSoon()
+  end)
+end
 ev:SetScript("OnEvent", function(self, event, name)
   if event == "PLAYER_LOGIN" then
     if not HookBaganator() then SafeCall("bags", HookDefaultBags) end
@@ -5985,6 +6612,8 @@ ev:SetScript("OnEvent", function(self, event, name)
     SafeCall("combat meter", Cal.Hook)
     -- the one-spell on-screen readout was removed in 0.27.0; drop what it saved
     DB.track, DB.trackBy, DB.trackLegacy, DB.trackX, DB.trackY = nil, nil, nil, nil, nil
+    -- Unlock is a move-it-now mode: no toast is up after a /reload, so start locked (#163)
+    DB.equipDiffLock = true
     local function check()
       SafeCall("talent check", function()
         talentCache = nil
@@ -6014,7 +6643,9 @@ ev:SetScript("OnEvent", function(self, event, name)
     return
   end
   if event == "BANKFRAME_OPENED" or event == "PLAYERBANKSLOTS_CHANGED" then
-    SafeCall("bank", Pair.RememberBank)
+    -- the client cannot read a closed bank: rescanning then would overwrite the copy with {}
+    local closed = event == "PLAYERBANKSLOTS_CHANGED" and BankFrame and BankFrame.IsShown and not BankFrame:IsShown()
+    if not closed then SafeCall("bank", Pair.RememberBank) end
     InvalidateUpgrades()
     return
   end
@@ -6024,9 +6655,23 @@ ev:SetScript("OnEvent", function(self, event, name)
     if Sets.Awaited(name) then InvalidateUpgrades() end
     return
   end
-  if event == "PLAYER_ENTERING_WORLD" then SafeCall("equip diff", Equip.Snapshot, true)
+  if event == "CHAT_MSG_LOOT" then SafeCall("emote", Equip.EmoteLoot, name); return end
+  if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
+    SafeCall("emote", Equip.EmoteCombat, event == "PLAYER_REGEN_DISABLED"); return
+  end
+  if event == "UPDATE_SHAPESHIFT_FORM" then
+    -- re-score only when the form flips the profile (druids shift all the time)
+    local ck = CharKey()
+    local was = DB.bearForm and DB.bearForm[ck]
+    SafeCall("form", ActiveProfile)
+    if (DB.bearForm and DB.bearForm[ck]) ~= was then InvalidateUpgrades() end
+    return
+  end
+  if event == "PLAYER_ENTERING_WORLD" then
+    SafeCall("equip diff", Equip.Snapshot, true)
+    SafeCall("emote", Equip.SeedSeen)
   elseif event == "PLAYER_EQUIPMENT_CHANGED" then SafeCall("equip diff", Equip.Changed, name) end
-  if event ~= "ADDON_LOADED" then talentCache = nil; InvalidateUpgrades(); return end
+  if event ~= "ADDON_LOADED" then talentCache = nil; InvalidateUpgrades(); Doll.LiveSoon(); return end
   if name == ADDON then
     InitDB()
     HookTooltips()

@@ -103,6 +103,7 @@ foreach ($t in 'deploy.ps1', 'rollback.ps1', 'DeployHistory.ps1', 'ValidationLoc
 }
 New-Item -ItemType Directory -Path (Join-Path $Repo 'Media') -Force | Out-Null
 [IO.File]::WriteAllBytes((Join-Path $Repo 'Media\GearMeter-icon.tga'), [byte[]](0..63))   # shipped since the icon card
+[IO.File]::WriteAllBytes((Join-Path $Repo 'Media\GearMeter-minimap.tga'), [byte[]](64..127))
 Invoke-RepoGit @('init', '-q')
 Write-Host "Sandbox: $Sandbox"
 Write-Host ''
