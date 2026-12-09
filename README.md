@@ -242,6 +242,7 @@ Chosen automatically with most points in Balance (38/0/13, 41/0/10 and the like)
 - Crit: every spell crits, DoT ticks too; with Vengeance for 200%. Nature's Grace counts the haste a crit buys.
 - Intellect, Spirit and mp5 are priced over how long one mana bar lasts (a 2 minute boss at 60, a few short fights below it). Spirit only counts while casting through Reflection.
 - Not modeled: Dreamstate, Innervate, Moonkin Aura's value to the raid.
+- Improved Wrath was renamed Starlight Wrath (25 Nov 2026 hotfix); the profile reads the talent under either name.
 
 ## Restoration Druid
 Chosen automatically with most points in Restoration (11/0/40, 18/0/33 and the like), or `/gm profile restodruid`. 10 points = 1% of your score; heals never miss, so hit and expertise score 0, and spell damage on its own scores nothing. Checked against SixtySim's Restoration weights (1 boss, 3 min): with SixtySim's own mana pressure and no overhealing, Spirit, Intellect and crit land within 15% in the same order (mp5 > Spirit > Intellect > healing power > crit).
