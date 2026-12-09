@@ -124,7 +124,8 @@ PROFILES.balance = {
     local dot = s.mfd + s.mft + s.is
     local fill = s.sf + s.wr + s.hu
     local ecl = math.min(3, c.t("Eclipse"))
-    local iw = c.t("Improved Wrath")
+    -- renamed Starlight Wrath on 25 Nov 2026: read whichever name the client reports
+    local iw = math.max(c.t("Improved Wrath"), c.t("Starlight Wrath"))
 
     -- Haste speeds every cast and the global cooldown, not the DoT ticks: the time it frees goes
     -- to Starfire and Wrath. The DoTs' recasts (Moonfire every 12 sec, Insect Swarm every 12, +1
