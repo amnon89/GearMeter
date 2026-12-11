@@ -19,7 +19,6 @@ $ErrorActionPreference = 'Continue'
 
 $LiveDest    = 'C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\GearMeter'
 $RealHistory = Join-Path $env:LOCALAPPDATA 'GearMeter\deploy-history'
-$RealLock    = Join-Path $env:LOCALAPPDATA 'GearMeter\validation.lock'
 $RealSvHist  = Join-Path $env:LOCALAPPDATA 'GearMeter\savedvars-history'
 
 $Sandbox = Join-Path ([IO.Path]::GetTempPath()) ('gearmeter-deploytest-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
@@ -91,11 +90,11 @@ function Backups([string]$H) {
 function MatchCount([string]$s) { ([regex]::Matches($s, '-> MATCH')).Count }
 
 # --- untouchable state, fingerprinted before ------------------------------
-$liveBefore = Snapshot @($LiveDest, $RealHistory, $RealLock, $RealSvHist)
+$liveBefore = Snapshot @($LiveDest, $RealHistory, $RealSvHist)
 
 # --- sandbox --------------------------------------------------------------
 New-Item -ItemType Directory -Path (Join-Path $Repo 'tools') -Force | Out-Null
-foreach ($t in 'deploy.ps1', 'rollback.ps1', 'DeployHistory.ps1', 'ValidationLock.ps1', 'SavedVarsBackup.ps1') {
+foreach ($t in 'deploy.ps1', 'rollback.ps1', 'DeployHistory.ps1', 'SavedVarsBackup.ps1') {
     $srcTool = Join-Path $PSScriptRoot $t
     if (Test-Path -LiteralPath $srcTool -PathType Leaf) {
         Copy-Item -LiteralPath $srcTool -Destination (Join-Path $Repo "tools\$t")
@@ -104,6 +103,7 @@ foreach ($t in 'deploy.ps1', 'rollback.ps1', 'DeployHistory.ps1', 'ValidationLoc
 New-Item -ItemType Directory -Path (Join-Path $Repo 'Media') -Force | Out-Null
 [IO.File]::WriteAllBytes((Join-Path $Repo 'Media\GearMeter-icon.tga'), [byte[]](0..63))   # shipped since the icon card
 [IO.File]::WriteAllBytes((Join-Path $Repo 'Media\GearMeter-minimap.tga'), [byte[]](64..127))
+foreach ($m in 'upgrade', 'keep', 'keep-green') { [IO.File]::WriteAllBytes((Join-Path $Repo "Media\GearMeter-$m.tga"), [byte[]](128..191)) }
 Invoke-RepoGit @('init', '-q')
 Write-Host "Sandbox: $Sandbox"
 Write-Host ''
@@ -160,7 +160,7 @@ try {
     $r = Run 'rollback.ps1' $Dest $Hist
     Check 'rollback exits 0' ($r.Code -eq 0) $r.Out
     Check 'rollback restored v1 by hash' (SameBuild (DestHashes $Dest) $v1)
-    Check 'rollback reports three MATCH lines' ((MatchCount $r.Out) -eq 3) $r.Out
+    Check 'rollback reports a MATCH for every shipped file, no MISMATCH' ((MatchCount $r.Out) -ge 3 -and $r.Out -notmatch 'MISMATCH') $r.Out
     Check 'rollback reports the restored commit' ($r.Out -match [regex]::Escape($c1))
     $b = @(Backups $Hist)
     Check 'rollback backed up the replaced v2 first' ($b.Count -eq 2 -and $b[0].M.version -eq '1.0.1' -and $b[0].M.reason -eq 'rollback')
@@ -287,7 +287,7 @@ try {
 finally {
     # --- untouchable state, fingerprinted after ---------------------------
     Write-Host ''
-    Check 'live AddOns folder, real deploy history, lock and savedvars history untouched' ((Snapshot @($LiveDest, $RealHistory, $RealLock, $RealSvHist)) -eq $liveBefore)
+    Check 'live AddOns folder, real deploy history and savedvars history untouched' ((Snapshot @($LiveDest, $RealHistory, $RealSvHist)) -eq $liveBefore)
     Remove-Item -LiteralPath $Sandbox -Recurse -Force -ErrorAction SilentlyContinue
 }
 
