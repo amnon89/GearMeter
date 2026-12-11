@@ -54,7 +54,7 @@ do -- scoped: only InitDB reads these (main chunk's 200-local cap, see docs/engi
     GearMeterDB.hitCap, GearMeterDB.expCap = nil, nil
     -- hit/expertise/defense caps are fixed by the game: drop old per-profile overrides
     GearMeterDB.caps = nil
-    -- the "record combat measurements" setting was removed in 0.29.0 (measuring is the
+    -- the "record combat measurements" setting was removed in 0.30.0 (measuring is the
     -- point of the addon): drop a saved "off" so it can't keep recording switched off
     GearMeterDB.calOn = nil
     DB = GearMeterDB
