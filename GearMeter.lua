@@ -252,7 +252,13 @@ do -- scoped: only ParseItem reads these (main chunk's 200-local cap, see docs/e
             local hBoth, dBoth = bare:match("healing done by up to (%d+) and damage done by up to (%d+)")
             local spBoth = not hBoth and bare:match("damage and healing done by.-by up to (%d+)")
             local healOnly = not hBoth and not spBoth and bare:match("^Increases healing done by up to (%d+)")
-            if bSign and PRIMARY[bName] then
+            -- "hit with ranged weapons" (Sash of the Grand Hunt) does nothing for anyone but
+            -- a Hunter; keeping nothing lists the line as not counted
+            local rangedOnly = bare:match("with [Rr]anged [WwAa]") and not bare:match("[Mm]elee")
+              and select(2, UnitClass("player")) ~= "HUNTER"
+            if rangedOnly then
+              -- not scored
+            elseif bSign and PRIMARY[bName] then
               Keep(PRIMARY[bName], tonumber(bVal) * (bSign == "-" and -1 or 1))
             elseif hBoth then
               Keep("heal", tonumber(hBoth))
@@ -780,7 +786,14 @@ local function EnhWeights(c, manaW, tank)
         if ok and not (issecretvalue and issecretvalue(v)) and type(v) == "number" and v > 0 then speed = v end
       end
       local ssHit = speed * ((c.wdps or 0) + (c.ap or 0) / 14)
-      local perPct = (meas.perFight / c.cal.fightLen) * 0.01 * 0.5 * iss * 0.8 * ssHit * 14
+      -- A reset only pays while Stormstrike is still on its 8 sec cooldown, so extra
+      -- Stormstrikes per sec saturate: R / (1 + 8R), and the value of one more % of
+      -- dodge is that curve's slope, 1 / (1 + 8R)^2. Linear pricing put one % of dodge
+      -- at ~120 (crit is ~16) once enough mobs were swinging at you.
+      local swingRate = meas.perFight / c.cal.fightLen
+      local chance = math.min(1, 0.5 * iss) * 0.8
+      local R = swingRate * ((meas.avoidPct or 0) / 100) * chance
+      local perPct = swingRate * 0.01 * chance * ssHit * 14 / ((1 + 8 * R) ^ 2)
       local parry = (c.parry or 0) > 0
       dw.dodgep = perPct
       dw.parryp = parry and perPct or nil
@@ -1411,6 +1424,11 @@ local function Describe(k, a, b, c, prof)
     if prof.agiAP then parts[#parts + 1] = string.format("%+d %s", math.floor(n * prof.agiAP + 0.5), prof.apLabel or "AP") end
     if prof.agiRAP then parts[#parts + 1] = string.format("%+d ranged AP", math.floor(n * prof.agiRAP + 0.5)) end
     if prof.agiCrit then parts[#parts + 1] = string.format("%+.2f%% crit", n / prof.agiCrit) end
+    -- Enhancement prices Agility's dodge too once Improved Stormstrike has measured swings
+    if prof.class == "SHAMAN" and c.t and c.t("Improved Stormstrike") > 0 and c.t("Stormstrike") > 0
+       and c.cal and c.cal.avoid and (c.cal.avoid.swings or 0) >= 50 then
+      parts[#parts + 1] = string.format("%+.2f%% dodge", n / 20)
+    end
     if #parts > 0 then return string.format("%+d Agility (%s)", n, table.concat(parts, ", ")) end
     return string.format("%+d Agility", n)
   elseif k == "int" then
