@@ -203,12 +203,13 @@ do -- scoped: only ParseItem reads these (main chunk's 200-local cap, see docs/e
           st._classes = classes -- "Paladin, Priest": CompareItem won't score it for anyone else (#183)
         elseif dps then
           st.wdps = tonumber(dps)
+        elseif t:match("^%(%d") or t:match("Set:") or t:match("^Use:") then
+          -- set bonuses and on-use effects are ignored (before the proc check: a set
+          -- bonus that says "Chance on hit" is not the item's own effect)
+          if t:match("^Use:") then unscored[#unscored + 1] = t end
         elseif t:match("[Cc]hance on hit") or t:match("[Cc]hance on [%a ]*strike") or t:match("^Equip: When ") then
           st._proc = true -- chance-on-hit effects are not counted
           unscored[#unscored + 1] = t
-        elseif t:match("^%(%d") or t:match("Set:") or t:match("^Use:") then
-          -- set bonuses and on-use effects are ignored
-          if t:match("^Use:") then unscored[#unscored + 1] = t end
         else
           local armor = t:match("^(%d+) Armor$")
           local blockBase = t:match("^(%d+) Block$")
