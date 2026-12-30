@@ -100,7 +100,7 @@ PROFILES.arms = {
       tbl = e.tbl, T = e.T, ctx = e.ctx, hurt = e.hurt, tgt = e.tgt, wf = e.wf or 0,
       start = (e.charge and KnowsSpell("Charge")) and (9 + 3 * t("Improved Charge")) or 0,
       ww = KnowsSpell("Whirlwind"),
-      ms = t("Mortal Strike"),                            -- weapon (normalized) + 160 at rank 4, 6 sec
+      ms = t("Mortal Strike"),                            -- 150% normalized weapon + 160 at rank 4, 6 sec
       isl = t("Improved Slam"),                           -- Slam: -2.5 sec cooldown and -0.25 sec cast per rank; 2/2: no swing delay
       iop = t("Improved Overpower"),                      -- +25% Overpower crit per rank
       bth = t("Bloodthrill"),                             -- 10% per rank: a main-hand swing on a Rended target allows Overpower
@@ -197,7 +197,7 @@ PROFILES.arms = {
     local OHw = rO * sO * MwO
     local HSd = up * hsRate * (hsB + sM) * My
     local MSb, SLb = P.lookup(P.MS_RANKS, L), P.lookup(P.SLAM_RANKS, L)
-    local MSd = up * msRate * (nM + MSb) * My
+    local MSd = up * msRate * (1.5 * nM + MSb) * My       -- 150% weapon damage since Dec 16, 2026 (was 100%)
     local SLd = up * slamRate * (sM + SLb) * My
     local OPd = up * opRate * (nM + opB) * (1 - my) * (1 + cb * opCrit)   -- Overpower can't be dodged
     local SPd = up * spRate * 0.75 * nM * My

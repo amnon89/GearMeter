@@ -78,6 +78,8 @@ Chosen automatically with most points in Protection, or whenever a warrior has a
 
 Checked against the wowsims-based stat weights (Pre-BiS, defense cap, 5/15/31) and MythicSim's threat weights (0/20/31). At level 60, per 1 Stamina: Strength 0.47, Agility 0.48, block value 0.53, crit 6 per 1%, hit 9.9 per 1% (cap 8%), expertise 19.7 per 1% (cap 6.5%), Defense 15 per point up to 440 and 0.26 after.
 
+- Stamina is 15 health a point since the Dec 1, 2026 hotfix. The addon reads this from the game and only
+  falls back to a built-in number if the game won't answer; that fallback is now 15 too.
 - The defense cap is 440 at level 60 (raid bosses can't crit you). Below level 60 there is no defense cap.
 - Leveling caps are 5% hit and 5% expertise.
 - Dodge and parry count at a quarter of their on-paper value, as the sims weigh them. Block value assumes Shield Block is kept up.
@@ -85,6 +87,8 @@ Checked against the wowsims-based stat weights (Pre-BiS, defense cap, 5/15/31) a
 ## Arms Warrior
 Chosen automatically with most points in Arms, or with `/gm profile arms`. A shield equipped switches to Protection. Checked against MythicSim's Forever Arms weights (32/18/1), SixtySim and ForeverDB at level 60 against a raid boss. Per 1% vs 1 Strength with a 66 DPS two-handed axe (30% crit, 8% hit): crit 19.2, haste 10.8, expertise 7.2 (cap 6.5%), hit 22 below the 8% cap; Agility 0.97, Attack Power 0.5; weapon DPS 8.8. MythicSim (with Blessing of Kings): crit 16.1, expertise 11.0, haste 8.5, Agility 0.87.
 
+- Mortal Strike hits for 150% weapon damage plus its flat bonus since the Dec 16, 2026 tuning (was 100%),
+  so weapon DPS and Attack Power are worth a little more than the sim figures above.
 - Your damage is white swings, Mortal Strike, Slam (with Improved Slam), Overpower, Spearing Strike, Rend, Heroic Strike with spare Rage, Execute below 20% and Deep Wounds. Rage pays for them in that order; short of Rage, Spearing Strike and Heroic Strike go first, and hit, crit and haste are worth more.
 - Expertise is worth less than the sims say: every dodge also offers an Overpower, so fewer dodges mean fewer Overpowers.
 - Weaponmaster with a sword adds extra swings; with an axe its crit is already on your character sheet; a mace's armor ignore isn't modeled.
@@ -125,14 +129,18 @@ Chosen automatically with most points in Assassination, or with `/gm profile ass
 Chosen automatically with most points in Subtlety, or with `/gm profile subtlety`. Checked against WoWSims' Forever Subtlety weights (12/8/31 Hemorrhage) at level 60 against a raid boss. Per 1 Attack Power in pre-raid gear (28% crit, 6% hit, 1400 AP, daggers): expertise 26.5 (cap 6.5%), hit 25.2 (cap 8%), crit 19.7, haste 18.8 per 1%; Agility 1.70, Strength 1; main-hand DPS 6.3, off-hand DPS 2.2. WoWSims: expertise 24.2, hit 21.2, crit 22.8, haste 14.3, Agility 1.93. Raid confidence is low to medium: Subtlety is mostly a PvP spec.
 
 - Your damage is white swings, Hemorrhage (Sinister Strike without it), Ghostly Strike and the Garrote it allows every 20 sec, Rupture kept up at 5 combo points, Death Mark, Shank, Eviscerate with what's left, Instant Poison on the main hand and Deadly Poison on the off hand.
-- A dagger in the main hand makes Hemorrhage 145% weapon damage and Ghostly Strike 180%.
+- A dagger in the main hand makes Hemorrhage 210% weapon damage and Ghostly Strike 180%.
 - Rupture and Garrote ignore armor and don't crit, so crit is worth less than for Assassination. Hit and expertise make combo points: a missed Hemorrhage gives none.
 - Haste speeds up Energy as well as swings. Past the 8% hit cap, dual-wield white swings still miss: hit keeps some value for 19% more.
 - With no measurements the weights are for a raid boss at 60 (3 min) and one mob your level below 60 (25 sec). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight (a dungeon is level 62 mobs: 6% hit and 6% expertise caps).
 - A set named "sub", "hemo" or "dps" is used for this profile before one that only says "rogue".
 
 ## Fire Mage
-Chosen automatically with most points in Fire. Checked against MythicSim (16/32/3) and SixtySim at level 60. Per 1 spell damage: 1% hit about 14.7 (cap 17% vs raid bosses, Precision counted), 1% crit about 10.6 (a Fire crit plus Ignite is about 2.1 hits), 1% haste about 8, Intellect 0.38, Fire damage 0.92, spell piercing 2.1. With more points in Arcane than in Fire, the Arcane profile is used instead.
+Chosen automatically with most points in Fire. Checked against MythicSim (16/32/3) and SixtySim at level 60.
+The Dec 22, 2026 tuning raised Fire base damage (Fireball +13%, Scorch +12%, Pyroblast +11% on impact,
+Fire Blast +9%) without touching any spell power coefficient, so more of each cast is base damage and
+crit, hit and haste are worth a little more per point than the figures below. Both sims still publish
+pre-tuning weights, so the comparison numbers have not been re-checked against them yet. Per 1 spell damage: 1% hit about 14.7 (cap 17% vs raid bosses, Precision counted), 1% crit about 10.6 (a Fire crit plus Ignite is about 2.1 hits), 1% haste about 8, Intellect 0.38, Fire damage 0.92, spell piercing 2.1. With more points in Arcane than in Fire, the Arcane profile is used instead.
 
 ## Arcane Mage
 Chosen automatically with most points in Arcane (the usual 32/16/3 Arcane-Fire build lands here). Checked against SixtySim (33/15/3, 32/16/3) and MythicSim (32/16/3) at level 60 against a raid boss. Per 1 spell damage: 1% hit about 15.4 (cap 17%, Precision counted), 1% haste about 12.3 at `/gm mana low`, 1% crit about 10.3 (Arcane Mind makes an Arcane crit 200%), Intellect about 0.9 (Arcane Blast turns 12% of it into spell damage a stack), Arcane damage 0.88 (Pyroblast and Fireball are the rest), spell piercing 2.6.

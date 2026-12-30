@@ -5,8 +5,8 @@ local PROFILES = ns.PROFILES
 local ARMOR_W, CalHook, Mix, ratingPer = ns.ARMOR_W, ns.CalHook, ns.Mix, ns.ratingPer
 
 -- Subtlety Rogue (#236). Research and derivation: docs/profile-drafts/subtlety.md.
--- Hemorrhage builds combo points (145% weapon damage with a dagger in the main hand) and makes
--- the target take 15% more from Rupture and Garrote; Rupture is kept up at 5 combo points, Death
+-- Hemorrhage builds combo points (210% weapon damage with a dagger in the main hand) and makes
+-- the target take 40% more from Rupture and Garrote; Rupture is kept up at 5 combo points, Death
 -- Mark (5 points, every 10 sec) stores part of your damage and releases it 6 sec later, capped;
 -- Eviscerate takes the rest. Ghostly Strike every 20 sec lets Garrote be cast out of Stealth.
 -- Bleeds ignore armor; Serrated Blades ignores 9% of it for the rest. Checked against WoWSims'
@@ -50,12 +50,14 @@ PROFILES.subtlety = {
   -- tables (1.12 at 60, Forever's rank 1 poisons, interpolated between). Rupture = total at 5
   -- combo points over 16 sec: Forever's rank 1 (87, warcraft.wiki.gg), the rest Classic-shaped
   -- guesses. Garrote = total over 18 sec: Classic's ranks (guess).
-  EVIS = { {1,28},{8,58},{16,128},{24,208},{32,318},{40,478},{48,618},{56,758},{60,958} },
+  -- Dec 7, 2026 tuning is in these tables and AP shares: Eviscerate +11%, Instant Poison +20%,
+  -- Deadly Poison +35%
+  EVIS = { {1,31},{8,64},{16,142},{24,231},{32,353},{40,531},{48,686},{56,841},{60,1063} },
   SS   = { {1,3},{6,6},{14,10},{22,15},{30,22},{38,33},{46,52},{54,68} },
-  IP   = { {20,15},{28,30},{36,50},{44,72},{52,100},{60,130} },
-  DP   = { {30,24},{38,52},{46,80},{54,108},{60,136} },
-  RUPT = { {20,87},{28,150},{36,230},{44,330},{52,450},{60,580} },
-  GAR  = { {14,144},{22,204},{30,282},{38,354},{46,462},{54,576} },
+  IP   = { {20,18},{28,36},{36,60},{44,86},{52,120},{60,156} },
+  DP   = { {30,32},{38,70},{46,108},{54,146},{60,184} },
+  RUPT = { {20,103},{28,177},{36,271},{44,389},{52,531},{60,684} },
+  GAR  = { {14,170},{22,241},{30,333},{38,418},{46,545},{54,680} },
   rank = function(t, L)
     local v = 0
     for _, r in ipairs(t) do if L >= r[1] then v = r[2] end end
@@ -65,12 +67,12 @@ PROFILES.subtlety = {
   assume = {
     snd = 0.2,           -- Slice and Dice: +20% attack speed (1.12; Forever's tooltip unread), as Assassination
     sndCP = 2,           -- Slice and Dice refreshed with 2 combo points (as few as possible: Method)
-    evisAP = 0.03,       -- Eviscerate: 3% of Attack Power per combo point (TBC's), as Assassination
-    ruptAP = 0.24,       -- Rupture at 5 combo points: 24% of Attack Power over its 16 sec (TBC's; guess)
-    garAP = 0.18,        -- Garrote: 18% of Attack Power over 18 sec (TBC's; guess)
-    ipAP = 0.15, dpAP = 0.06, poisonCrit = 1,   -- Assassination's fitted poison values
+    evisAP = 0.0333,       -- Eviscerate: 3% of Attack Power per combo point (TBC's), as Assassination
+    ruptAP = 0.2832,       -- Rupture at 5 combo points: 24% of Attack Power over its 16 sec (TBC's; guess)
+    garAP = 0.2124,        -- Garrote: 18% of Attack Power over 18 sec (TBC's; guess)
+    ipAP = 0.18, dpAP = 0.081, poisonCrit = 1,   -- Assassination's fitted poison values
     dmStore = 0.6,       -- Death Mark at 5 combo points: stores 60% of your damage for 6 sec (bleeds twice) ...
-    dmCap = 578, dmCapAP = 0.04,   -- ... released, at most 578 + 4% of Attack Power (warcraft.wiki.gg, Forever)
+    dmCap = 867, dmCapAP = 0.06,   -- ... released, at most 867 + 6% of Attack Power (+50% on Dec 7, 2026) (warcraft.wiki.gg, Forever)
   },
 
   input = function(c)
@@ -103,7 +105,7 @@ PROFILES.subtlety = {
       sm = sm, so = so, dual = dual, dagger = dagger,
       hit = c.hitNow or 0, exp = c.expNow or 0, crit = c.crit or 5, haste = 1,
       tbl = e.tbl, T = e.T, ctx = e.ctx, arm = e.arm,
-      hemo = t("Hemorrhage"),                              -- 35 Energy, 100% weapon damage (145% dagger), 1 combo point
+      hemo = t("Hemorrhage"),                              -- 35 Energy, 145% weapon damage (210% dagger), 1 combo point
       gs = t("Ghostly Strike"),                            -- 40 Energy, 20 sec, 125% (180% dagger), 1 combo point; Garrote out of Stealth
       sb = t("Serrated Blades"),                           -- ignore 3% armor and +10% Rupture a rank
       opp = t("Opportunity"),                              -- +4% Garrote, Ambush and Backstab a rank
@@ -150,7 +152,7 @@ PROFILES.subtlety = {
     -- builder: Hemorrhage, else Sinister Strike
     local bCost, bHit, bFlat
     if i.hemo > 0 then
-      local k = (i.dagger and 1.45 or 1) * (1 + lk * ce) * land
+      local k = (i.dagger and 2.1 or 1.45) * (1 + lk * ce) * land
       bHit, bFlat, bCost = nM * k, 0, 35
     else
       local ssB = P.rank(P.SS, L)
@@ -195,9 +197,9 @@ PROFILES.subtlety = {
       ev = F - ru - dm
       avgC = (F > 0) and ((ru + dm) * fin5 + ev * evC) / F or fin5
     end
-    -- bleeds: no armor, no crit; Hemorrhage's debuff (+15% Rupture and Garrote, 15 sec) by uptime
+    -- bleeds: no armor, no crit; Hemorrhage's debuff (+40% Rupture and Garrote, 15 sec) by uptime
     local hU = (i.hemo > 0) and min(1, x * land * 15) or 0
-    local bleedK = 1 + 0.15 * hU
+    local bleedK = 1 + 0.4 * hU
     -- the last Rupture and Garrote of a fight run past it: about half their length is lost per fight
     local Tf = max(i.T, 1)
     local ruptB = P.rank(P.RUPT, L)

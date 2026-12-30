@@ -53,7 +53,7 @@ end
 
 local function ProtSurvival(c)
   local L, P = c.level, PROT
-  local hpPerSta = 10
+  local hpPerSta = 15                               -- Dec 1, 2026 hotfix (was 10); the live API wins when it answers
   if UnitHPPerStamina then
     local ok, v = pcall(UnitHPPerStamina, "player")
     if ok and not (issecretvalue and issecretvalue(v)) and type(v) == "number" and v > 0 then hpPerSta = v end

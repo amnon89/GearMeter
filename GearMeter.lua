@@ -2447,7 +2447,7 @@ local INFO = {
       { "Impale", 2, "+10% crit damage per rank: crit worth more" },
       { "Anticipation", 5, "+4 Defense per rank: counted toward your defense cap" },
       { "Defiance", 3, "more threat with a shield; multiplies everything, so it doesn't change what stats are worth" },
-      { "Bastion", 5, "+2% damage per rank with a shield; multiplies everything" },
+      { "Bastion", 5, "+2% physical damage per rank with a shield; multiplies almost everything" },
       { "Cruelty", 5, "flat crit; doesn't change what stats are worth" },
       { "Deflection", 5, "flat parry (read live from your character)" },
       { "Shield Specialization", 5, "flat block chance; little value because Shield Block already covers most hits" },
@@ -2493,7 +2493,7 @@ local INFO = {
   },
   arms = {
     talents = {
-      { "Mortal Strike", 1, "weapon damage + 160 every 6 sec: weapon damage and Attack Power both count" },
+      { "Mortal Strike", 1, "150% weapon damage + 160 every 6 sec: weapon damage and Attack Power both count" },
       { "Improved Slam", 2, "Slam every 10 sec that no longer holds your swing; without it Slam isn't used" },
       { "Bloodthrill", 2, "10% per rank: a main-hand swing on a target with your Rend allows Overpower" },
       { "Improved Overpower", 2, "+25% Overpower crit per rank" },
@@ -2794,7 +2794,7 @@ local INFO = {
       { "Ancestral Knowledge", 5, "+2% Intellect per rank: more mana, more crit, and more healing through Mental Quickness" },
       { "Thundering Strikes", 5, "+1% crit per rank with all spells, heals included (read live from your character)" },
       { "Mindfulness", 3, "half your mana regeneration keeps running while you cast: Spirit is worth much more with it" },
-      { "Tidal Focus", 5, "-1% mana per rank on heals" },
+      { "Tidal Focus", 5, "-2% mana per rank on heals (doubled by the Dec 16, 2026 tuning)" },
       { "Purification", 5, "+2% healing per rank; multiplies the spell's own base, so it lowers what each point of healing power adds in %" },
       { "Tidal Mastery", 5, "+1% crit per rank on heals only" },
       { "Improved Healing Wave", 5, "faster Healing Wave; more healing per second, but not per point of gear" },
@@ -2997,7 +2997,7 @@ local INFO = {
   },
   assassination = {
     talents = {
-      { "Mutilate", 1, "90% weapon damage + 40 with both weapons, +20% on a poisoned target: needs a dagger in the main hand (else Sinister Strike)" },
+      { "Mutilate", 1, "100% weapon damage + 40 with both weapons, +50% on a poisoned target: needs a dagger in the main hand (else Sinister Strike)" },
       { "Venom", 1, "Shank makes poisons hit 30% harder and land 20% more often for 6 sec: poisons worth more" },
       { "Vile Poisons", 5, "+4% poison damage per rank" },
       { "Improved Poisons", 5, "+2% chance per rank to apply a poison" },
@@ -3007,7 +3007,7 @@ local INFO = {
       { "Relentless Strikes", 5, "finishers give Energy back: more Mutilates" },
       { "Ruthlessness", 3, "finishers leave a combo point behind" },
       { "Improved Slice and Dice", 3, "Slice and Dice lasts longer: less Energy spent on it" },
-      { "Aggression", 3, "+5% Eviscerate and Sinister Strike damage per rank" },
+      { "Aggression", 3, "+10% Eviscerate and Sinister Strike damage per rank" },
       { "Flawless Execution", 1, "Eviscerate costs 15 less Energy" },
       { "Dual Wield Specialization", 2, "+25% off-hand damage per rank" },
       { "Precision", 3, "+1% hit per rank, counted toward your hit cap" },
@@ -3045,10 +3045,10 @@ local INFO = {
   },
   subtlety = {
     talents = {
-      { "Hemorrhage", 1, "the builder: 100% weapon damage, 145% with a dagger in the main hand; the target takes 15% more from Rupture and Garrote (else Sinister Strike)" },
+      { "Hemorrhage", 1, "the builder: 145% weapon damage, 210% with a dagger in the main hand; the target takes 40% more from Rupture and Garrote (else Sinister Strike)" },
       { "Ghostly Strike", 1, "every 20 sec: 125% weapon damage (180% with a main-hand dagger), and Garrote without Stealth" },
       { "Serrated Blades", 3, "ignores 3% of armor and +10% Rupture damage per rank" },
-      { "Death Mark", 1, "a 5-point finisher every 10 sec: stores 60% of your damage for 6 sec, released up to 578 + 4% of Attack Power" },
+      { "Death Mark", 1, "a 5-point finisher every 10 sec: stores 60% of your damage for 6 sec, released up to 867 + 6% of Attack Power" },
       { "Boot Knife", 5, "Shank: 20% per rank to add 2 combo points" },
       { "Opportunity", 5, "+4% Garrote damage per rank" },
       { "Initiative", 3, "Garrote adds a combo point (certain at 3/3)" },
