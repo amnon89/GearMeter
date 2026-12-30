@@ -63,6 +63,7 @@ PROFILES.assassination = {
   end,
   -- What the sources don't fix (assassination.md, open questions)
   assume = {
+    mutWpn = 1.0, mutPoisoned = 0.5, aggression = 0.1,   -- Dec 7, 2026 (were 0.9, 0.2, 0.05)
     snd = 0.2,           -- Slice and Dice: +20% attack speed (1.12; Forever's tooltip unread)
     sndCP = 2,           -- Slice and Dice refreshed with 2 combo points (one Mutilate)
     evisAP = 0.0333,       -- Eviscerate: 3% of Attack Power per combo point (TBC's; Forever says it scales)
@@ -155,13 +156,13 @@ PROFILES.assassination = {
     local wO = i.Wo * i.so + A / 14 * i.so
     local white = rM * wM * Mw + rO * wO * ohm * Mw
     -- builder: Mutilate (both weapons, normalized 1.7, +50% on a poisoned target) or Sinister Strike
-    local poisoned = (L >= 20) and 1.5 or 1
+    local poisoned = (L >= 20) and 1 + S.mutPoisoned or 1
     local bCost, bDmg, bFlat, cpb, nMH, nOH
     local lk = 1 + 0.1 * i.leth
     if i.mut > 0 then
       local cm = min(ce + 0.05 * i.pw, 1)
-      local mh = i.Wm * i.sm + A / 14 * 1.7 + 40
-      local oh = (i.Wo * i.so + A / 14 * 1.7 + 40) * ohm
+      local mh = S.mutWpn * (i.Wm * i.sm + A / 14 * 1.7) + 40
+      local oh = (S.mutWpn * (i.Wo * i.so + A / 14 * 1.7) + 40) * ohm
       bDmg = (mh + (i.dual and oh or 0)) * poisoned * (1 + lk * cm) * land
       bFlat = (40 + (i.dual and 40 * ohm or 0)) * poisoned * (1 + lk * cm) * land
       bCost = 60
@@ -170,7 +171,7 @@ PROFILES.assassination = {
     else
       local ssB = P.rank(P.SS, L)
       local norm = i.sm < 2 and 1.7 or 2.4
-      local k = (1 + 0.1 * i.agg) * (1 + lk * ce) * land
+      local k = (1 + S.aggression * i.agg) * (1 + lk * ce) * land
       bDmg = (i.Wm * i.sm + A / 14 * norm + ssB) * k
       bFlat = ssB * k
       bCost = 45 - ({ 0, 3, 5 })[min(i.es, 2) + 1]
@@ -180,7 +181,7 @@ PROFILES.assassination = {
     -- finishers: Eviscerate at 5 combo points, Slice and Dice kept up
     local r = 0.2 * i.ruth                                    -- combo points a finisher leaves behind
     local evB = P.rank(P.EVIS, L)
-    local evK = (1 + 0.1 * i.agg) * (1 + ce) * land
+    local evK = (1 + S.aggression * i.agg) * (1 + ce) * land
     local evD = (evB + S.evisAP * 5 * A) * evK
     local evC = (35 - 15 * i.fe) - 5 * 0.04 * i.rs * 25
     local sCP = S.sndCP

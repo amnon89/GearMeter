@@ -54,6 +54,7 @@ PROFILES.holypaladin = {
     critEff = { HL = 0.55, FoL = 0.70, HS = 0.65, LV = 0.45 },  -- share of a crit's extra that isn't overhealing
     castT   = { HL = 2.5, FoL = 1.5, HS = 1.5, LV = 1.5 },      -- seconds per cast (the Vigil's Holy Shock is in HS)
     lvTargets = 5,
+    illum = 0.7,     -- sourced (Dec 15, 2026; was 0.5): share of base mana Illumination returns
     haste = 0.5,     -- haste as a share of throughput when mana is no limit (SixtySim: 0.62 at 1 min, 0.22 at 2-3)
     spi = 0.125,     -- mana per second per Spirit (6.25 + Spirit/8: measured on a Forever shaman, SixtySim's paladin rule)
     ioWaste = 0.25,  -- share of Infusion of Light procs lost to one already up (measured uptime replaces it)
@@ -223,14 +224,14 @@ PROFILES.holypaladin = {
     for _, k in ipairs({ "HL", "FoL", "HS" }) do
       if ms[k] then
         elig = elig + ms[k]
-        refund = refund + 0.7 * illum * ms[k] * crit[k] / 100
+        refund = refund + K.illum * illum * ms[k] * crit[k] / 100
       end
     end
     local cost = 1 - refund - 0.02 * c.t("Benediction") * (ms.HS or 0)
     local mana = manaW / math.max(cost, 0.5)
     local M = P.budget(c, E)
     -- +1% crit returns 0.7% x Illumination of all the heal mana spent over the horizon
-    local illumCrit = 0.007 * illum * elig * M * mana
+    local illumCrit = 0.01 * K.illum * illum * elig * M * mana
 
     -- Haste: more heals per second, worth less the more mana limits you
     local hasteEff = K.haste * (1 - 0.5 * math.min(manaW / 0.03, 1))

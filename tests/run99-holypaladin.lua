@@ -15,6 +15,7 @@ local I, E, T = H.items, H.equipped, H.talents
 GetItemInfoInstant = function(link) local id = link:match("item:(%d+)"); return tonumber(id), "Armor", I[id].sub, I[id].loc end
 local function item(id, loc, sub, lines) I[tostring(id)] = lines; I[tostring(id)].loc = loc; I[tostring(id)].sub = sub; return "|Hitem:" .. id .. ":0|h[" .. id .. "]|h" end
 local A = __EC_ALL()
+dofile("./pretune.lua")(A, "holypaladin")   -- this file's references predate the Dec 2026 tuning
 local DB = GearMeterDB
 local failures = {}
 local function section(name, fn)
@@ -143,13 +144,13 @@ section("3 (reference level 60 raid character)", function()
   local c = A.GetChar(prof)
   ok(c.heal == 650 and c.crit == 20, "setup: healing " .. tostring(c.heal) .. ", crit " .. tostring(c.crit))
   local want = {
-    { 0.03,  { mp5 = 1.22, int = 0.954, spi = 0.31, critr = 1.254, haster = 0.586 } },
-    { 0.015, { mp5 = 0.61, int = 0.648, spi = 0.18, critr = 1.254, haster = 0.878 } },
-    { 0.005, { mp5 = 0.211, int = 0.445, spi = 0.09, critr = 1.220, haster = 1.073 } },
+    { 0.03,  { mp5 = 1.22, int = 0.88, spi = 0.31, critr = 1.11, haster = 0.51 } },
+    { 0.015, { mp5 = 0.61, int = 0.59, spi = 0.18, critr = 1.09, haster = 0.77 } },
+    { 0.005, { mp5 = 0.20, int = 0.40, spi = 0.09, critr = 1.08, haster = 0.94 } },
   }
   for _, row in ipairs(want) do
     local r, x = hp(prof, c, row[1])
-    within(x.D, 2342, 2342 * 0.01, "D")   -- Holy Shock and Oath, Dec 15, 2026
+    within(x.D, 2048, 2048 * 0.01, "D")
     ok(x.enc.ctx == "raid" and x.horizon == 180, "no data at 60: expected a 180 s raid, got " .. tostring(x.enc.ctx) .. " " .. tostring(x.horizon))
     for k, v in pairs(row[2]) do rel(r[k], v, 0.05, string.format("manaW %.3f %s", row[1], k)) end
     ok(r.hitp == 0 and r.hitr == 0 and r.sp == 0 and r.str == 0 and r.agi == 0, "heals can't miss; damage stats are worth 0")
@@ -157,16 +158,16 @@ section("3 (reference level 60 raid character)", function()
   end
   -- +1% crit at high mana care: 12.2 direct + 2.0 Illumination + 1.4 Infusion of Light (§3)
   local _, x = hp(prof, c, 0.03)
-  rel(x.crit.direct, 13.956, 0.05, "crit direct"); rel(x.crit.illumination, 2.871, 0.05, "crit Illumination")
+  rel(x.crit.direct, 12.2, 0.05, "crit direct"); rel(x.crit.illumination, 2.0, 0.05, "crit Illumination")
   rel(x.crit.infusion, 1.4, 0.10, "crit Infusion of Light")
   -- the draft's per-point order at raid/high: mp5 > crit rating > healing power > Int > haste > Spirit
   local r = hp(prof, c, 0.03)
-  ok(r.critr > r.mp5 and r.mp5 > 1 and 1 > r.int and r.int > r.haster and r.haster > r.spi,   -- crit passed mp5 with the Dec 15, 2026 Illumination buff
+  ok(r.mp5 > r.critr and r.critr > 1 and 1 > r.int and r.int > r.haster and r.haster > r.spi,
     string.format("raid order broken: mp5 %.2f crit %.2f int %.2f haste %.2f spi %.2f", r.mp5, r.critr, r.int, r.haster, r.spi))
   -- end to end: Weights() keeps the scale (10 score = 1% healing)
   local w, D = A.Weights("holypaladin", prof, c)
   within(D, 1000, 1e-9, "Weights D (the healing scale)")
-  rel(w.heal, 1000 / 2342, 0.01, "score per healing power")
+  rel(w.heal, 1000 / 2048, 0.01, "score per healing power")
 end)
 
 -- 4: SixtySim's setup (§4): Holy Light only (measured), healing 1074, crit 21%, raid boss.
@@ -181,7 +182,7 @@ section("4 (SixtySim 1/2/3 min)", function()
     within(x.shares.HL, 1, 1e-9, "measured mix: Holy Light share")
     return r
   end
-  local sim3 = { critr = 1.70, int = 1.87, mp5 = 2.95, spi = 0.67, haster = 0.75 }
+  local sim3 = { critr = 1.70, int = 1.87, mp5 = 2.51, spi = 0.58, haster = 0.75 }
   local r3 = at(180, 0.07)
   for k, v in pairs(sim3) do rel(r3[k], v, 0.15, "3 min " .. k) end
   -- SixtySim's 3 min order: mp5 > Int > crit > healing power > haste > Spirit
@@ -212,7 +213,7 @@ section("5 (level 30 solo weights)", function()
   -- §9: healing power > Int > mp5 > crit rating > haste > Spirit
   ok(1 > r.int and r.int > r.mp5 and r.mp5 > r.critr and r.critr > r.haster and r.haster > r.spi,
     string.format("level 30 order broken: int %.2f mp5 %.2f crit %.2f haste %.2f spi %.2f", r.int, r.mp5, r.critr, r.haster, r.spi))
-  rel(x.D, 458, 0.02, "level 30 D")
+  rel(x.D, 435, 0.02, "level 30 D")
   ok(w.hitp == 0 and w.sp == 0, "hit and spell damage stay 0 at 30")
 end)
 
@@ -294,11 +295,11 @@ section("8 (talents, measured mix, uptime)", function()
     setTalents(REF)
     return r
   end
-  rel(without("Holy Power").critr, 0.765, 0.05, "no Holy Power: crit rating")
+  rel(without("Holy Power").critr, 0.64, 0.05, "no Holy Power: crit rating")
   local il = without("Illumination")
-  rel(il.critr, 1.10, 0.05, "no Illumination: crit rating"); rel(il.mp5, 1.09, 0.05, "no Illumination: mp5")
+  rel(il.critr, 0.97, 0.05, "no Illumination: crit rating"); rel(il.mp5, 1.09, 0.05, "no Illumination: mp5")
   rel(without("Reverence").spi, 0.09, 0.10, "no Reverence: Spirit")
-  rel(without("Divine Intellect").int, 0.867, 0.05, "no Divine Intellect: Intellect")
+  rel(without("Divine Intellect").int, 0.80, 0.05, "no Divine Intellect: Intellect")
   setTalents((function() local t = {}; for k, v in pairs(REF) do t[k] = v end; t["Holy Shock"] = nil; return t end)())
   local _, xn = hp(prof, c, 0.03)
   ok(xn.shares.HS == nil and xn.shares.LV == nil, "without the Holy Shock talent: no Holy Shock or Light's Vigil share")
@@ -308,7 +309,7 @@ section("8 (talents, measured mix, uptime)", function()
   c.cal = { ctx = "raid", b = 1, healShare = { ["Flash of Light"] = 0.8, ["Holy Light"] = 0.1, ["Lay on Hands"] = 0.1 } }
   local _, xf = hp(prof, c, 0.03)
   rel(xf.shares.FoL, 0.8 / 0.9, 1e-6, "measured Flash of Light share")
-  ok(xf.D < 2342, "Flash of Light heavy mix should lower D, got " .. tostring(xf.D))
+  ok(xf.D < 2048, "Flash of Light heavy mix should lower D, got " .. tostring(xf.D))
   -- too little measured healing in the four spells: keep the default mix
   c.cal = { ctx = "raid", b = 1, healShare = { ["Flash of Light"] = 0.1, ["Lay on Hands"] = 0.9 } }
   local _, xl = hp(prof, c, 0.03)

@@ -11,6 +11,7 @@ local I, E, T = H.items, H.equipped, H.talents
 GetItemInfoInstant = function(link) local id = link:match("item:(%d+)"); return tonumber(id), "Weapon", I[id].sub, I[id].loc end
 local function item(id, loc, sub, lines) I[tostring(id)] = lines; I[tostring(id)].loc = loc; I[tostring(id)].sub = sub; return "|Hitem:" .. id .. ":0|h[" .. id .. "]|h" end
 local A = __EC_ALL()
+dofile("./pretune.lua")(A, "subtlety")   -- this file's references predate the Dec 2026 tuning
 local DB = GearMeterDB
 local failures = {}
 local function section(name, fn)
@@ -150,13 +151,12 @@ section("2 (reference level 60 raid rogue)", function()
   ok(w.ap == 1 and w.str == 1, "1 Strength = 1 Attack Power for a rogue")
   local hasteP = w.haster * (w.hitp / w.hitr)
   between(w.critp, 22.82 * 0.8, 22.82 * 1.2, "crit per 1% vs WoWSims 22.82")
-  between(w.hitp, 21.2 * 0.8, 21.2 * 1.25,   -- WoWSims predates the Dec 7 tuning
-    "hit per 1% vs WoWSims 21.2")
+  between(w.hitp, 21.2 * 0.8, 21.2 * 1.2, "hit per 1% vs WoWSims 21.2")
   between(w.expp, 24.2 * 0.8, 24.2 * 1.2, "expertise per 1% vs WoWSims 24.2")
   -- haste: known gap (subtlety.md §6): haste speeds Energy in the model (as Assassination), +30%
   between(hasteP, 14.3 * 0.9, 14.3 * 1.4, "haste per 1% vs WoWSims 14.3 (known gap: Energy)")
   between(w.agi, 1.93 * 0.8, 1.93 * 1.2, "Agility vs WoWSims 1.93")
-  ok(w.expp > w.hitp and w.hitp > w.critp and w.critp > hasteP * 0.95, string.format("order: exp %.2f hit %.2f crit %.2f haste %.2f", w.expp, w.hitp, w.critp, hasteP))
+  ok(w.expp > w.hitp and w.hitp > w.critp and w.critp > hasteP, string.format("order: exp %.2f hit %.2f crit %.2f haste %.2f", w.expp, w.hitp, w.critp, hasteP))
   ok(w.agi > w.str and w.agi > w.critr, "per point: Agility above Strength and crit rating")
   ok(w.wdps > w.ohdps, "main-hand DPS above off-hand DPS (Hemorrhage and Ghostly Strike use the main hand)")
   between(D, 2000, 3200, "D (subtlety.md: about 2500)")
@@ -233,8 +233,8 @@ section("5 (layouts)", function()
   local _, p0 = setup(60, REF)
   local w0, _, c0 = weigh()
   local _, _, x0 = p0.weights(c0, 0)
-  -- a sword of the same speed: Hemorrhage at 145%, Ghostly Strike at 125%
-  local _, ps = setup(60, REF, 1400, { mhSub = "One-Handed Swords" })
+  -- a sword in the main hand: Hemorrhage at 100%, Ghostly Strike at 125%
+  local _, ps = setup(60, REF, 1400, { mhSub = "One-Handed Swords", smh = 2.6 })
   local _, _, cs = weigh()
   local _, _, xs = ps.weights(cs, 0)
   ok(not xs.dagger and xs.parts.builder < x0.parts.builder, "no dagger: Hemorrhage weaker")

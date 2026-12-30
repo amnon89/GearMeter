@@ -6,6 +6,8 @@ local ARMOR_W, CritMul, SpellCaps, SpellHitMul, Uptime, casterBase, ratingPer = 
 
 -- Fire Mage. Checked against MythicSim (16/32/3) and SixtySim's Fire weights.
 PROFILES.fire = {
+  -- base damage per level in spell power units: 7.8, not 7, since the Dec 22, 2026 tuning (estimate)
+  perLevel = 7.8,
   name = "Fire Mage", class = "MAGE", tree = 2, unit = "spell power",
   weapons = "caster", icon = "Spell_Fire_FireBolt02",
   defaultCaps = SpellCaps, spSchool = 3, intCrit = 59.5,
@@ -13,7 +15,7 @@ PROFILES.fire = {
     -- 7.8, not 7: the Dec 22, 2026 tuning raised Fire base damage (Fireball +13%,
     -- Scorch +12%, Pyroblast +11% on impact, Fire Blast +9%) with no coefficient change,
     -- so a bigger share of each cast is base damage and crit/hit are worth more per point.
-    local D, p = casterBase(c, 7.8)
+    local D, p = casterBase(c, PROFILES.fire.perLevel)
     local ignite = 0.08 * c.t("Ignite")                  -- 40% of the crit's damage at 5/5
     local bonus = 0.5 + 1.5 * ignite                     -- a Fire crit hits for 150%, then burns
     -- the model assumes Heating Up is up about half the time; measured uptime replaces that

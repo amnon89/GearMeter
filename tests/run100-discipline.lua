@@ -14,6 +14,7 @@ local H = dofile("./harness.lua")
 local UI = H.uiMock()
 local T = H.talents
 local A = __EC_ALL()
+dofile("./pretune.lua")(A, "discipline")   -- this file's references predate the Dec 2026 tuning
 local DB = GearMeterDB
 local failures = {}
 local function section(name, fn)

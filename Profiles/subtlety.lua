@@ -65,6 +65,7 @@ PROFILES.subtlety = {
   end,
   -- What the sources don't fix (subtlety.md, open questions)
   assume = {
+    hemo = 1.45, hemoDagger = 2.1, hemoBleed = 0.4,   -- Dec 7, 2026 (were 1, 1.45, 0.15)
     snd = 0.2,           -- Slice and Dice: +20% attack speed (1.12; Forever's tooltip unread), as Assassination
     sndCP = 2,           -- Slice and Dice refreshed with 2 combo points (as few as possible: Method)
     evisAP = 0.0333,       -- Eviscerate: 3% of Attack Power per combo point (TBC's), as Assassination
@@ -152,7 +153,7 @@ PROFILES.subtlety = {
     -- builder: Hemorrhage, else Sinister Strike
     local bCost, bHit, bFlat
     if i.hemo > 0 then
-      local k = (i.dagger and 2.1 or 1.45) * (1 + lk * ce) * land
+      local k = (i.dagger and S.hemoDagger or S.hemo) * (1 + lk * ce) * land
       bHit, bFlat, bCost = nM * k, 0, 35
     else
       local ssB = P.rank(P.SS, L)
@@ -199,7 +200,7 @@ PROFILES.subtlety = {
     end
     -- bleeds: no armor, no crit; Hemorrhage's debuff (+40% Rupture and Garrote, 15 sec) by uptime
     local hU = (i.hemo > 0) and min(1, x * land * 15) or 0
-    local bleedK = 1 + 0.4 * hU
+    local bleedK = 1 + S.hemoBleed * hU
     -- the last Rupture and Garrote of a fight run past it: about half their length is lost per fight
     local Tf = max(i.T, 1)
     local ruptB = P.rank(P.RUPT, L)

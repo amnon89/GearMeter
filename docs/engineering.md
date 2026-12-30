@@ -49,6 +49,12 @@ shows each test's output.
   (see `tests/run50.lua`, Dog Training Gloves). A simplified repro is easy to pass
   without fixing the real case.
 - New test files: next free `runNN.lua` number.
+- **Never take an expected value from the addon's own output**, for any class. Check tuned
+  numbers against Blizzard's published patch notes (source URL in a comment) and work expected
+  results out by hand in the test, without calling the code under test. What can't be derived
+  (estimates, shares, sim comparisons) is labeled unverified in the test and listed in the PR.
+  Don't loosen or reorder an assertion to make it pass. Sim comparisons made before a tuning
+  run on the pre-tuning constants (`tests/pretune.lua`).
 
 ## Known footguns (already paid for once)
 

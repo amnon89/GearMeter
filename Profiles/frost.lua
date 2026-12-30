@@ -9,6 +9,8 @@ local ARMOR_W, CalHook, CritMul, KnowsSpell, Mix, Uptime, ratingPer, DB = ns.ARM
 -- Derivation and sources: docs/profile-drafts/frost.md. Its tables and helpers hang off the
 -- profile itself (no new top-level local).
 PROFILES.frost = {
+  -- Dec 22, 2026 tuning: Arcane Missiles, Fire Blast (612, 1040 before) and Fireball (+13%)
+  BASE = { am = 692, fx = 1134 }, fireballMul = 1.13,
   name = "Frost Mage", class = "MAGE", tree = 3, unit = "spell power",
   weapons = "caster", icon = "Spell_Frost_FrostBolt02",
   spSchool = 5, intCrit = 59.5,   -- school 5 = Frost for GetSpellBonusDamage
@@ -69,7 +71,8 @@ PROFILES.frost = {
   -- Your damage, split by spell. Each spell's own base is its base damage / its spell-power
   -- coefficient (Forever client data via wowsims/forever): Frostbolt 475 / 0.814 at 60; Cone of
   -- Cold 343 / (0.129 + 0.07 per Winter's Chill stack); Ice Lance 148 / 0.143; Arcane Missiles
-  -- 175 / 0.286 per missile; Blizzard 1168 / 0.336. Lower ranks scale with Frostbolt's.
+  -- 175 / 0.286 per missile (+13% base,
+  -- Dec 22, 2026; Fire Blast +9% and Fireball +13% likewise); Blizzard 1168 / 0.336. Lower ranks scale with Frostbolt's.
   -- Returns the shares, D (damage in spell-power units: +1 spell power = +1/D of your damage)
   -- and the Arcane and Fire parts of what spell power adds.
   parts = function(c, e)
@@ -105,8 +108,8 @@ PROFILES.frost = {
         for k, v in pairs(meas) do s[k] = Mix(s[k] or 0, v / seen, cal.b or 0) end
       end
     end
-    local base = { fb = fb, cc = 343 * sc / (0.129 + 0.07 * wc), il = 1038 * sc, am = 612 * sc,
-      bz = 3476 * sc, ae = 1750 * sc, fx = 1040 * sc, fi = fb }
+    local base = { fb = fb, cc = 343 * sc / (0.129 + 0.07 * wc), il = 1038 * sc, am = prof.BASE.am * sc,
+      bz = 3476 * sc, ae = 1750 * sc, fx = prof.BASE.fx * sc, fi = prof.fireballMul * fb }
     local inv, arc, fire = 0, 0, 0
     for k, b in pairs(base) do
       local x = (s[k] or 0) / (b + sp)

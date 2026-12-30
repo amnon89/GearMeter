@@ -13,10 +13,12 @@ local ARMOR_W, CalHook, KnowsSpell, Mix, Uptime, ratingPer = ns.ARMOR_W, ns.CalH
 -- Same method and Rage rules as Fury (the hit tables, ctxFor, Heroic Strike and Execute ranks
 -- are Fury's): damage per second before armor, each weight the extra damage from one point
 -- over the extra damage from 1 Attack Power. Rage pays for Rend, Overpower, Slam, Mortal
--- Strike, Spearing Strike and Whirlwind in that order; what's left goes to Heroic Strike, and
+-- Strike and Whirlwind in that order (Spearing Strike is free and gives Rage); what's left goes to Heroic Strike, and
 -- in the last 20% of a fight everything goes to Execute. Short of Rage, the last ones drop.
 ------------------------------------------------------------------------
 PROFILES.arms = {
+  msMul = 1.5,                        -- Mortal Strike weapon damage (Dec 15, 2026; was 1.0)
+  spear = { rage = 15, cd = 15 },     -- Spearing Strike: Rage gained (negative: cost), cooldown (Dec 15, 2026)
   name = "Arms Warrior", class = "WARRIOR", tree = 1, unit = "Attack Power",
   weapons = "2h", icon = "Ability_Warrior_SavageBlow",
   agiCrit = 20,
@@ -51,10 +53,10 @@ PROFILES.arms = {
   SLAM_RANKS = { {30,32},{38,43},{46,68},{54,87} },
   OP_RANKS = { {12,5},{28,15},{44,25},{60,35} },
   REND_RANKS = { {4,15,9},{10,28,12},{20,45,15},{30,66,18},{40,98,21},{50,126,21},{60,147,21} },
-  -- Rage costs and cooldowns. Sourced: Overpower 5 Rage, Spearing Strike 15 Rage / 20 sec,
+  -- Rage costs and cooldowns. Sourced: Overpower 5 Rage, Spearing Strike generates 15 Rage / 15 sec (Dec 2026),
   -- Slam 15 Rage / 15 sec (-2.5 sec per Improved Slam rank), Mortal Strike 6 sec, Whirlwind
   -- 10 sec (SixtySim, ForeverDB). Guesses (Classic): Mortal Strike 30, Rend 10, Overpower 5 sec.
-  cost = { ms = 30, slam = 15, op = 5, rend = 10, spear = 15, ww = 25, sweep = 30 },
+  cost = { ms = 30, slam = 15, op = 5, rend = 10, ww = 25, sweep = 30 },
   assume = {
     execute = 0.2, execExtra = 20, ibrRage = 0.083,   -- as Fury's
     rsRage = 4 * 5 / 15,  -- Reckless Swings on every cooldown: ForeverDB's Arms priority puts it first
@@ -104,7 +106,7 @@ PROFILES.arms = {
       isl = t("Improved Slam"),                           -- Slam: -2.5 sec cooldown and -0.25 sec cast per rank; 2/2: no swing delay
       iop = t("Improved Overpower"),                      -- +25% Overpower crit per rank
       bth = t("Bloodthrill"),                             -- 10% per rank: a main-hand swing on a Rended target allows Overpower
-      spear = t("Spearing Strike"),                       -- 75% normalized weapon damage, 15 Rage, 20 sec
+      spear = t("Spearing Strike"),                       -- 75% normalized weapon damage, +15 Rage, 15 sec
       ss = t("Sweeping Strikes"),
       ir = t("Improved Rend"),                            -- +35% Rend at 3/3
       wm = sword and t("Weaponmaster") or 0,              -- swords: 1% per rank of an extra swing per hit
@@ -162,6 +164,10 @@ PROFILES.arms = {
       + i.am / 3 + (L >= 10 and 1 / 3 or 0)
       + S.rsRage * i.rs + S.ibrRage * i.ibr
       + i.hurt + i.start / max(i.T, 1)
+    -- Spearing Strike: on cooldown, free, and gives 15 Rage (Dec 2026)
+    local spOn, spRage = i.spear > 0 and L >= 25, P.spear.rage
+    local spRate = (spOn and spRage > 0) and 1 / P.spear.cd or 0
+    gen = gen + spRage * spRate
     -- the rotation, in priority order, while the target is above 20%
     local R = gen
     local function take(maxRate, cost)
@@ -184,7 +190,7 @@ PROFILES.arms = {
     local opRate = take(opB > 0 and opMax or 0, C.op)
     local slamRate = take(slamOn and 1 / slamCD or 0, C.slam)
     local msRate = take((i.ms > 0 and L >= 40) and 1 / 6 or 0, C.ms)
-    local spRate = take((i.spear > 0 and L >= 25) and 1 / 20 or 0, C.spear)
+    if spOn and spRage <= 0 then spRate = take(1 / P.spear.cd, -spRage) end   -- a cost (before Dec 2026)
     local wwRate = take((i.ww and i.tgt >= 2) and 1 / 10 or 0, C.ww)   -- Berserker Stance: packs only
     local E = R                                                 -- spare Rage per second (negative: short)
     local hsB = P.lookup(F.HS_RANKS, L)
@@ -197,7 +203,7 @@ PROFILES.arms = {
     local OHw = rO * sO * MwO
     local HSd = up * hsRate * (hsB + sM) * My
     local MSb, SLb = P.lookup(P.MS_RANKS, L), P.lookup(P.SLAM_RANKS, L)
-    local MSd = up * msRate * (1.5 * nM + MSb) * My       -- 150% weapon damage since Dec 16, 2026 (was 100%)
+    local MSd = up * msRate * (P.msMul * nM + MSb) * My
     local SLd = up * slamRate * (sM + SLb) * My
     local OPd = up * opRate * (nM + opB) * (1 - my) * (1 + cb * opCrit)   -- Overpower can't be dodged
     local SPd = up * spRate * 0.75 * nM * My
@@ -295,6 +301,6 @@ PROFILES.arms = {
       { "Overpower", p.op, "blue" }, { "Execute", p.ex, "purple" }, { "Deep Wounds", p.dw, "green" },
       { "Rend", p.rend, "green" }, { "Spearing Strike", p.spear, "teal" }, { "Heroic Strike", p.hs, "blue" },
       { "Whirlwind", p.ww, "orange" }, { "Sweeping Strikes", p.sweep, "gold" } }, x.dmg,
-      "Execute doesn't use your weapon or Attack Power. Hit, expertise, crit and haste also make Rage: short of it, Spearing Strike and Heroic Strike are the first to go."
+      "Execute doesn't use your weapon or Attack Power. Hit, expertise, crit and haste also make Rage: short of it, Whirlwind and Heroic Strike are the first to go."
   end,
 }

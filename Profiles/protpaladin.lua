@@ -237,7 +237,7 @@ PROFILES.protpaladin = {
   -- paladin's own talents (Toughness is armor from items here, not Stamina).
   survival = function(c)
     local K, L = PROFILES.protpaladin.K, c.level or 60
-    local hpPerSta = 10
+    local hpPerSta = 15                             -- Dec 1, 2026 hotfix (was 10)
     if UnitHPPerStamina then
       local ok, v = pcall(UnitHPPerStamina, "player")
       if ok and not (issecretvalue and issecretvalue(v)) and type(v) == "number" and v > 0 then hpPerSta = v end

@@ -17,6 +17,8 @@ local ARMOR_W, CalHook, CritMul, KnowsSpell, Mix, Uptime, ratingPer, DB = ns.ARM
 -- is priced over how long one mana bar lasts in the encounter (as PROFILES.frost).
 -- Its tables and helpers hang off the profile itself (no new top-level local).
 PROFILES.shadow = {
+  weaving = 0.03,                     -- Shadow Weaving per stack (Dec 7, 2026; was 0.02), 5 stacks
+  mindFlay = { 0.18, 0.25 },          -- Improved Mind Flay per subsequent tick (Dec 7, 2026; was 0.10/0.20)
   name = "Shadow Priest", class = "PRIEST", tree = 3, unit = "spell power",
   weapons = "caster", icon = "Spell_Shadow_ShadowWordPain",
   spSchool = 6, intCrit = 59.5,   -- school 6 = Shadow for GetSpellBonusDamage
@@ -142,14 +144,14 @@ PROFILES.shadow = {
     local gcd = 1.5
     local form = t("Shadowform") > 0
     -- Shadow damage multipliers. They scale every Shadow spell alike, so they only matter
-    -- against the wand and Starshards. Shadow Weaving: 2% x 5 stacks, ~95% of a fight at 3/3.
-    local gm = (form and 1.1 or 1) * (1 + 0.02 * t("Darkness")) * (1 + 0.032 * t("Shadow Weaving"))
+    -- against the wand and Starshards. Shadow Weaving: 3% x 5 stacks (Dec 2026, was 2%), ~95% of a fight at 3/3.
+    local gm = (form and 1.1 or 1) * (1 + 0.02 * t("Darkness")) * (1 + P.weaving * 5 * 0.95 / 3 * t("Shadow Weaving"))
     local td = 1 + 0.01 * t("Twin Disciplines")        -- instants: SW:P, DP, SW:D (+5% at 5/5)
     local bonus = form and 1 or 0.5                    -- Shadowform: Shadow crits deal 200%
     local costMul = form and 0.5 or 1                  -- Shadowform: Shadow spells cost 50% less
     local inst = costMul * (1 - 0.1 * t("Mental Agility") / 3)
-    local x = 0.1 * t("Improved Mind Flay")            -- each tick 20% more than the last at 2/2
-    local imf = (1 + (1 + x) + (1 + x) * (1 + x)) / 3  -- 3.64 / 3 = +21% per channel
+    local x = P.mindFlay[math.min(t("Improved Mind Flay"), 2)] or 0   -- each tick this much more than the last
+    local imf = (1 + (1 + x) + (1 + x) * (1 + x)) / 3  -- 3.81 / 3 = +27% per channel at 2/2
     local hasMF = t("Mind Flay") > 0 and L >= 20
 
     -- the rotation, per second of fight: time used, damage (B + C x spell power), mana
