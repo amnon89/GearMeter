@@ -2147,7 +2147,16 @@ local function AddCompare(tt, link)
         or (r.set and ("|cff7a715f  your " .. r.set.name .. " set|r")) or "") .. "|r")
     local onYou = GetInventoryItemLink("player", r.slot or 0)
     if r.set and onYou and ItemStringNoEnchant(onYou) ~= ItemStringNoEnchant(bestWornLink) then
-      tt:AddLine("|cff7a715f   (you have " .. onYou .. "|cff7a715f on right now)|r")
+      -- the swap you would actually make, scored as the gear-swap toast scores it. Without the
+      -- number the tooltip (against the set) and the toast (against what you wore) look like
+      -- they disagree about the same two items.
+      local p = Sets.VsWorn and Sets.VsWorn(link, r.slot, prof)
+      if p then
+        if math.abs(p) < 0.05 then p = 0 end
+        tt:AddLine(string.format("|cff7a715f   vs %s|cff7a715f you have on now:|r %s%+.1f%%|r", onYou, color(p), p))
+      else
+        tt:AddLine("|cff7a715f   (you have " .. onYou .. "|cff7a715f on right now)|r")
+      end
     end
   else
     tt:AddLine("|cff999999(empty slot)|r")
@@ -6110,6 +6119,22 @@ do
     return { entries = entries, pct = total, profKey = key, D = D, alt = {} }
   end
 
+  -- the hovered item against what is in `slot` right now, in %: the number the toast shows
+  -- if you equip it. nil when it can't be said for this item alone (one hand of a pair
+  -- while a two-hander is on) or an item isn't loaded yet.
+  function Sets.VsWorn(link, slot, prof)
+    local old, cur = Equip.Read(), {}
+    for s, l in pairs(old) do cur[s] = l end
+    cur[slot] = link
+    local slots = { slot }
+    if slot == 16 or slot == 17 then
+      if weaponKind(link) == "2h" then cur[17] = false; slots = { 16, 17 }
+      elseif weaponKind(old[16] or nil) == "2h" then return nil end
+    end
+    local rec = Equip.Score(old, cur, slots, prof.key, prof)
+    return rec and rec.pct or nil
+  end
+
   -- up to `max` stat-delta lines for one entry, e.g. "+12 Agility", biggest score
   -- contribution first. Zero deltas and conditional (_cond) stats never appear; an
   -- enchant-only change is the single line "Enchant".
@@ -6275,7 +6300,10 @@ do
       f.div:SetPoint("TOP", f.old, "BOTTOM", 0, -3)
     end
     f.stats = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    f.stats:SetPoint("TOP", f.delta, "BOTTOM", 0, -4)
+    -- whose score the big number is: the lines at the bottom name theirs, this one didn't
+    f.who = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.who:SetPoint("TOP", f.delta, "BOTTOM", 0, -2)
+    f.stats:SetPoint("TOP", f.who, "BOTTOM", 0, -4)
     f.alt = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     f.alt:SetPoint("TOP", f.stats, "BOTTOM", 0, -4)
     f:SetScript("OnUpdate", function(self, dt) Equip.Anim(self, dt) end)
@@ -6334,7 +6362,7 @@ do
     if rec.sample then
       f.title:SetText(rec.newLink or ""); f.repl:SetText(rec.newLink and "replaces" or ""); f.old:SetText(rec.oldLink or "")
       f.delta:SetText("|cff9d9d9dDrag to move|r")
-      f.stats:SetText(""); f.alt:SetText("")
+      f.who:SetText(""); f.stats:SetText(""); f.alt:SetText("")
       f:SetHeight((rec.newLink and 100 or 56) + (Equip.pad or 0))
     else
     local e = rec.entries[1]
@@ -6343,6 +6371,8 @@ do
     f.old:SetText(nameOf(e.oldLink) .. (#rec.entries > 1 and string.format(" (+%d more)", #rec.entries - 1) or ""))
     f.pct = rec.pct
     Equip.DeltaText(f, rec.pct)
+    local mine = PROFILES[rec.profKey]
+    f.who:SetText(mine and ("on your " .. mine.name .. " profile") or "")
     local sl = {}
     for _, l in ipairs(Equip.StatLines(e, 5)) do sl[#sl + 1] = l end
     f.stats:SetText(table.concat(sl, "\n"))
@@ -6352,7 +6382,7 @@ do
       al[#al + 1] = ((pr and pr.name) or a.profKey) .. ": |c" .. pctColor(a.pct) .. pctText(a.pct) .. "|r"
     end
     f.alt:SetText(table.concat(al, "\n"))
-    f:SetHeight(104 + (Equip.pad or 0) + 14 * #sl + 14 * #al)
+    f:SetHeight(104 + (mine and 14 or 0) + (Equip.pad or 0) + 14 * #sl + 14 * #al)
     end
     Equip.ApplyLock()
     Equip.Place()
