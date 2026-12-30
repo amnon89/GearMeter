@@ -40,20 +40,20 @@ PROFILES.protpaladin = {
     rfLevel = 16,      -- Righteous Fury learned (classic trainer level). guess
     speed = 2.7,       -- main-hand swing, sec (a one-hander tank weapon). guess
     -- Seal of Fury: 35 Holy a swing at 58 (rank 7, ForeverDB), 10% of spell damage (SixtySim). sourced
-    seal = { base = 0.6, coef = 0.1 },
+    seal = { base = 0.49, coef = 0.082 },   -- -18% Dec 7, 2026
     -- Holy Strike: 50% weapon damage + 81-105 Holy at 60 (ForeverDB), ~0.21 of spell damage
     -- (SixtySim: 0.429 through its 50% share), 10 sec cooldown, Shieldsworn -4 sec. The
     -- whole strike counts as Holy (guess: the client calls it a Holy attack). sourced, school guess
     strike = { wpn = 0.5, norm = 2.4, base = 1.55, coef = 0.21, cd = 10, level = 4, cost = 0 },
     -- Holy Shield: +30% block, 4 charges, 10 sec; 221 Holy per block at 60 (MythicSim, rank 4)
     -- with 20% more threat; 240 mana. Spell damage share 0.05 a proc (classic's; guess)
-    shield = { base = 3.68, coef = 0.05, charges = 4, cd = 10, block = 0.30, threat = 1.2, cost = 4.0 },
+    shield = { base = 3.02, coef = 0.041, charges = 4, cd = 10, block = 0.30, threat = 1.2, cost = 4.0 },
     -- Consecration: 8 sec, 0.042 spell damage a tick x 8 (SixtySim); 384 over 8 sec at 60 and
     -- 565 mana (classic rank 5; guess), hits up to 4 targets
     cons = { base = 6.4, coef = 0.336, dur = 8, cost = 9.4, level = 20, targets = 4 },
     -- Judgement: 0.429 of spell damage (SixtySim), 10 sec, -1 sec a rank of Improved
     -- Judgement; base 120 at 60 and its mana are guesses. Swift Judgement: one more a minute
-    judge = { base = 2.0, coef = 0.429, cd = 10, level = 4, cost = 1.3 },
+    judge = { base = 1.64, coef = 0.352, cd = 10, level = 4, cost = 1.3 },
     reck = 0.08,       -- Reckoning: 8% a rank chance of an extra swing per block (40% at 5/5, ForeverDB). sourced
     ssMana = 0.02,     -- Shield Specialization: 2% of max mana a rank per block, once per 3 sec (ForeverDB). sourced
     ssICD = 3,

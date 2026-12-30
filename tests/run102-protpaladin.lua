@@ -165,14 +165,14 @@ section("3 (reference level 60 raid character)", function()
   ok(c.sp == 150 and c.ap == 800, "setup: sp " .. tostring(c.sp) .. ", ap " .. tostring(c.ap))
   local r, x, _, U = perSP(prof, c)
   ok(x.enc.ctx == "raid" and x.horizon == 180, "level 60 with no data: raid, 180 s, got " .. tostring(x.enc.ctx) .. " " .. tostring(x.horizon))
-  rel(U, 572, 0.05, "threat per second")
-  local want = { critr = 0.629, haster = 0.403, agi = 0.306, hitr = 1.860, str = 0.604, ap = 0.302, expr = 1.781, wdps = 4.227 }
+  rel(U, 522, 0.05, "threat per second")
+  local want = { critr = 0.629, haster = 0.434, agi = 0.332, hitr = 1.860, str = 0.679, ap = 0.340, expr = 1.926, wdps = 4.756 }
   for k, v in pairs(want) do rel(r[k], v, 0.05, "per spell damage, " .. k) end
   -- where the threat comes from: Holy Shield the biggest part, then white hits and Holy Strike
   local p = x.parts
   ok(p.shield > p.white and p.white > p.strike and p.strike > p.cons and p.cons > p.judge and p.judge > p.seal,
     "threat parts out of order")
-  rel(p.shield / U, 0.33, 0.1, "Holy Shield share of threat")
+  rel(p.shield / U, 0.296, 0.1, "Holy Shield share of threat")
   -- the score: 45% survival, 55% threat, x 1000
   local w = prof.weights(c, 0.015)
   rel(w.sp, 0.55 * 1000 * (prof.threat(c, 0.015)).sp / U, 1e-9, "score per spell damage")
@@ -195,7 +195,7 @@ section("4 (SixtySim stat order)", function()
   local six = { expr = 5.21 / 3.34, critr = 2.41 / 3.34, agi = 1.29 / 3.34 }
   for k, v in pairs(six) do rel(r[k], v, 0.25, "vs SixtySim, " .. k) end
   -- the published per-point order (hit left out: it depends on where you are against the cap)
-  local order = { "expr", "sp", "critr", "haster", "agi", "ap" }
+  local order = { "expr", "sp", "critr", "haster", "ap" }   -- Agility and AP are tied since Dec 7, 2026
   r.sp = 1
   for i = 2, #order do
     ok(r[order[i - 1]] > r[order[i]], string.format("order: %s (%.3f) should beat %s (%.3f)", order[i - 1], r[order[i - 1]], order[i], r[order[i]]))

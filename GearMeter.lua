@@ -2629,10 +2629,10 @@ local INFO = {
   holypaladin = {
     talents = {
       { "Holy Power", 5, "crit heals for 225% instead of 150% at 5/5: crit is one of your best stats per point" },
-      { "Illumination", 5, "crit Holy Light, Flash of Light and Holy Shock return half their base cost: crit also saves mana" },
+      { "Illumination", 5, "crit Holy Light, Flash of Light and Holy Shock return 70% of their base cost: crit also saves mana" },
       { "Infusion of Light", 2, "Flash of Light and Holy Shock crits make the next Holy Light 1 sec faster" },
       { "Boundless Light", 2, "+30% crit on Holy Shock heals away from your Oath target, so crit adds less to Holy Shock" },
-      { "Oath of Light", 1, "adds 400 to Holy Light, 115 to Flash of Light, 230 to Holy Shock on your tank at 60: a bigger base, so healing power adds a little less in %" },
+      { "Oath of Light", 1, "adds 400 to Holy Light, 350 to Flash of Light, 600 to Holy Shock on your tank at 60: a bigger base, so healing power adds a little less in %" },
       { "Healing Light", 3, "+12% Holy Light, Flash of Light, Holy Shock; multiplies, so it barely changes what stats are worth" },
       { "Reverence", 2, "30% of your Spirit regen keeps running while you cast: without it Spirit is worth little in a fight" },
       { "Divine Intellect", 5, "+10% Intellect (Protection tier 1)" },
