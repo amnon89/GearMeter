@@ -1233,10 +1233,12 @@ local function GetChar(prof, gear)
   -- stats that items state outright; see the note in CharFor for what is left alone.
   if gear then
     local d = { sp = 0, heal = 0, armor = 0, sta = 0, ap = 0, str = 0, agi = 0, int = 0, critp = 0, critr = 0 }
+    c.gearSame = true   -- wearing the set: nothing to warn about
     for _, sl in ipairs(SLOT_IDS) do
       local a2 = Sets.Link(sl, gear)
       local b2 = GetInventoryItemLink("player", sl)
       if a2 ~= b2 then
+        c.gearSame = false
         local A2 = (a2 and ParseItem(a2)) or {}
         local B2 = (b2 and ParseItem(b2)) or {}
         for k in pairs(d) do d[k] = d[k] + ((A2[k] or 0) - (B2[k] or 0)) end
@@ -3508,7 +3510,7 @@ do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see doc
     if c.setUnread then
       t[#t + 1] = string.format("|cffff8080Your '%s' set isn't loaded|r %s(in the bank, most likely), so these are the stats you have on. Visit the bank once and it will use the set.|r", c.setUnread, GRAY)
     end
-    if c.setName then
+    if c.setName and (not c.gearSame or c.setMissing) then
       -- prominent on purpose: swapping worn pieces does not move these numbers, which looks like a bug
       t[#t + 1] = string.format("|cffffd100These numbers are your '%s' equipment set, not the gear you have on.|r %sSwapping pieces here won't change them until you save the swap into that set (or change which set this profile uses: /gm gearset, or the Settings tab).|r", c.setName, GRAY)
       if c.setMissing then
@@ -4433,7 +4435,7 @@ do
     local order, segs = {}, {}
     for g, d in pairs(groups) do order[#order + 1] = { g, d } end
     table.sort(order, function(a, b) return a[2] > b[2] end)
-    local gcol = { ["White hits"] = COL.gold, ["Weapon attacks"] = COL.orange, Pet = COL.teal, ["Totems and guardians"] = "b08a5a", Other = COL.gray }
+    local gcol = { ["White hits"] = COL.gold, ["Weapon attacks"] = COL.red, Pet = COL.teal, ["Totems and guardians"] = "b08a5a", Other = COL.gray }
     for _, g in ipairs(order) do
       local col = gcol[g[1]] or SCHOOL_COL[(g[1]:gsub(" spells", ""))] or COL.blue
       segs[#segs + 1] = string.format("%s:%.4f:%s", g[1], g[2] / total, col)
@@ -4473,8 +4475,11 @@ do
     if a then
       t[#t + 1] = H("What actually hit you")
       t[#t + 1] = string.format("%d incoming attacks, %.1f per fight.", a.swings, a.perFight)
-      t[#t + 1] = string.format("@@chips~dodged=%d (%.1f%%);parried=%d (%.1f%%);blocked=%d;they missed=%d;landed=%d",
-        a.dodge, a.dodgePct, a.parry, a.parryPct, a.block, a.miss, a.hit)
+      -- shield classes keep the box at 0; anyone else only if something was blocked
+      local _, class = UnitClass("player")
+      local shield = class == "WARRIOR" or class == "PALADIN" or class == "SHAMAN"
+      t[#t + 1] = string.format("@@chips~dodged=%d (%.1f%%);parried=%d (%.1f%%)%s;they missed=%d;landed=%d",
+        a.dodge, a.dodgePct, a.parry, a.parryPct, (shield or a.block > 0) and (";blocked=" .. a.block) or "", a.miss, a.hit)
       local sheet = (c and c.dodge or 0) + (c and c.parry or 0)
       if sheet > 0 then
         t[#t + 1] = string.format("%sYour character sheet says %.1f%% dodge + parry; you actually avoided %.1f%%.|r",
@@ -4494,8 +4499,11 @@ do
     t[#t + 1] = H("Your own hits (solo only)")
     if landed > 0 then
       local avoided = (o.missed or 0) + (o.dodged or 0) + (o.parried or 0)
-      t[#t + 1] = string.format("@@chips~swings=%d;crit=%.1f%%;biggest hit=%d;biggest crit=%d;avoided=%d",
-        landed + avoided, (o.crit or 0) / landed * 100, o.max or 0, o.maxCrit or 0, avoided)
+      -- amounts are secret in combat, so there may be no biggest to show: no box rather than "0"
+      local big = (o.max and string.format(";biggest hit=%d", o.max) or "")
+        .. (o.maxCrit and string.format(";biggest crit=%d", o.maxCrit) or "")
+      t[#t + 1] = string.format("@@chips~swings=%d;crit=%.1f%%%s;avoided=%d",
+        landed + avoided, (o.crit or 0) / landed * 100, big, avoided)
     else
       t[#t + 1] = "Nothing counted yet."
     end
@@ -4630,13 +4638,16 @@ local function Widget(kind, args, y)
     -- legend: color square + label, wrapping to a new row when needed
     local lx, ly = 4, y - 22
     for _, sg in ipairs(segs) do
-      local l = NewFS()
-      l:SetText(string.format("%s %d%%", sg[1], math.floor(sg[2] / total * 100 + 0.5)))
-      local lw = l:GetStringWidth() or 60
-      if lx > 4 and lx + 14 + lw > WIDTH then lx, ly = 4, ly - 18 end
-      NewTex(sg[3], "ARTWORK", lx, ly - 3, 9, 9)
-      l:SetPoint("TOPLEFT", lx + 14, ly)
-      lx = lx + 14 + lw + 22
+      local pct = math.floor(sg[2] / total * 100 + 0.5)
+      if pct > 0 then   -- a "0%" entry says nothing
+        local l = NewFS()
+        l:SetText(string.format("%s %d%%", sg[1], pct))
+        local lw = l:GetStringWidth() or 60
+        if lx > 4 and lx + 14 + lw > WIDTH then lx, ly = 4, ly - 18 end
+        NewTex(sg[3], "ARTWORK", lx, ly - 3, 9, 9)
+        l:SetPoint("TOPLEFT", lx + 14, ly)
+        lx = lx + 14 + lw + 22
+      end
     end
     return ly - 22
   elseif kind == "dot" then

@@ -95,4 +95,13 @@ c3.setName = "Raid"
 local t3 = A.TabCharacter(k3, p3, false, c3, D3, h3, e3, {}, w3)
 ok(t3:find("|cffffd100These numbers are your 'Raid' equipment set, not the gear you have on", 1, true), "set note not prominent")
 ok(t3:find("/gm gearset", 1, true), "set note does not say how to change it")
+-- wearing that set: no note
+local worn = {}
+for s = 1, 18 do worn[s] = GetInventoryItemLink("player", s) end
+local c4 = A.GetChar(p3, worn); local w4, D4 = A.Weights(k3, p3, c4)
+c4.setName = "Raid"
+ok(not A.TabCharacter(k3, p3, false, c4, D4, h3, e3, {}, w4):find("not the gear you have on", 1, true), "set note shown while wearing the set")
+worn[1] = "|Hitem:999999:0|h[other]|h"
+local c5 = A.GetChar(p3, worn); c5.setName = "Raid"
+ok(A.TabCharacter(k3, p3, false, c5, D4, h3, e3, {}, w4):find("not the gear you have on", 1, true), "set note missing when a piece differs")
 print("run172 OK")
