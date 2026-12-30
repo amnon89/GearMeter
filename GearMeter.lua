@@ -160,6 +160,105 @@ do -- scoped: only ParseItem reads these (main chunk's 200-local cap, see docs/e
     { "^%+(%d+) Spell Penetration",                    "pierce" },
   }
 
+  -- reads one stat line into st; returns how many stats it kept
+  local function ReadStat(t, st)
+    local kept = 0
+    local armor = t:match("^(%d+) Armor$")
+    local blockBase = t:match("^(%d+) Block$")
+    local sign, val, name = t:match("^([%+%-])(%d+) (%a+)$")
+    if armor then
+      st.armor = (st.armor or 0) + tonumber(armor)
+    elseif blockBase then
+      st.blockv = (st.blockv or 0) + tonumber(blockBase)
+    elseif sign and PRIMARY[name] then
+      local v = tonumber(val) * (sign == "-" and -1 or 1)
+      st[PRIMARY[name]] = (st[PRIMARY[name]] or 0) + v
+    else
+      local line = t:gsub("^Equip: ", "")
+      -- A bonus that only applies in some situation (against a creature type,
+      -- in a zone, while fighting something) is real, but not true on every
+      -- pull: "+30 Attack Power against Beasts", "+10 Spell Power against
+      -- Undead", "+5 Agility while in Westfall". Strip the qualifier clause
+      -- first and parse what's left exactly as usual; whatever stat it
+      -- resolves to then lands in st._cond (disclosed, never scored) instead
+      -- of the plain stat, no matter which stat it is.
+      local cond, bare = nil, line
+      for _, pat in ipairs(COND_SUFFIX) do
+        local c = line:match(pat)
+        if c then cond, bare = c, (line:gsub(pat, "")); break end
+      end
+      local function Keep(k, v)
+        kept = kept + 1
+        if cond then
+          st._cond = st._cond or {}
+          st._cond[#st._cond + 1] = { key = k, amt = v, text = cond }
+        else
+          st[k] = (st[k] or 0) + v
+        end
+      end
+      -- a bare primary stat ("+5 Agility") once "Equip: " and any qualifier
+      -- clause are stripped; an unconditional one never reaches here (it
+      -- already matched the anchored check above on the raw line)
+      local bSign, bVal, bName = bare:match("^([%+%-])(%d+) (%a+)$")
+      -- Spell power comes in three shapes. A caster wants the damage number, a
+      -- healer the healing one, and some items carry both at different values.
+      local hBoth, dBoth = bare:match("healing done by up to (%d+) and damage done by up to (%d+)")
+      local spBoth = not hBoth and bare:match("damage and healing done by.-by up to (%d+)")
+      local healOnly = not hBoth and not spBoth and bare:match("^Increases healing done by up to (%d+)")
+      -- "hit with ranged weapons" (Sash of the Grand Hunt) does nothing for anyone but
+      -- a Hunter; keeping nothing lists the line as not counted
+      local rangedOnly = bare:match("with [Rr]anged [WwAa]") and not bare:match("[Mm]elee")
+        and select(2, UnitClass("player")) ~= "HUNTER"
+      if rangedOnly then
+        -- not scored
+      elseif bSign and PRIMARY[bName] then
+        Keep(PRIMARY[bName], tonumber(bVal) * (bSign == "-" and -1 or 1))
+      elseif hBoth then
+        Keep("heal", tonumber(hBoth))
+        Keep("sp", tonumber(dBoth))
+      elseif spBoth then
+        Keep("sp", tonumber(spBoth))
+        Keep("heal", tonumber(spBoth))
+      elseif healOnly then
+        Keep("heal", tonumber(healOnly))
+      else
+      for _, p in ipairs(PATTERNS) do
+        local a, b = bare:match(p[1])
+        if a then
+          if p[2] == "school" then
+            -- "damage done by Frost spells" is one school; "damage done by magical
+            -- spells" is every school, and keying that as sp_magical would invent a
+            -- school no profile weights, scoring the item's spell power at zero.
+            if SCHOOL_WORD[a] then
+              Keep("sp_" .. a, tonumber(b))
+            else
+              Keep("sp", tonumber(b))
+            end
+          else
+            Keep(p[2], tonumber(a))
+            -- "Spell Power" is one stat for both; a healer needs it counted as healing too
+            if p[3] then Keep(p[3], tonumber(a)) end
+          end
+          break
+        end
+      end
+      end
+    end
+    return kept
+  end
+
+  -- what a set bonus adds, in the same stat keys as an item; nil if it is a proc,
+  -- situational, or anything else the score can't read
+  local function SetStats(text)
+    if text:match("[Cc]hance on") or text:match(" a chance ") or text:match("for %d+ sec") or text:match("^When ") then return nil end
+    -- a bonus to one spell ("crit chance of your Lightning Shield") is not a character stat
+    if text:match("^Your ") or text:match(" of your %u") then return nil end
+    local out = {}
+    ReadStat(text, out)
+    out._cond = nil
+    return next(out) and out or nil
+  end
+
   local cache = {}
   function ParseItem(link)
     local key = ItemStringNoEnchant(link)
@@ -185,18 +284,19 @@ do -- scoped: only ParseItem reads these (main chunk's 200-local cap, see docs/e
 
     -- st._unscored: the item's special lines (Equip:, Use:, Chance on hit:) that add
     -- nothing to the score, verbatim, for the breakdown panel to list (#147)
-    local st, raw, unscored, kept = {}, {}, {}, 0
+    local st, raw, unscored = {}, {}, {}
     for _, t in ipairs(texts) do
       if t and t ~= "" then
         -- thousands separators: "1,200 Armor" is 1200 (digit groups only, so "5, 10" is left alone)
         local prev
         repeat prev = t; t = t:gsub("(%d),(%d%d%d)", "%1%2") until t == prev
         if t:match("^Unique") then st._unique = true end
+        local setName, have = t:match("^(.-) %((%d+)/%d+%)$")
+        if setName then st._set = { name = setName, have = tonumber(have), lines = {} } end
         raw[#raw + 1] = t
         local dps = t:match("%(([%d%.]+) damage per second%)")
         local req = t:match("^Requires Level (%d+)")
         local classes = t:match("^Classes: (.+)$")
-        local keptBefore = kept
         if req then
           st._req = tonumber(req)
         elseif classes then
@@ -207,93 +307,23 @@ do -- scoped: only ParseItem reads these (main chunk's 200-local cap, see docs/e
           -- set bonuses and on-use effects are ignored (before the proc check: a set
           -- bonus that says "Chance on hit" is not the item's own effect)
           if t:match("^Use:") then unscored[#unscored + 1] = t end
+          local n, text = t:match("^%((%d+)%) Set: (.+)$")
+          if not text then text = t:match("^Set: (.+)$") end
+          if text and st._set then
+            n = tonumber(n)
+            st._set.lines[#st._set.lines + 1] = { n = n, text = text, stats = SetStats(text) }
+            -- a bonus you already have loses its "(2)" in the tooltip: remember the number
+            if n and DB then
+              DB.setAt = DB.setAt or {}
+              DB.setAt[st._set.name] = DB.setAt[st._set.name] or {}
+              DB.setAt[st._set.name][text] = n
+            end
+          end
         elseif t:match("[Cc]hance on hit") or t:match("[Cc]hance on [%a ]*strike") or t:match("^Equip: When ") then
           st._proc = true -- chance-on-hit effects are not counted
           unscored[#unscored + 1] = t
         else
-          local armor = t:match("^(%d+) Armor$")
-          local blockBase = t:match("^(%d+) Block$")
-          local sign, val, name = t:match("^([%+%-])(%d+) (%a+)$")
-          if armor then
-            st.armor = (st.armor or 0) + tonumber(armor)
-          elseif blockBase then
-            st.blockv = (st.blockv or 0) + tonumber(blockBase)
-          elseif sign and PRIMARY[name] then
-            local v = tonumber(val) * (sign == "-" and -1 or 1)
-            st[PRIMARY[name]] = (st[PRIMARY[name]] or 0) + v
-          else
-            local line = t:gsub("^Equip: ", "")
-            -- A bonus that only applies in some situation (against a creature type,
-            -- in a zone, while fighting something) is real, but not true on every
-            -- pull: "+30 Attack Power against Beasts", "+10 Spell Power against
-            -- Undead", "+5 Agility while in Westfall". Strip the qualifier clause
-            -- first and parse what's left exactly as usual; whatever stat it
-            -- resolves to then lands in st._cond (disclosed, never scored) instead
-            -- of the plain stat, no matter which stat it is.
-            local cond, bare = nil, line
-            for _, pat in ipairs(COND_SUFFIX) do
-              local c = line:match(pat)
-              if c then cond, bare = c, (line:gsub(pat, "")); break end
-            end
-            local function Keep(k, v)
-              kept = kept + 1
-              if cond then
-                st._cond = st._cond or {}
-                st._cond[#st._cond + 1] = { key = k, amt = v, text = cond }
-              else
-                st[k] = (st[k] or 0) + v
-              end
-            end
-            -- a bare primary stat ("+5 Agility") once "Equip: " and any qualifier
-            -- clause are stripped; an unconditional one never reaches here (it
-            -- already matched the anchored check above on the raw line)
-            local bSign, bVal, bName = bare:match("^([%+%-])(%d+) (%a+)$")
-            -- Spell power comes in three shapes. A caster wants the damage number, a
-            -- healer the healing one, and some items carry both at different values.
-            local hBoth, dBoth = bare:match("healing done by up to (%d+) and damage done by up to (%d+)")
-            local spBoth = not hBoth and bare:match("damage and healing done by.-by up to (%d+)")
-            local healOnly = not hBoth and not spBoth and bare:match("^Increases healing done by up to (%d+)")
-            -- "hit with ranged weapons" (Sash of the Grand Hunt) does nothing for anyone but
-            -- a Hunter; keeping nothing lists the line as not counted
-            local rangedOnly = bare:match("with [Rr]anged [WwAa]") and not bare:match("[Mm]elee")
-              and select(2, UnitClass("player")) ~= "HUNTER"
-            if rangedOnly then
-              -- not scored
-            elseif bSign and PRIMARY[bName] then
-              Keep(PRIMARY[bName], tonumber(bVal) * (bSign == "-" and -1 or 1))
-            elseif hBoth then
-              Keep("heal", tonumber(hBoth))
-              Keep("sp", tonumber(dBoth))
-            elseif spBoth then
-              Keep("sp", tonumber(spBoth))
-              Keep("heal", tonumber(spBoth))
-            elseif healOnly then
-              Keep("heal", tonumber(healOnly))
-            else
-            for _, p in ipairs(PATTERNS) do
-              local a, b = bare:match(p[1])
-              if a then
-                if p[2] == "school" then
-                  -- "damage done by Frost spells" is one school; "damage done by magical
-                  -- spells" is every school, and keying that as sp_magical would invent a
-                  -- school no profile weights, scoring the item's spell power at zero.
-                  if SCHOOL_WORD[a] then
-                    Keep("sp_" .. a, tonumber(b))
-                  else
-                    Keep("sp", tonumber(b))
-                  end
-                else
-                  Keep(p[2], tonumber(a))
-                  -- "Spell Power" is one stat for both; a healer needs it counted as healing too
-                  if p[3] then Keep(p[3], tonumber(a)) end
-                end
-                break
-              end
-            end
-            end
-            -- an Equip: line nothing above could read (movement speed, a resistance...)
-            if kept == keptBefore and t:match("^Equip:") then unscored[#unscored + 1] = t end
-          end
+          if ReadStat(t, st) == 0 and t:match("^Equip:") then unscored[#unscored + 1] = t end
         end
       end
     end
@@ -1143,6 +1173,87 @@ do
   function Sets.Link(slot, gear)
     return (gear and gear[slot]) or GetInventoryItemLink("player", slot)
   end
+
+  -- the piece count a bonus line needs, or nil if no tooltip has said yet
+  local function Threshold(set, line)
+    if line.n then return line.n end
+    local known = DB.setAt and DB.setAt[set.name]
+    if known and known[line.text] then return known[line.text] end
+    -- active lines carry no number; when there is one for every count from 2 to what
+    -- you wear, they can only be 2, 3, 4... in the order listed
+    local bare, mine = 0, nil
+    for _, l in ipairs(set.lines) do
+      if not l.n then bare = bare + 1; if l == line then mine = bare end end
+    end
+    if bare == set.have - 1 then return mine + 1 end
+  end
+
+  -- pieces of each set in a layout ({[slot] = link}); two copies of one item count once
+  local function Count(layout)
+    local n, sets, seen = {}, {}, {}
+    for slot = 1, 19 do
+      local link = layout[slot]
+      local st = link and ParseItem(link)
+      local set = st and st._set
+      local id = set and (link:match("item:(%d+)") or link)
+      if set and not seen[id] then
+        seen[id] = true
+        n[set.name] = (n[set.name] or 0) + 1
+        sets[set.name] = set
+      end
+    end
+    return n, sets
+  end
+
+  -- the context's gear with some slots changed (false = emptied)
+  function Sets.Layout(gear, changes)
+    local t = {}
+    for slot = 1, 19 do
+      local link = changes[slot]
+      if link == nil then link = Sets.Link(slot, gear) end
+      t[slot] = link or nil
+    end
+    return t
+  end
+
+  -- stats gained and lost, and a note per bonus that switches on or off
+  function Sets.Delta(before, after)
+    local gain, loss, notes = {}, {}, {}
+    local nb, sb = Count(before)
+    local na, sa = Count(after)
+    local names = {}
+    for name in pairs(sb) do names[#names + 1] = name end
+    for name in pairs(sa) do if not sb[name] then names[#names + 1] = name end end
+    table.sort(names)
+    for _, name in ipairs(names) do
+      local set = sb[name] or sa[name]
+      local b, a = nb[name] or 0, na[name] or 0
+      for _, line in ipairs(set.lines) do
+        local need = Threshold(set, line)
+        if need then
+          if (b >= need) ~= (a >= need) then
+            local to = a >= need and gain or loss
+            for k, v in pairs(line.stats or {}) do
+              if type(v) == "number" then to[k] = (to[k] or 0) + v end
+            end
+            notes[#notes + 1] = { gain = a >= need, name = name, n = need, text = line.text, counted = line.stats ~= nil }
+          end
+        elseif a ~= b then
+          notes[#notes + 1] = { unknown = true, name = name, text = line.text }
+        end
+      end
+    end
+    return gain, loss, notes
+  end
+
+  -- an item's stats with a set bonus's added, leaving the parsed (cached) table alone
+  function Sets.Plus(st, add)
+    if not next(add) then return st end
+    local t = {}
+    for k, v in pairs(st) do t[k] = v end
+    for k, v in pairs(add) do t[k] = (t[k] or 0) + v end
+    return t
+  end
 end
 
 local function GetChar(prof, gear)
@@ -1655,7 +1766,9 @@ bd.GMPlace = function()
     if not (l and b) then return end
     local r = f.GetRight and f:GetRight() or nil
     local t = f.GetTop and f:GetTop() or nil
-    return l, b, r, t
+    -- each frame reports in its own scale: bring all into the panel's
+    local k = (f.GetEffectiveScale and f:GetEffectiveScale() or 1) / (bd.GetEffectiveScale and bd:GetEffectiveScale() or 1)
+    return l * k, b * k, r and r * k, t and t * k
   end
   local left, bottom, right, top, minLeft
   local l, b, r, t = geo(bdOwner)
@@ -1663,8 +1776,6 @@ bd.GMPlace = function()
   left, bottom, right, top = l, b, r, t
   minLeft = l
   local ownLeft, ownRight = left, right
-  local bw = bd.GetWidth and bd:GetWidth() or 0
-  local bdRight = bw > 0 and left + bw or ownRight
   for _, n in ipairs({ "ShoppingTooltip1", "ShoppingTooltip2", "ShoppingTooltip3" }) do
     l, b, r, t = geo(_G[n])
     if l then
@@ -1673,7 +1784,7 @@ bd.GMPlace = function()
       if t then top = math.max(top or t, t) end
       -- only a comparison tooltip in the panel's own column pushes it further down;
       -- a tall one off to the side left a gap under the item
-      if not (r and bdRight) or (l < bdRight and r > ownLeft) then bottom = math.min(bottom, b) end
+      if not r or (l < ownRight - 1 and r > ownLeft + 1) then bottom = math.min(bottom, b) end
     end
   end
   local h = bd.GetHeight and bd:GetHeight() or 0
@@ -1760,7 +1871,10 @@ bd.GMTick = function()
   local show = bdOwner and bdRows and bdOwner:IsShown() and IsShiftKeyDown()
   if show then
     if not bdBuilt then BuildBreakdown(); bdBuilt = true
-    elseif bdOwner.GetWidth and bdOwner:GetWidth() ~= bd.gmWidth then bd.GMSync(); bd.GMPlace() end
+    else
+      if bdOwner.GetWidth and bdOwner:GetWidth() ~= bd.gmWidth then bd.GMSync() end
+      bd.GMPlace()   -- the game's comparison tooltips can show or move after the panel was built
+    end
   elseif bd:IsShown() then
     bd:Hide(); bdBuilt = false
   end
@@ -1996,6 +2110,7 @@ local function CompareItem(link, forceKey)
   local gear = c.gear
 
   local best, bestParts, bestWornParts, bestWornLink, bestWorn, bestSlot, bestOnYou, bestC
+  local descCand, setNotes
   local candKey = ItemStringNoEnchant(link)
   -- a ring, trinket or one-hander that is the set's item for one slot only ever replaces
   -- what is in that slot: in the other one the set already counts it
@@ -2023,8 +2138,12 @@ local function CompareItem(link, forceKey)
         defense = (c.defense or 0) - ItemDef(cand) + ItemDef(worn),
       }, { __index = c })
     end
-    local vNew, pNew = ItemValue(cand, worn, cs, w, prof, slot, hitCap, expCap)
-    local vOld, pOld = ItemValue(worn, worn, cs, w, prof, slot, hitCap, expCap)
+    local changes = { [slot] = link }
+    if slot == 16 and WEAPON_KIND[equipLoc] == "2h" then changes[17] = false end
+    local gain, loss, notes = Sets.Delta(Sets.Layout(gear, { [slot] = wornLink or false }), Sets.Layout(gear, changes))
+    local newSt, oldSt = Sets.Plus(cand, gain), Sets.Plus(worn, loss)
+    local vNew, pNew = ItemValue(newSt, oldSt, cs, w, prof, slot, hitCap, expCap)
+    local vOld, pOld = ItemValue(oldSt, oldSt, cs, w, prof, slot, hitCap, expCap)
     if slot == 16 and WEAPON_KIND[equipLoc] == "2h" then -- 2H replaces both hands
       local oh = Sets.Link(17, gear)
       local ohSt = oh and ParseItem(oh)
@@ -2036,14 +2155,15 @@ local function CompareItem(link, forceKey)
     end
     local d = vNew - vOld
     if not best or d > best then
-      best, bestParts, bestWornParts, bestWornLink, bestWorn, bestSlot, bestOnYou, bestC = d, pNew, pOld, wornLink, worn, slot, onYou, cs
+      best, bestParts, bestWornParts, bestWornLink, bestWorn, bestSlot, bestOnYou, bestC = d, pNew, pOld, wornLink, oldSt, slot, onYou, cs
+      descCand, setNotes = newSt, notes
     end
   end
   -- Layout comparison. Taking a one-hander or an off-hand while a two-hander is in your
   -- hands costs you that two-hander and leaves the other hand to fill, which judging one
   -- slot at a time misses entirely: an off-hand scored against an empty slot 17 looks
   -- free. Price the whole layout instead, and find the partner the other hand needs.
-  local pairInfo, descCand
+  local pairInfo
   local kind = WEAPON_KIND[equipLoc]
   if kind and kind ~= "2h" and prof.weapons ~= "hunter" then
     local mhLink, ohLink = Sets.Link(16, gear), Sets.Link(17, gear)
@@ -2052,36 +2172,44 @@ local function CompareItem(link, forceKey)
     if twoHanded then
       local want = (kind == "oh") and "mh" or "oh"
       local oldC = Pair.Stats(mhSt, ohLink and ParseItem(ohLink))
-      local vOld, pOldL = ItemValue(oldC, oldC, c, w, prof, 16, hitCap, expCap)
-      local bestP, bestPLink, bestPWhere, bestPParts, bestPStats
+      -- one layout against the two-hander, set bonuses included
+      local function price(newSt, mh, oh)
+        local gain, loss, notes = Sets.Delta(Sets.Layout(gear, { [16] = mhLink, [17] = ohLink or false }),
+          Sets.Layout(gear, { [16] = mh or false, [17] = oh or false }))
+        local n, o = Sets.Plus(newSt, gain), Sets.Plus(oldC, loss)
+        local vN, pN = ItemValue(n, o, c, w, prof, 16, hitCap, expCap)
+        local vO, pO = ItemValue(o, o, c, w, prof, 16, hitCap, expCap)
+        return { d = vN - vO, parts = pN, oldParts = pO, new = n, old = o, notes = notes }
+      end
+      local bestP, bestPLink, bestPWhere
       for _, e in ipairs(Pair.Pool(want, prof)) do
         local st = ParseItem(e.link)
         if st then
           local mh = (want == "mh") and st or cand
           local oh = (want == "mh") and cand or st
-          local newC = Pair.Stats(mh, oh)
-          local vN, pN = ItemValue(newC, oldC, c, w, prof, 16, hitCap, expCap)
-          if not bestP or (vN - vOld) > bestP then
-            bestP, bestPLink, bestPWhere, bestPParts, bestPStats = vN - vOld, e.link, e.where, pN, newC
-          end
+          local r = price(Pair.Stats(mh, oh), (want == "mh") and e.link or link, (want == "mh") and link or e.link)
+          if not bestP or r.d > bestP.d then bestP, bestPLink, bestPWhere = r, e.link, e.where end
         end
       end
       -- The hovered item with the other hand left bare. This is a real layout but almost
       -- never the one anyone would choose: for an off-hand it means walking around with
       -- no weapon. It is the fallback only when nothing can partner the item.
       local aloneNew = Pair.Stats((kind == "oh") and nil or cand, (kind == "oh") and cand or nil)
-      local aN, aParts = ItemValue(aloneNew, oldC, c, w, prof, 16, hitCap, expCap)
-      best, bestParts, bestWornParts, bestWornLink, bestWorn, bestOnYou, bestC = aN - vOld, aParts, pOldL, mhLink, mhSt, nil, c
+      local alone = price(aloneNew, (kind ~= "oh") and link or nil, (kind == "oh") and link or nil)
+      local function take(r)
+        best, bestParts, bestWornParts, descCand, bestWorn, setNotes = r.d, r.parts, r.oldParts, r.new, r.old, r.notes
+      end
+      take(alone)
+      bestWornLink, bestOnYou, bestC = mhLink, nil, c
       -- the breakdown lines describe the whole layout against the whole layout; comparing
       -- the hovered item alone would label a -8.4 weapon DPS change as -23.7
-      descCand, bestWorn = aloneNew, oldC
       -- Score the realistic layout, win or lose: quoting the bare-handed number when a
       -- partner is sitting in your bags overstates the loss. The partner is always named
       -- below, loudly when it wins and quietly when it does not, so the figure is never
       -- one that silently assumes a swap you were not told about.
-      if bestP and bestP > best then
-        best, bestParts, descCand = bestP, bestPParts, bestPStats
-        pairInfo = { link = bestPLink, where = bestPWhere, want = want, replaces = mhLink, wins = bestP > 0 }
+      if bestP and bestP.d > best then
+        take(bestP)
+        pairInfo = { link = bestPLink, where = bestPWhere, want = want, replaces = mhLink, wins = bestP.d > 0 }
       end
     end
   end
@@ -2093,7 +2221,7 @@ local function CompareItem(link, forceKey)
     -- "x% of your cap" lines match the number above them
     wornLink = bestWornLink, worn = bestWorn, cand = cand, c = bestC or c, prof = prof,
     wearNote = wearNote, tooLow = tooLow, slot = bestSlot, set = usedSet, pair = pairInfo,
-    descCand = descCand, onYou = bestOnYou,
+    descCand = descCand, onYou = bestOnYou, setNotes = setNotes,
   }
 end
 
@@ -2145,19 +2273,28 @@ local function AddCompare(tt, link)
   -- say WHERE the baseline came from. Without this the line reads "vs [Headbasher]"
   -- while you are visibly holding a staff, which looks like the addon comparing the
   -- wrong item rather than comparing against the set this profile is judged on.
+  local worn   -- the swap against the worn item, when the headline is against the set's
   if bestWornLink then
     tt:AddLine("|cff999999vs " .. bestWornLink
       .. ((r.onYou and "|cff7a715f  what you have on|r")
         or (r.set and ("|cff7a715f  your " .. r.set.name .. " set|r")) or "") .. "|r")
     local onYou = GetInventoryItemLink("player", r.slot or 0)
+    worn = nil
     if r.set and onYou and ItemStringNoEnchant(onYou) ~= ItemStringNoEnchant(bestWornLink) then
       -- the swap you would actually make, scored as the gear-swap toast scores it. Without the
       -- number the tooltip (against the set) and the toast (against what you wore) look like
       -- they disagree about the same two items.
-      local p = Sets.VsWorn and Sets.VsWorn(link, r.slot, prof)
+      local p, notes
+      if Sets.VsWorn then p, notes, worn = Sets.VsWorn(link, r.slot, prof) end
       if p then
         if math.abs(p) < 0.05 then p = 0 end
         tt:AddLine(string.format("|cff7a715f   vs %s|cff7a715f you have on now:|r %s%+.1f%%|r", onYou, color(p), p))
+        for _, n in ipairs(notes or {}) do
+          if not n.unknown then
+            tt:AddLine(string.format("|cff7a715f      %s %s (%d) set bonus%s|r", n.gain and "gains" or "loses", n.name, n.n,
+              n.counted and "" or " (not scored)"))
+          end
+        end
       else
         tt:AddLine("|cff7a715f   (you have " .. onYou .. "|cff7a715f on right now)|r")
       end
@@ -2182,6 +2319,14 @@ local function AddCompare(tt, link)
   if r.tooLow then tt:AddLine("|cff999999requires level " .. cand._req .. "|r") end
   if cand._proc then tt:AddLine("|cff999999this item's chance-on-hit effect is not counted|r") end
   if bestWorn and bestWorn._proc then tt:AddLine("|cff999999your current item's chance-on-hit effect is not counted|r") end
+  for _, n in ipairs(r.setNotes or {}) do
+    if n.unknown then
+      tt:AddLine("|cff999999" .. n.name .. " bonus not counted (pieces needed unknown): " .. n.text .. "|r", nil, nil, nil, true)
+    else
+      tt:AddLine(string.format("%s%s %s (%d) set bonus%s:|r |cff999999%s|r", n.gain and "|cff6fd17a" or "|cffe3725f",
+        n.gain and "gains" or "loses", n.name, n.n, n.counted and "" or ", not counted", n.text), nil, nil, nil, true)
+    end
+  end
   for _, e in ipairs(cand._cond or {}) do
     tt:AddLine("|cff999999+" .. e.amt .. " " .. (STAT_NAMES[e.key] or e.key) .. " " .. e.text .. " only, not counted|r")
   end
@@ -2191,12 +2336,15 @@ local function AddCompare(tt, link)
     end
   end
 
+  -- the breakdown is of the swap you would make: against what you wear when that isn't the set's item
+  local newParts, oldParts, newSt, oldSt = bestParts, bestWornParts, r.descCand or cand, bestWorn or {}
+  if worn then newParts, oldParts, newSt, oldSt = worn.parts, worn.oldParts, worn.newSt, worn.oldSt end
   local keys, rows = {}, {}
-  for k in pairs(bestParts) do keys[k] = true end
-  for k in pairs(bestWornParts) do keys[k] = true end
+  for k in pairs(newParts) do keys[k] = true end
+  for k in pairs(oldParts) do keys[k] = true end
   for k in pairs(keys) do
-    local d = (bestParts[k] or 0) - (bestWornParts[k] or 0)
-    if math.abs(d) >= 0.05 then rows[#rows + 1] = { k, d, Describe(k, r.descCand or cand, bestWorn or {}, c, prof) } end
+    local d = (newParts[k] or 0) - (oldParts[k] or 0)
+    if math.abs(d) >= 0.05 then rows[#rows + 1] = { k, d, Describe(k, newSt, oldSt, c, prof) } end
   end
   table.sort(rows, function(a, b) return math.abs(a[2]) > math.abs(b[2]) end)
   SetBreakdown(tt, rows, prof, link)
@@ -3159,7 +3307,10 @@ function Doll.Data()
     if link then
       local st = ParseItem(link)
       if st then
-        -- worth = what you'd lose with this slot empty (hit/expertise past the cap count 0)
+        -- worth = what you'd lose with this slot empty, set bonuses it switches off included
+        -- (hit/expertise past the cap count 0)
+        local _, lost = Sets.Delta(Sets.Layout(nil, {}), Sets.Layout(nil, { [slot] = false }))
+        st = Sets.Plus(st, lost)
         local c2 = setmetatable({ hitNow = c.hitNow - ItemHitPct(st, c.level), expNow = c.expNow - ItemExpPct(st, c.level) }, { __index = c })
         local v = ItemValue(st, {}, c2, w, prof, slot, hitCap, expCap)
         local weapon = slot == 16 or ((slot == 17 or slot == 18) and (st.wdps or 0) > 0)
@@ -6103,10 +6254,15 @@ do
       return st or {}
     end
     local entries, done = {}, {}
+    -- set bonuses the swap switches on or off, counted once, on the first entry
+    local gain, loss, notes = Sets.Delta(old, cur)
     local function add(slot, oSt, nSt, e)
+      nSt, oSt = Sets.Plus(nSt, gain), Sets.Plus(oSt, loss)
+      gain, loss = {}, {}
       local vN, pN = ItemValue(nSt, oSt, c, w, prof, slot, hit, expc)
       local vO, pO = ItemValue(oSt, oSt, c, w, prof, slot, hit, expc)
       e.slot, e.pct, e.parts, e.oldParts = slot, (vN - vO) / D * 100, pN, pO
+      e.newSt, e.oldSt = nSt, oSt
       entries[#entries + 1] = e
     end
     -- a two-hander against a main-hand + off-hand is one layout change, not two slots
@@ -6129,7 +6285,7 @@ do
     if waiting then return nil, true end
     local total = 0
     for _, e in ipairs(entries) do total = total + e.pct end
-    return { entries = entries, pct = total, profKey = key, D = D, alt = {} }
+    return { entries = entries, pct = total, profKey = key, D = D, alt = {}, setNotes = notes }
   end
 
   -- the hovered item against what is in `slot` right now, in %: the number the toast shows
@@ -6145,7 +6301,7 @@ do
       elseif weaponKind(old[16] or nil) == "2h" then return nil end
     end
     local rec = Equip.Score(old, cur, slots, prof.key, prof)
-    return rec and rec.pct or nil
+    if rec then return rec.pct, rec.setNotes, rec.entries[1] end
   end
 
   -- up to `max` stat-delta lines for one entry, e.g. "+12 Agility", biggest score
