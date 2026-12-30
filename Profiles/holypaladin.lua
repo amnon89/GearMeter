@@ -30,8 +30,8 @@ PROFILES.holypaladin = {
             {38,646,0.714,365}, {46,899,0.714,465}, {54,1217,0.714,580} },
     FoL = { {20,46,0.429,35}, {26,66,0.429,50}, {34,101,0.429,70}, {42,151,0.429,90}, {50,223,0.429,115},
             {58,303,0.429,140} },
-    HS  = { {30,114,0.429,160}, {40,156,0.429,225}, {48,230,0.429,275}, {56,320,0.429,325} },
-    LV  = { {40,324,0.143,730}, {50,514,0.143,1000}, {60,704,0.143,1340} },
+    HS  = { {30,274,0.429,160}, {40,374,0.429,225}, {48,552,0.429,275}, {56,768,0.429,325} },   -- +20% Dec 7, then +100% Dec 15, 2026
+    LV  = { {40,324,0.143,584}, {50,514,0.143,800}, {60,704,0.143,1072} },   -- cost -20% Dec 15, 2026
   },
   -- the game meter's heal names -> the parts above; anything else (Lay on Hands, Seal of Light,
   -- potions) counts only through the measured share of these four
@@ -50,10 +50,11 @@ PROFILES.holypaladin = {
       solo    = { HL = 0.45, FoL = 0.45, HS = 0.10, LV = 0 },
     },
     oath    = { HL = 0.70, FoL = 0.50, HS = 0.10, LV = 0 },     -- share of each spell's healing on the Oath target
-    oathPer = { HL = 6.67, FoL = 1.92, HS = 3.83, LV = 0 },     -- Oath bonus per level (400 / 115 / 230 at 60, client rows)
+    oathPer = { HL = 10.0, FoL = 5.83, HS = 10.0, LV = 0 },     -- Oath bonus per level (600 / 350 / 600 at 60; Dec 7 and 15, 2026)
     critEff = { HL = 0.55, FoL = 0.70, HS = 0.65, LV = 0.45 },  -- share of a crit's extra that isn't overhealing
     castT   = { HL = 2.5, FoL = 1.5, HS = 1.5, LV = 1.5 },      -- seconds per cast (the Vigil's Holy Shock is in HS)
     lvTargets = 5,
+    illum = 0.7,     -- sourced (Dec 15, 2026; was 0.5): share of base mana Illumination returns
     haste = 0.5,     -- haste as a share of throughput when mana is no limit (SixtySim: 0.62 at 1 min, 0.22 at 2-3)
     spi = 0.125,     -- mana per second per Spirit (6.25 + Spirit/8: measured on a Forever shaman, SixtySim's paladin rule)
     ioWaste = 0.25,  -- share of Infusion of Light procs lost to one already up (measured uptime replaces it)
@@ -216,21 +217,21 @@ PROFILES.holypaladin = {
     direct = p * direct
 
     -- Mana efficiency. Illumination: a crit Holy Light, Flash of Light or Holy Shock returns
-    -- 50% of its base cost (20% chance a rank); the Vigil's heal has no cost to refund (MythicSim).
+    -- 70% of its base cost (20% chance a rank; 50% before Dec 15, 2026); the Vigil's heal has no cost to refund (MythicSim).
     -- Benediction: -2% a rank on instants (Holy Shock). Cheaper heals make every mana point heal more.
     local illum = c.t("Illumination") / 5
     local elig, refund = 0, 0
     for _, k in ipairs({ "HL", "FoL", "HS" }) do
       if ms[k] then
         elig = elig + ms[k]
-        refund = refund + 0.5 * illum * ms[k] * crit[k] / 100
+        refund = refund + K.illum * illum * ms[k] * crit[k] / 100
       end
     end
     local cost = 1 - refund - 0.02 * c.t("Benediction") * (ms.HS or 0)
     local mana = manaW / math.max(cost, 0.5)
     local M = P.budget(c, E)
-    -- +1% crit returns 0.5% x Illumination of all the heal mana spent over the horizon
-    local illumCrit = 0.005 * illum * elig * M * mana
+    -- +1% crit returns 0.7% x Illumination of all the heal mana spent over the horizon
+    local illumCrit = 0.01 * K.illum * illum * elig * M * mana
 
     -- Haste: more heals per second, worth less the more mana limits you
     local hasteEff = K.haste * (1 - 0.5 * math.min(manaW / 0.03, 1))

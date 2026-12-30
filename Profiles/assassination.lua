@@ -50,10 +50,12 @@ PROFILES.assassination = {
   -- Strike = bonus damage, Instant Poison = average hit, Deadly Poison = one stack over 12 sec.
   -- Level 60 ranks are the 1.12 client's; Forever's rank 1 poisons (13-17, 24) from warcraft.wiki.gg;
   -- the ranks between are interpolated (guess).
-  EVIS = { {1,28},{8,58},{16,128},{24,208},{32,318},{40,478},{48,618},{56,758},{60,958} },
+  -- Dec 7, 2026 tuning is in these tables and AP shares: Eviscerate +11%, Instant Poison +20%,
+  -- Deadly Poison +35%
+  EVIS = { {1,31},{8,64},{16,142},{24,231},{32,353},{40,531},{48,686},{56,841},{60,1063} },
   SS   = { {1,3},{6,6},{14,10},{22,15},{30,22},{38,33},{46,52},{54,68} },
-  IP   = { {20,15},{28,30},{36,50},{44,72},{52,100},{60,130} },
-  DP   = { {30,24},{38,52},{46,80},{54,108},{60,136} },
+  IP   = { {20,18},{28,36},{36,60},{44,86},{52,120},{60,156} },
+  DP   = { {30,32},{38,70},{46,108},{54,146},{60,184} },
   rank = function(t, L)
     local v = 0
     for _, r in ipairs(t) do if L >= r[1] then v = r[2] end end
@@ -61,13 +63,14 @@ PROFILES.assassination = {
   end,
   -- What the sources don't fix (assassination.md, open questions)
   assume = {
+    mutWpn = 1.0, mutPoisoned = 0.5, aggression = 0.1,   -- Dec 7, 2026 (were 0.9, 0.2, 0.05)
     snd = 0.2,           -- Slice and Dice: +20% attack speed (1.12; Forever's tooltip unread)
     sndCP = 2,           -- Slice and Dice refreshed with 2 combo points (one Mutilate)
-    evisAP = 0.03,       -- Eviscerate: 3% of Attack Power per combo point (TBC's; Forever says it scales)
+    evisAP = 0.0333,       -- Eviscerate: 3% of Attack Power per combo point (TBC's; Forever says it scales)
     -- Forever's poisons scale with Attack Power and crit (Method, Warcraft Tavern), by how much isn't
     -- published: these three are fitted so the reference lands on WoWSims' crit and haste weights
-    ipAP = 0.15,         -- Instant Poison: share of Attack Power per hit (fitted)
-    dpAP = 0.06,         -- Deadly Poison: share of Attack Power per stack over 12 sec (fitted)
+    ipAP = 0.18,         -- Instant Poison: share of Attack Power per hit (fitted)
+    dpAP = 0.081,         -- Deadly Poison: share of Attack Power per stack over 12 sec (fitted)
     poisonCrit = 1,      -- poison crits do double damage, like melee (fitted; 0.5 puts crit 20% low)
   },
 
@@ -109,7 +112,7 @@ PROFILES.assassination = {
       sm = sm, so = so, dual = dual, dagger = dagger,
       hit = c.hitNow or 0, exp = c.expNow or 0, crit = c.crit or 5, haste = 1,
       tbl = e.tbl, T = e.T, ctx = e.ctx, arm = e.arm,
-      mut = (t("Mutilate") > 0 and dagger and dual) and 1 or 0,   -- 90% weapon damage + 40, both weapons, 2 combo points
+      mut = (t("Mutilate") > 0 and dagger and dual) and 1 or 0,   -- 100% weapon damage + 40, both weapons, 2 combo points
       shank = (L >= 24 and dual) and 1 or 0,               -- off hand, 50% weapon damage, 10 sec, +15 Energy
       snd = (L >= 10) and 1 or 0,
       sndUp = Uptime(c, "Slice and Dice", 1),             -- measured once the Combat tab has some
@@ -123,7 +126,7 @@ PROFILES.assassination = {
       rs = t("Relentless Strikes"),                        -- 4% per combo point a rank: 25 Energy back
       ruth = t("Ruthlessness"),                            -- 20% a rank: a finisher leaves a combo point
       isnd = t("Improved Slice and Dice"),                 -- +15% duration a rank
-      agg = t("Aggression"),                               -- +5% Sinister Strike and Eviscerate a rank
+      agg = t("Aggression"),                               -- +10% Sinister Strike and Eviscerate a rank
       fe = t("Flawless Execution"),                        -- Eviscerate -15 Energy
       es = t("Efficient Strikes"),                         -- Sinister Strike -3 / -5 Energy
       dws = t("Dual Wield Specialization"),                -- +25% off-hand damage a rank
@@ -152,14 +155,14 @@ PROFILES.assassination = {
     local wM = i.Wm * i.sm + A / 14 * i.sm                    -- one main-hand swing
     local wO = i.Wo * i.so + A / 14 * i.so
     local white = rM * wM * Mw + rO * wO * ohm * Mw
-    -- builder: Mutilate (both weapons, normalized 1.7, +20% on a poisoned target) or Sinister Strike
-    local poisoned = (L >= 20) and 1.2 or 1
+    -- builder: Mutilate (both weapons, normalized 1.7, +50% on a poisoned target) or Sinister Strike
+    local poisoned = (L >= 20) and 1 + S.mutPoisoned or 1
     local bCost, bDmg, bFlat, cpb, nMH, nOH
     local lk = 1 + 0.1 * i.leth
     if i.mut > 0 then
       local cm = min(ce + 0.05 * i.pw, 1)
-      local mh = 0.9 * (i.Wm * i.sm + A / 14 * 1.7) + 40
-      local oh = (0.9 * (i.Wo * i.so + A / 14 * 1.7) + 40) * ohm
+      local mh = S.mutWpn * (i.Wm * i.sm + A / 14 * 1.7) + 40
+      local oh = (S.mutWpn * (i.Wo * i.so + A / 14 * 1.7) + 40) * ohm
       bDmg = (mh + (i.dual and oh or 0)) * poisoned * (1 + lk * cm) * land
       bFlat = (40 + (i.dual and 40 * ohm or 0)) * poisoned * (1 + lk * cm) * land
       bCost = 60
@@ -168,7 +171,7 @@ PROFILES.assassination = {
     else
       local ssB = P.rank(P.SS, L)
       local norm = i.sm < 2 and 1.7 or 2.4
-      local k = (1 + 0.05 * i.agg) * (1 + lk * ce) * land
+      local k = (1 + S.aggression * i.agg) * (1 + lk * ce) * land
       bDmg = (i.Wm * i.sm + A / 14 * norm + ssB) * k
       bFlat = ssB * k
       bCost = 45 - ({ 0, 3, 5 })[min(i.es, 2) + 1]
@@ -178,7 +181,7 @@ PROFILES.assassination = {
     -- finishers: Eviscerate at 5 combo points, Slice and Dice kept up
     local r = 0.2 * i.ruth                                    -- combo points a finisher leaves behind
     local evB = P.rank(P.EVIS, L)
-    local evK = (1 + 0.05 * i.agg) * (1 + ce) * land
+    local evK = (1 + S.aggression * i.agg) * (1 + ce) * land
     local evD = (evB + S.evisAP * 5 * A) * evK
     local evC = (35 - 15 * i.fe) - 5 * 0.04 * i.rs * 25
     local sCP = S.sndCP

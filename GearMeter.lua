@@ -746,7 +746,11 @@ local function EnhWeights(c, manaW, tank)
   if not tank then
     -- Damage = melee (scales with Attack Power) + spells (shocks, Maelstrom Weapon Lightning
     -- Bolts, Lightning Shield, Flametongue). Checked against MythicSim's Enhancement weights.
-    local s = 0.2 + 0.03 * mw                      -- spell share of damage
+    -- spell share of damage. Dec 2026: each Maelstrom stack adds 3% a rank to Lightning Bolt, so
+    -- the Maelstrom part (3% a rank) is x(1 + 15% a rank), assuming bolts go out at 5 stacks
+    local bolt = PROFILES.enhancement.mwBolt * mw * 5      -- extra damage of a 5-stack bolt
+    local lb = 0.03 * mw * bolt
+    local s = (0.2 + 0.03 * mw + lb) / (1 + lb)
     local s0 = s
     if c.cal and c.cal.spell then s = math.max(0.05, math.min(0.7, Mix(s, c.cal.spell, c.cal.b))) end
     local m = 1 - s
@@ -758,7 +762,7 @@ local function EnhWeights(c, manaW, tank)
     spellCrit = p * s * CritMul(0.5 + 0.1 * ed, c.crit)
     local meleeHit = p * (m + 0.6 * s) * 1.05      -- swings that land also feed Maelstrom and Flurry
     local spellHit = p * s * 1.3
-    spAP = 0.6 + 0.15 * mw
+    spAP = 0.6 + 0.15 * mw * (1 + bolt)
     local dw = {
       str = 2, ap = 1,
       agi = meleeCrit / 20 + 2 * ARMOR_W,
@@ -2425,21 +2429,21 @@ local INFO = {
       { "Mental Quickness", 2, "15% of your Intellect as spell damage per rank" },
       { "Flurry", 5, "melee crit worth more: crits speed up your next swings" },
       { "Elemental Devastation", 3, "spell crits give melee crit, so spell crit from Intellect is worth more" },
-      { "Maelstrom Weapon", 5, "spell damage worth a bit more (6-10 instant Lightning Bolts per minute)" },
+      { "Maelstrom Weapon", 5, "spell damage worth more (6-10 instant Lightning Bolts per minute, +3% damage per rank per stack; +1-9% spell hit)" },
       { "Stormstrike", 1, "weapon DPS worth +0.3 more (100% weapon damage every 8 sec)" },
       { "Elemental Weapons", 3, "Windfury Weapon +13/27/40%: the weapon DPS and crit Windfury adds are worth that much more" },
       { "Thundering Strikes", 5, "flat crit; doesn't change what stats are worth" },
     },
     notes = {
-      "Damage = melee + spells. Melee base = Attack Power + 14 x weapon DPS; spells (shocks, Maelstrom Weapon Lightning Bolts, Lightning Shield, Flametongue) are 20% of your damage, 35% with Maelstrom Weapon 5/5. The % shown on items is of the total.",
+      "Damage = melee + spells. Melee base = Attack Power + 14 x weapon DPS; spells (shocks, Maelstrom Weapon Lightning Bolts, Lightning Shield, Flametongue) are 20% of your damage, about 42% with Maelstrom Weapon 5/5. The % shown on items is of the total.",
       "Checked against MythicSim's Enhancement weights at 60 (17/31/3). Per 1 Attack Power there: Strength 2.2, spell damage 1.37, Intellect 1.96, Agility 1.43, 1% crit 37, 1% haste 21.5, 1% expertise 40.6.",
-      "Hit: up to the melee cap it helps swings and spells; at level 60, between 8% and 17% it still helps your spells (about a third of the value).",
+      "Hit: up to the melee cap it helps swings and spells; at level 60, between 8% and 17% it still helps your spells (about a third of the value). Maelstrom Weapon's own spell hit (9% at 5/5) takes that much off the 17%.",
       "Caps: while leveling 5% hit and 5% expertise (mobs your level). At level 60 they are for raid bosses: 8% hit, 6.5% expertise from behind. Past the cap they score 0.",
       "Crit is valued with the crit you already have: the more crit, the less each extra 1% adds in %.",
       "Strength = 2 AP. Agility gives shamans no AP, only crit (20 Agility per 1%).",
       "Windfury Weapon, once learned, adds +1.0 to weapon DPS and 8% to crit value (it now stacks with Windfury Totem).",
       "Values reflect the Nov 10, 2026 hotfixes (Mental Dexterity 100%, Stormstrike and Maelstrom Weapon nerfed).",
-      "Spell damage: 0.6 Attack Power per point, 1.35 with Maelstrom Weapon 5/5. Nature and Fire each count half.",
+      "Spell damage: 0.6 Attack Power per point, about 1.9 with Maelstrom Weapon 5/5. Nature and Fire each count half.",
       "One-handers and off-hands are skipped: the build uses a two-handed weapon.",
     },
   },
@@ -2450,7 +2454,7 @@ local INFO = {
       { "Impale", 2, "+10% crit damage per rank: crit worth more" },
       { "Anticipation", 5, "+4 Defense per rank: counted toward your defense cap" },
       { "Defiance", 3, "more threat with a shield; multiplies everything, so it doesn't change what stats are worth" },
-      { "Bastion", 5, "+2% damage per rank with a shield; multiplies everything" },
+      { "Bastion", 5, "+2% physical damage per rank with a shield; multiplies almost everything" },
       { "Cruelty", 5, "flat crit; doesn't change what stats are worth" },
       { "Deflection", 5, "flat parry (read live from your character)" },
       { "Shield Specialization", 5, "flat block chance; little value because Shield Block already covers most hits" },
@@ -2479,7 +2483,7 @@ local INFO = {
       { "Reckless Swings", 1, "+20 Rage every 15 sec (counted as used 60% of the time)" },
       { "Improved Charge", 2, "+3 Rage per rank when you Charge: counted in dungeons and solo, where fights open with it" },
       { "Cruelty", 5, "flat crit; doesn't change what stats are worth" },
-      { "Enrage", 5, "+10% physical damage after being hit: multiplies everything" },
+      { "Enrage", 5, "30% chance of +2-10% physical damage after a hit, +5-25% after a crit taken: multiplies everything" },
       { "Death Wish", 1, "+20% physical damage for 30 sec: multiplies everything" },
     },
     notes = {
@@ -2496,11 +2500,11 @@ local INFO = {
   },
   arms = {
     talents = {
-      { "Mortal Strike", 1, "weapon damage + 160 every 6 sec: weapon damage and Attack Power both count" },
+      { "Mortal Strike", 1, "150% weapon damage + 160 every 6 sec: weapon damage and Attack Power both count" },
       { "Improved Slam", 2, "Slam every 10 sec that no longer holds your swing; without it Slam isn't used" },
       { "Bloodthrill", 2, "10% per rank: a main-hand swing on a target with your Rend allows Overpower" },
       { "Improved Overpower", 2, "+25% Overpower crit per rank" },
-      { "Spearing Strike", 1, "75% weapon damage every 20 sec, if there's Rage for it" },
+      { "Spearing Strike", 1, "75% weapon damage every 15 sec, and it gives 15 Rage" },
       { "Weaponmaster", 5, "with a sword: 1% per rank of an extra swing per hit; axe crit is already on your character sheet; mace armor ignore multiplies everything" },
       { "Impale", 2, "+10% ability crit damage per rank: crit worth more" },
       { "Deep Wounds", 3, "crits bleed 20% of the weapon's average damage per rank: crit and weapon damage worth more" },
@@ -2516,7 +2520,7 @@ local INFO = {
       "Chosen automatically with most points in Arms (or /gm profile arms). A shield equipped switches to Protection.",
       "The weights are for one kind of fight: a raid boss at 60 (level 63, 3 min, 8% to hit, 6.5% dodged) or one mob your level below 60 (25 sec, opened with Charge, it hits you: 5% / 5%). With /gm contexts on, /gm gear solo, dungeon or raid picks the fight instead (a dungeon is level 62 mobs, 6% / 6%, two in reach for Sweeping Strikes and Whirlwind). Once the Combat tab has 5 minutes of yours, your own fight length replaces the default.",
       "Your score = your damage (white swings, Mortal Strike, Slam, Overpower, Spearing Strike, Rend, Heroic Strike with spare Rage, Execute below 20%, Deep Wounds) in Attack Power units: what it would take in Attack Power alone. 10 points = 1% of your score.",
-      "Rage comes from swings that land, not from how hard they hit: hit, expertise, crit and haste make Rage, Strength and weapon DPS don't. Rage goes to Rend, Overpower, Slam, Mortal Strike, Spearing Strike, Whirlwind, then Heroic Strike; short of it, the last ones drop. Intellect and mana score 0.",
+      "Rage comes from swings that land, not from how hard they hit: hit, expertise, crit and haste make Rage, Strength and weapon DPS don't. Rage goes to Rend, Overpower, Slam, Mortal Strike, Whirlwind, then Heroic Strike (Spearing Strike is free and gives Rage); short of it, the last ones drop. Intellect and mana score 0.",
       "Caps: the hit table of the fight (8% hit and 6.5% expertise on a raid boss).",
       "Checked against MythicSim's Forever Arms weights at 60 (32/18/1, per 1%, Strength = 1): crit 16.1, expertise 11.0, haste 8.5, Agility 0.87, Attack Power 0.45. SixtySim and ForeverDB disagree with each other by more than that (see docs/profile-drafts/arms.md).",
       "Not modeled: Recklessness, Death Wish, weapon skill, armor penetration (Weaponmaster with a mace), Blessing of Kings. Weaponmaster follows the weapon you wear: a sword's extra swings stay in the weights when you look at an axe, and an axe's crit (on your character sheet) when you look at a sword. Mortal Strike's Rage cost and the Slam, Overpower and Rend ranks are Classic's until Forever's are published.",
@@ -2632,10 +2636,10 @@ local INFO = {
   holypaladin = {
     talents = {
       { "Holy Power", 5, "crit heals for 225% instead of 150% at 5/5: crit is one of your best stats per point" },
-      { "Illumination", 5, "crit Holy Light, Flash of Light and Holy Shock return half their base cost: crit also saves mana" },
+      { "Illumination", 5, "crit Holy Light, Flash of Light and Holy Shock return 70% of their base cost: crit also saves mana" },
       { "Infusion of Light", 2, "Flash of Light and Holy Shock crits make the next Holy Light 1 sec faster" },
       { "Boundless Light", 2, "+30% crit on Holy Shock heals away from your Oath target, so crit adds less to Holy Shock" },
-      { "Oath of Light", 1, "adds 400 to Holy Light, 115 to Flash of Light, 230 to Holy Shock on your tank at 60: a bigger base, so healing power adds a little less in %" },
+      { "Oath of Light", 1, "adds 600 to Holy Light, 350 to Flash of Light, 600 to Holy Shock on your tank at 60: a bigger base, so healing power adds a little less in %" },
       { "Healing Light", 3, "+12% Holy Light, Flash of Light, Holy Shock; multiplies, so it barely changes what stats are worth" },
       { "Reverence", 2, "30% of your Spirit regen keeps running while you cast: without it Spirit is worth little in a fight" },
       { "Divine Intellect", 5, "+10% Intellect (Protection tier 1)" },
@@ -2698,7 +2702,7 @@ local INFO = {
     notes = {
       "Chosen automatically with most points in Protection, or when a paladin has a shield on and Righteous Fury up (a Holy paladin with a shield and no Righteous Fury stays Holy). Or /gm profile protpaladin.",
       "Your score = threat part + survival part. Default 45% survival / 55% threat, as for a Protection Warrior; /gm tank <survival %> changes it. 10 points = 1% of your score.",
-      "Threat: white hits, Seal of Fury on each swing, Holy Strike, Holy Shield on each block, Consecration and Judgement. Righteous Fury multiplies Holy threat by 1.9 and white hits not at all, so spell damage is your best threat stat, then crit and haste. Checked against SixtySim's threat weights (Nov 2026): expertise > spell damage > crit > haste > Agility > hit > Strength > Attack Power.",
+      "Threat: white hits, Seal of Fury on each swing, Holy Strike, Holy Shield on each block, Consecration and Judgement. Righteous Fury multiplies all threat by 1.8 and Holy threat by another 1.9, so spell damage is your best threat stat, then crit and haste. Checked against SixtySim's threat weights (Nov 2026): expertise > spell damage > crit > haste > Agility > hit > Strength > Attack Power.",
       "Hit: your swings and Holy Strike stop missing a raid boss at 8%; Holy Shield and Consecration need 17%. Past 8% hit keeps only the spells' part of its value. Expertise takes 1% off the boss's dodge and parry per 1% (cap 6.5%, its dodge).",
       "Defense: at level 60 each point below 440 is worth 15 Stamina, because below it bosses can crit you. Past 440 it only counts as avoidance. Below 60 there is no cap to chase.",
       "Survival: Stamina and armor at full value (effective health). Dodge and parry count at half their on-paper value: avoidance is streaky, and an avoided swing also gives no Holy Shield or Reckoning. Block value counts on the hits Holy Shield blocks.",
@@ -2716,13 +2720,13 @@ local INFO = {
       { "Inspiration", 3, "crit heals give the target +25% armor: crit is worth more while you heal a tank" },
       { "Meditation", 3, "half your Spirit regen keeps running while you cast: Spirit is worth much more with it" },
       { "Mental Strength", 5, "+2% Intellect per rank: more mana and crit" },
-      { "Soul Warding", 1, "Power Word: Shield 15% cheaper and sooner off cooldown" },
+      { "Soul Warding", 1, "Power Word: Shield 60% cheaper and sooner off cooldown" },
       { "Mental Agility", 3, "-10% mana on instants (shield, Renew)" },
       { "Improved Healing", 3, "-15% mana on Greater Heal, Heal and Penance" },
       { "Twin Disciplines", 5, "+5% to the shield, Renew and Penance; multiplies, so it barely changes what stats are worth" },
       { "Divine Fury", 5, "faster Greater Heal: it becomes a bigger share of your healing" },
       { "Inner Focus", 1, "one free spell every 3 min; not priced (it doesn't change what a point of a stat is worth)" },
-      { "Power Infusion", 1, "+20% for 15 sec; multiplies everything, not priced" },
+      { "Power Infusion", 1, "+20% for 15 sec on the target and you; multiplies everything, not priced" },
     },
     notes = {
       "Chosen automatically with most points in Discipline (or /gm profile discipline).",
@@ -2771,14 +2775,14 @@ local INFO = {
       { "Spirit Tap", 5, "double Spirit for 15 sec after a kill: Spirit is worth more while leveling (measured uptime once seen)" },
       { "Dark Inspiration", 5, "+3% Spirit per rank while up: more regen" },
       { "Mind Flay", 1, "your filler from 20; without it the wand fills the gaps and wand damage counts more" },
-      { "Improved Mind Flay", 2, "each Mind Flay tick deals more than the last (+21% a channel at 2/2)" },
+      { "Improved Mind Flay", 2, "each Mind Flay tick deals more than the last (+27% a channel at 2/2)" },
       { "Improved Mind Blast", 5, "Mind Blast cooldown 0.5 sec shorter per rank: more Mind Blasts" },
       { "Improved Shadow Word: Pain", 2, "one more Shadow Word: Pain tick per rank" },
       { "Devouring Contagion", 2, "-25% Devouring Plague cost per rank" },
       { "Mental Agility", 3, "-10% mana on instants at 3/3 (Shadow Word: Pain, Devouring Plague, Shadow Word: Death)" },
       { "Mental Strength", 5, "+2% Intellect per rank: more mana and crit" },
       { "Darkness", 5, "+2% Shadow damage per rank; multiplies, so it barely changes what stats are worth" },
-      { "Shadow Weaving", 3, "+2% Shadow damage taken per stack, 5 stacks; multiplies Shadow, not the wand or Starshards" },
+      { "Shadow Weaving", 3, "+3% Shadow damage per stack, 5 stacks; multiplies Shadow, not the wand or Starshards" },
       { "Wand Specialization", 5, "+5% wand damage per rank: wand damage per second counts more" },
     },
     notes = {
@@ -2797,8 +2801,8 @@ local INFO = {
       { "Ancestral Knowledge", 5, "+2% Intellect per rank: more mana, more crit, and more healing through Mental Quickness" },
       { "Thundering Strikes", 5, "+1% crit per rank with all spells, heals included (read live from your character)" },
       { "Mindfulness", 3, "half your mana regeneration keeps running while you cast: Spirit is worth much more with it" },
-      { "Tidal Focus", 5, "-1% mana per rank on heals" },
-      { "Purification", 5, "+2% healing per rank; multiplies the spell's own base, so it lowers what each point of healing power adds in %" },
+      { "Tidal Focus", 5, "-2% mana per rank on heals (doubled by the Dec 16, 2026 tuning)" },
+      { "Purification", 5, "Healing Wave and Chain Heal cast 0.1 sec faster per rank, and +2% healing per rank; multiplies the spell's own base, so it lowers what each point of healing power adds in %" },
       { "Tidal Mastery", 5, "+1% crit per rank on heals only" },
       { "Improved Healing Wave", 5, "faster Healing Wave; more healing per second, but not per point of gear" },
       { "Healing Way", 3, "+6% Healing Wave per stack on the target" },
@@ -2909,15 +2913,15 @@ local INFO = {
   bear = {
     talents = {
       { "Heart of the Wild", 5, "+4% Stamina per rank in bear forms, so Stamina is worth more" },
-      { "Thick Hide", 3, "base armor, plus 2 armor per Defense point past 5 x your level at 3/3: Defense is worth a little armor too" },
+      { "Thick Hide", 3, "1/2/3 base armor per level (read live), plus 2 armor per Defense point past 5 x your level at 3/3: Defense is worth a little armor too" },
       { "Natural Instinct", 2, "+10% crit damage bonus per rank, so crit is worth more" },
       { "Savage Fury", 2, "+5% Maul and Swipe damage per rank" },
       { "Feral Instinct", 3, "+10% Swipe damage per rank (dungeon packs)" },
-      { "Primal Bite", 1, "a swing + 42 at triple threat every 6 sec: a big share of your threat" },
-      { "Lacerate", 1, "the filler: its hit and bleed at x3.3 threat" },
+      { "Primal Bite", 1, "a swing + 42 at x2.1 threat every 6 sec: a big share of your threat" },
+      { "Lacerate", 1, "the filler: 20% weapon damage a stack at x1.5 threat, its bleed at x2.3" },
       { "Blood Frenzy", 2, "crits give Rage for more Mauls, so crit is worth a little more" },
       { "Predatory Strikes", 3, "flat Attack Power by level; doesn't change what stats are worth" },
-      { "Natural Reaction", 5, "flat dodge and Rage on dodge; read live from your character" },
+      { "Natural Reaction", 5, "+2% dodge per rank and Rage on dodge; read live from your character" },
     },
     notes = {
       "Chosen automatically for a Feral druid in Bear Form. It stays after you leave Bear Form (you look at gear in town in caster form) until you go Cat Form, which picks Feral (Cat) again. Or /gm profile bear.",
@@ -3000,7 +3004,7 @@ local INFO = {
   },
   assassination = {
     talents = {
-      { "Mutilate", 1, "90% weapon damage + 40 with both weapons, +20% on a poisoned target: needs a dagger in the main hand (else Sinister Strike)" },
+      { "Mutilate", 1, "100% weapon damage + 40 with both weapons, +50% on a poisoned target: needs a dagger in the main hand (else Sinister Strike)" },
       { "Venom", 1, "Shank makes poisons hit 30% harder and land 20% more often for 6 sec: poisons worth more" },
       { "Vile Poisons", 5, "+4% poison damage per rank" },
       { "Improved Poisons", 5, "+2% chance per rank to apply a poison" },
@@ -3010,7 +3014,7 @@ local INFO = {
       { "Relentless Strikes", 5, "finishers give Energy back: more Mutilates" },
       { "Ruthlessness", 3, "finishers leave a combo point behind" },
       { "Improved Slice and Dice", 3, "Slice and Dice lasts longer: less Energy spent on it" },
-      { "Aggression", 3, "+5% Eviscerate and Sinister Strike damage per rank" },
+      { "Aggression", 3, "+10% Eviscerate and Sinister Strike damage per rank" },
       { "Flawless Execution", 1, "Eviscerate costs 15 less Energy" },
       { "Dual Wield Specialization", 2, "+25% off-hand damage per rank" },
       { "Precision", 3, "+1% hit per rank, counted toward your hit cap" },
@@ -3048,10 +3052,10 @@ local INFO = {
   },
   subtlety = {
     talents = {
-      { "Hemorrhage", 1, "the builder: 100% weapon damage, 145% with a dagger in the main hand; the target takes 15% more from Rupture and Garrote (else Sinister Strike)" },
+      { "Hemorrhage", 1, "the builder: 145% weapon damage, 210% with a dagger in the main hand; the target takes 40% more from Rupture and Garrote (else Sinister Strike)" },
       { "Ghostly Strike", 1, "every 20 sec: 125% weapon damage (180% with a main-hand dagger), and Garrote without Stealth" },
       { "Serrated Blades", 3, "ignores 3% of armor and +10% Rupture damage per rank" },
-      { "Death Mark", 1, "a 5-point finisher every 10 sec: stores 60% of your damage for 6 sec, released up to 578 + 4% of Attack Power" },
+      { "Death Mark", 1, "a 5-point finisher every 10 sec: stores 60% of your damage for 6 sec, released up to 867 + 6% of Attack Power" },
       { "Boot Knife", 5, "Shank: 20% per rank to add 2 combo points" },
       { "Opportunity", 5, "+4% Garrote damage per rank" },
       { "Initiative", 3, "Garrote adds a combo point (certain at 3/3)" },

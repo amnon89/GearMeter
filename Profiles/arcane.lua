@@ -8,6 +8,9 @@ local ARMOR_W, CalHook, CritMul, KnowsSpell, Mix, Uptime, ratingPer, DB = ns.ARM
 -- MythicSim (engine a667dce84, 32/16/3, 24-27 Nov 2026). Derivation: docs/profile-drafts/arcane.md.
 -- Its tables and helpers hang off the profile itself (no new top-level local).
 PROFILES.arcane = {
+  -- base damage over spell power coefficient at 60, Dec 22, 2026 tuning included
+  BASE = { ab = 627, am = 692, py = 767, fx = 1151, fbl = 701, ig = 701 },
+  awMul = 1.19,                       -- Arcane Wrath's base damage
   name = "Arcane Mage", class = "MAGE", tree = 1, unit = "spell power",
   weapons = "caster", icon = "Spell_Holy_MagicalSentry",
   spSchool = 7, intCrit = 59.5,   -- school 7 = Arcane for GetSpellBonusDamage
@@ -93,7 +96,9 @@ PROFILES.arcane = {
   -- Your damage, split by spell. Each spell's own base is its base damage / its spell-power
   -- coefficient (Forever client data via wowsims/forever and wowfdb): Arcane Blast 236 / 0.429,
   -- Arcane Missiles 175 / 0.286 a missile, Arcane Wrath (451 + 5% of your mana) / 1.0, Pyroblast
-  -- 795 / 1.15, Fire Blast 453 / 0.429, Arcane Explosion 248.5 / 0.143. Lower ranks follow the
+  -- 795 / 1.15, Fire Blast 453 / 0.429, Arcane Explosion 248.5 / 0.143. The Dec 22, 2026 tuning
+  -- raised the bases: Arcane Blast +14%, Missiles +13%, Wrath +19% (not its 5% of mana), Fireball
+  -- +13%, Pyroblast +11%, Fire Blast +9% (the ratios below include it). Lower ranks follow the
   -- Frost draft's Frostbolt fit; Arcane Wrath has its own rank table.
   -- abI is the spell damage one point of sheet Intellect gives through Arcane Blast's stacks.
   -- Returns the shares, D (damage in spell-power units: +1 spell power = +1/D of your damage)
@@ -147,8 +152,9 @@ PROFILES.arcane = {
     end
     local wb = (L >= 60 and 451) or (L >= 48 and 300 + 2.4 * (L - 48)) or (L >= 36 and 187 + 2.3 * (L - 36))
       or (120 + 1.4 * math.max(0, L - 25))           -- Arcane Wrath ranks 1-4 (25/36/48/60), + per level
-    local base = { ab = 550 * sc, am = 612 * sc, aw = wb + 0.05 * pool, ae = 1738 * sc, py = 691 * sc,
-      fx = 1056 * sc, fbl = 620 * sc, ig = 620 * sc, fs = 2000 * sc, fr = 583 * sc, bz = 3476 * sc, cc = 2659 * sc }
+    local B = prof.BASE
+    local base = { ab = B.ab * sc, am = B.am * sc, aw = prof.awMul * wb + 0.05 * pool, ae = 1738 * sc, py = B.py * sc,
+      fx = B.fx * sc, fbl = B.fbl * sc, ig = B.ig * sc, fs = 2000 * sc, fr = 583 * sc, bz = 3476 * sc, cc = 2659 * sc }
     -- spell damage while you fight: the sheet, plus what the Arcane Blast stacks give
     local sp = math.max(c.sp or 0, 0) + abI * int
     local inv, arc, fire, frost, aw = 0, 0, 0, 0, 0

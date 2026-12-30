@@ -107,7 +107,7 @@ local function TankSurvival(c)
   local L = c.level
   local T = TANK
   local tough = 1 + 0.02 * c.t("Toughness")
-  local hpPerSta = 10
+  local hpPerSta = 15                               -- Dec 1, 2026 hotfix (was 10); the live API wins when it answers
   if UnitHPPerStamina then
     local ok, v = pcall(UnitHPPerStamina, "player")
     if ok and not (issecretvalue and issecretvalue(v)) and type(v) == "number" and v > 0 then hpPerSta = v end

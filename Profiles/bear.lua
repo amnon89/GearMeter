@@ -34,17 +34,19 @@ PROFILES.bear = {
     direLevel = 40, bearLevel = 10,
     hotw = 0.04,       -- Heart of the Wild: +4% Stamina a rank in bear forms (ForeverDB, 20% at 5/5). sourced
     thickHide = 2 / 3, -- Thick Hide: 2 base armor per defense point past 5 x level at 3/3 (ForeverDB). sourced
-    -- Maul: replaces a swing, +128 damage at 60 (Classic rank 7; guess), x1.75 threat (wowsims). sourced threat
-    maul = { base = 2.13, threat = 1.75, level = 10 },
-    -- Primal Bite: a normal swing + 42, x3 threat (ForeverDB, wowsims); 6 sec cooldown. cooldown guess
-    bite = { base = 0.7, threat = 3, cd = 6 },
-    -- Lacerate: the filler, every 3 sec; its hit deals 10% weapon damage a stack (5 kept up), its
-    -- bleed 20 a stack over 15 sec (ForeverDB), all x10/3 threat (wowsims). Per-stack hit and rate guess
-    lace = { stack = 0.1, stacks = 5, every = 3, bleed = 20 / 60, dur = 15, threat = 10 / 3 },
+    -- Maul: replaces a swing, +128 damage at 60 (Classic rank 7; guess), x1.2 threat (Dec 2026 tuning; was 1.75). sourced threat
+    maul = { base = 2.13, threat = 1.2, level = 10 },
+    -- Primal Bite: a normal swing + 42 (ForeverDB), x2.1 threat (Dec 2026 tuning; was 3); 6 sec cooldown. cooldown guess
+    bite = { base = 0.7, threat = 2.1, cd = 6 },
+    -- Lacerate: the filler, every 3 sec; its hit deals 20% weapon damage a stack (5 kept up), its
+    -- bleed 20 a stack over 15 sec (ForeverDB). Threat: hit x1.5, bleed x2.3 (Dec 2026 tuning;
+    -- was 10% and x10/3 for both). Per-stack hit and rate guess
+    lace = { stack = 0.2, stacks = 5, every = 3, bleed = 20 / 60, dur = 15, threat = 1.5, dotThreat = 2.3 },
     -- Swipe: up to 3 targets, 0.07 AP + 83 at 60 (Classic rank 5 base; AP share guess), x1.75 threat
     swipe = { base = 1.38, ap = 0.07, threat = 1.75, targets = 3, cd = 3, level = 16 },
     flatTPS = 1.5,     -- Demoralizing Roar, Faerie Fire, rage-gain threat a sec per level (60 -> 90). guess
     avoid = 0.15,      -- dodge vs the same effective health: dodge costs a bear Rage (Method EP ~0). guess
+    hpPerSta = 15,     -- sourced: health per Stamina, Dec 1, 2026 hotfix (was 10)
     bossHit = 1700,    -- a level 60 boss hit after armor (as PROFILES.protection)
     defEP = 15,        -- 1 defense below the cap = 15 Stamina (wowsims warrior weight, reused). guess
     rageCrit = 0.1,    -- Blood Frenzy 2/2: crits feed Rage, so more Mauls (+10% on crit's value). guess
@@ -148,7 +150,7 @@ PROFILES.bear = {
       local ramp = la.stacks * la.every
       local up = (E.fight >= ramp) and (1 - ramp / (2 * E.fight)) or (E.fight / (2 * ramp))
       local r = E.lace * up * la.threat * land * cm * la.stack * la.stacks / la.every
-      local bleed = E.lace * up * la.threat * la.bleed * L * la.stacks / la.dur
+      local bleed = E.lace * up * la.dotThreat * la.bleed * L * la.stacks / la.dur
       add("lace", r * perSwing + bleed, r, true, false, bleed)
     end
     -- Swipe on packs: flat base plus a little AP, up to 3 targets
@@ -194,7 +196,7 @@ PROFILES.bear = {
   survival = function(c)
     local P = PROFILES.bear
     local K, L = P.K, c.level or 60
-    local hpPerSta = 10
+    local hpPerSta = K.hpPerSta                     -- the live API wins when it answers
     if UnitHPPerStamina then
       local ok, v = pcall(UnitHPPerStamina, "player")
       if ok and not (issecretvalue and issecretvalue(v)) and type(v) == "number" and v > 0 then hpPerSta = v end

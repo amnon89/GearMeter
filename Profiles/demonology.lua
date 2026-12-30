@@ -10,6 +10,7 @@ local ARMOR_W, CalHook, CritMul, Mix, ratingPer, DB = ns.ARMOR_W, ns.CalHook, ns
 -- Checked against MythicSim (a667dce84, 2/31/18 Shadow), Wowhead (Zephan) and ConquestCapped (Kir).
 -- Derivation and sources: docs/profile-drafts/demonology.md. Tables and helpers hang off the profile.
 PROFILES.demonology = {
+  petAuto = 0.8,                      -- demon auto attack damage (Dec 2026: -20%)
   name = "Demonology", class = "WARLOCK", tree = 2, unit = "spell power",
   weapons = "caster", icon = "Spell_Shadow_Metamorphosis",
   spSchool = 6, intCrit = 60.6,   -- school 6 = Shadow for GetSpellBonusDamage
@@ -155,11 +156,11 @@ PROFILES.demonology = {
       a.pf = P.pf * (1 + 0.1 * t("Improved Imp")) / 1.3 * up
       a.brand = P.brandI * br * up
     elseif demon == "Succubus" then
-      a.pm = P.pm * up
+      a.pm = P.pm * prof.petAuto * up
       a.pl = (L >= 20 and P.pl or 0) * (1 + 0.1 * t("Improved Sayaad")) / 1.3 * up
       a.brand = P.brandM * br * up
     else                                                -- Voidwalker or Felhunter: melee only
-      a.pm = P.pm * ((demon == "Felhunter") and 0.74 or 0.34) * up
+      a.pm = P.pm * prof.petAuto * ((demon == "Felhunter") and 0.74 or 0.34) * up
       a.brand = P.brandM * br * up
     end
     -- the same split at your level and spell power: damage ~ (base + spell power)

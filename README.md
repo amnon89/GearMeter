@@ -78,6 +78,8 @@ Chosen automatically with most points in Protection, or whenever a warrior has a
 
 Checked against the wowsims-based stat weights (Pre-BiS, defense cap, 5/15/31) and MythicSim's threat weights (0/20/31). At level 60, per 1 Stamina: Strength 0.47, Agility 0.48, block value 0.53, crit 6 per 1%, hit 9.9 per 1% (cap 8%), expertise 19.7 per 1% (cap 6.5%), Defense 15 per point up to 440 and 0.26 after.
 
+- Stamina is 15 health a point since the Dec 1, 2026 hotfix. The addon reads this from the game and only
+  falls back to a built-in number if the game won't answer; that fallback is now 15 too.
 - The defense cap is 440 at level 60 (raid bosses can't crit you). Below level 60 there is no defense cap.
 - Leveling caps are 5% hit and 5% expertise.
 - Dodge and parry count at a quarter of their on-paper value, as the sims weigh them. Block value assumes Shield Block is kept up.
@@ -85,7 +87,9 @@ Checked against the wowsims-based stat weights (Pre-BiS, defense cap, 5/15/31) a
 ## Arms Warrior
 Chosen automatically with most points in Arms, or with `/gm profile arms`. A shield equipped switches to Protection. Checked against MythicSim's Forever Arms weights (32/18/1), SixtySim and ForeverDB at level 60 against a raid boss. Per 1% vs 1 Strength with a 66 DPS two-handed axe (30% crit, 8% hit): crit 19.2, haste 10.8, expertise 7.2 (cap 6.5%), hit 22 below the 8% cap; Agility 0.97, Attack Power 0.5; weapon DPS 8.8. MythicSim (with Blessing of Kings): crit 16.1, expertise 11.0, haste 8.5, Agility 0.87.
 
-- Your damage is white swings, Mortal Strike, Slam (with Improved Slam), Overpower, Spearing Strike, Rend, Heroic Strike with spare Rage, Execute below 20% and Deep Wounds. Rage pays for them in that order; short of Rage, Spearing Strike and Heroic Strike go first, and hit, crit and haste are worth more.
+- Mortal Strike hits for 150% weapon damage plus its flat bonus since the Dec 16, 2026 tuning (was 100%),
+  so weapon DPS and Attack Power are worth a little more than the sim figures above.
+- Your damage is white swings, Mortal Strike, Slam (with Improved Slam), Overpower, Spearing Strike, Rend, Heroic Strike with spare Rage, Execute below 20% and Deep Wounds. Rage pays for them in that order (Spearing Strike is free and gives 15 Rage every 15 sec); short of Rage, Whirlwind and Heroic Strike go first, and hit, crit and haste are worth more.
 - Expertise is worth less than the sims say: every dodge also offers an Overpower, so fewer dodges mean fewer Overpowers.
 - Weaponmaster with a sword adds extra swings; with an axe its crit is already on your character sheet; a mace's armor ignore isn't modeled.
 - With no measurements the weights are for a raid boss at 60 (3 min, Windfury Totem in the raid) and one mob your level below 60 (25 sec, opened with Charge). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight (a dungeon is level 62 mobs, two in reach for Sweeping Strikes and Whirlwind).
@@ -96,6 +100,7 @@ Chosen automatically for a Feral druid in Bear or Dire Bear Form, or `/gm profil
 
 Checked against Method's Forever bear EP table (1 Dec 2026). At level 60 on a raid boss, per 1 Stamina: Strength 0.53, Agility 0.50, Attack Power 0.27, weapon DPS 3.7, armor on items 0.14, hit 9.4 per 1% (cap 8%), expertise 18.8 per 1% (cap 6.5%), crit 7.7 per 1%, haste 3.0 per 1%, Defense 15 per point up to 440 and 0.15 after. Threat per Attack Power: Strength 2, weapon DPS 14, 1% hit 35, 1% expertise 71 (Method: 2.2, 14.1, 40, 78).
 
+- The Dec 2026 tuning cut Maul, Primal Bite and Lacerate threat and doubled Lacerate's weapon damage; the figures above are from before it.
 - Threat is white swings, Maul, Primal Bite, Lacerate and, on dungeon packs, Swipe. Your paws swing every 2.5 sec with your weapon's DPS, so 1 weapon DPS = 14 Attack Power.
 - Armor on items counts x4.6 in Dire Bear Form (x2.8 in Bear Form below 40); Agility's armor doesn't. Heart of the Wild adds 20% Stamina in bear forms. No parry or block.
 - Expertise takes 1% off a boss's dodge and its parry (you face it), so it is worth twice hit.
@@ -125,18 +130,23 @@ Chosen automatically with most points in Assassination, or with `/gm profile ass
 Chosen automatically with most points in Subtlety, or with `/gm profile subtlety`. Checked against WoWSims' Forever Subtlety weights (12/8/31 Hemorrhage) at level 60 against a raid boss. Per 1 Attack Power in pre-raid gear (28% crit, 6% hit, 1400 AP, daggers): expertise 26.5 (cap 6.5%), hit 25.2 (cap 8%), crit 19.7, haste 18.8 per 1%; Agility 1.70, Strength 1; main-hand DPS 6.3, off-hand DPS 2.2. WoWSims: expertise 24.2, hit 21.2, crit 22.8, haste 14.3, Agility 1.93. Raid confidence is low to medium: Subtlety is mostly a PvP spec.
 
 - Your damage is white swings, Hemorrhage (Sinister Strike without it), Ghostly Strike and the Garrote it allows every 20 sec, Rupture kept up at 5 combo points, Death Mark, Shank, Eviscerate with what's left, Instant Poison on the main hand and Deadly Poison on the off hand.
-- A dagger in the main hand makes Hemorrhage 145% weapon damage and Ghostly Strike 180%.
+- A dagger in the main hand makes Hemorrhage 210% weapon damage and Ghostly Strike 180%.
 - Rupture and Garrote ignore armor and don't crit, so crit is worth less than for Assassination. Hit and expertise make combo points: a missed Hemorrhage gives none.
 - Haste speeds up Energy as well as swings. Past the 8% hit cap, dual-wield white swings still miss: hit keeps some value for 19% more.
 - With no measurements the weights are for a raid boss at 60 (3 min) and one mob your level below 60 (25 sec). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight (a dungeon is level 62 mobs: 6% hit and 6% expertise caps).
 - A set named "sub", "hemo" or "dps" is used for this profile before one that only says "rogue".
 
 ## Fire Mage
-Chosen automatically with most points in Fire. Checked against MythicSim (16/32/3) and SixtySim at level 60. Per 1 spell damage: 1% hit about 14.7 (cap 17% vs raid bosses, Precision counted), 1% crit about 10.6 (a Fire crit plus Ignite is about 2.1 hits), 1% haste about 8, Intellect 0.38, Fire damage 0.92, spell piercing 2.1. With more points in Arcane than in Fire, the Arcane profile is used instead.
+Chosen automatically with most points in Fire. Checked against MythicSim (16/32/3) and SixtySim at level 60.
+The Dec 22, 2026 tuning raised Fire base damage (Fireball +13%, Scorch +12%, Pyroblast +11% on impact,
+Fire Blast +9%) without touching any spell power coefficient, so more of each cast is base damage and
+crit, hit and haste are worth a little more per point than the figures below. Both sims still publish
+pre-tuning weights, so the comparison numbers have not been re-checked against them yet. Per 1 spell damage: 1% hit about 14.7 (cap 17% vs raid bosses, Precision counted), 1% crit about 10.6 (a Fire crit plus Ignite is about 2.1 hits), 1% haste about 8, Intellect 0.38, Fire damage 0.92, spell piercing 2.1. With more points in Arcane than in Fire, the Arcane profile is used instead.
 
 ## Arcane Mage
 Chosen automatically with most points in Arcane (the usual 32/16/3 Arcane-Fire build lands here). Checked against SixtySim (33/15/3, 32/16/3) and MythicSim (32/16/3) at level 60 against a raid boss. Per 1 spell damage: 1% hit about 15.4 (cap 17%, Precision counted), 1% haste about 12.3 at `/gm mana low`, 1% crit about 10.3 (Arcane Mind makes an Arcane crit 200%), Intellect about 0.9 (Arcane Blast turns 12% of it into spell damage a stack), Arcane damage 0.88 (Pyroblast and Fireball are the rest), spell piercing 2.6.
 
+- The Dec 22, 2026 tuning raised Arcane Blast, Missiles and Wrath, Fireball, Pyroblast and Fire Blast base damage; the figures above are from before it (Frost too, for Arcane Missiles).
 - With no measurements the weights are for a raid boss at 60 (2.5 min fights, Arcane Blast stacks kept up) and for one mob your level below 60 (25 sec fights, 20 sec between them, a few stacks). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight instead; a dungeon pull counts Arcane Explosion and Flamestrike on trash.
 - Intellect, Spirit and mp5 are priced over how long one mana bar lasts in those fights. Once the Measurements tab has 5 minutes of yours, your own fight length, downtime, spell mix and Arcane Blast uptime take over.
 - Intellect is worth less away from raids: fewer Arcane Blast stacks are up.
@@ -151,6 +161,7 @@ Chosen automatically with most points in Frost. Checked against SixtySim (17/0/3
 ## Demonology Warlock
 Chosen automatically with most points in Demonology. The demon is priced as part of your damage: it uses your spell hit and crit and 10% of your spell power, so hit and crit count for both of you. Checked against MythicSim (2/31/18 Shadow), Wowhead and ConquestCapped at level 60 against a raid boss. Per 1 spell damage, Shadow variant (Succubus out): 1% crit about 10.2, 1% hit about 8.5 (cap 17%, Suppression counted), 1% haste about 6.2 at `/gm mana low`, Shadow damage 0.78, Fire 0.20. Fire variant (Imp out): 1% hit about 9.8, crit about 7.5, Fire damage 0.73.
 
+- Pet auto attacks do 20% less since the Dec 2026 tuning; the figures above are from before it.
 - The variant comes from the demon you have out, else from your talents (Improved Shadow Bolt / Improved Sayaad vs Improved Imp / Aftermath).
 - With no measurements the weights are for a raid boss at 60 and for one mob your level below 60 (your demon tanks, you DoT and Drain Life; the demon is about 40% of your damage at 30). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight instead.
 - Life Tap is your mana: Spirit adds to every tap, and solo the health you tap is a second bar, so Stamina is worth more than Spirit while leveling.
@@ -167,6 +178,7 @@ Chosen automatically with most points in Holy, or with `/gm profile holypriest`.
 ## Discipline Priest
 Chosen automatically with most points in Discipline, or with `/gm profile discipline`. 10 points = 1% of your score, shields included; heals never miss, so hit and expertise score 0. No sim publishes Discipline healing weights, so the split from Holy rests on the talents: checked against SixtySim's crit structure and the guides' stat orders.
 
+- The Dec 2026 tuning raised low-rank shields, doubled Penance's base healing and made Soul Warding a 60% discount; the figures below are from before it.
 - Power Word: Shield is a big part of your healing but takes only 10% of your healing power, so a point of healing power is worth less in % than for Holy (about +28 healing per 1% at 60, Holy about +20).
 - Crit is worth more than for Holy: a crit heal also leaves a Divine Aegis shield, Renewed Hope adds crit on shielded targets, and Inspiration armors the tank.
 - Intellect is above Spirit (no Spiritual Guidance). Intellect, Spirit and mp5 are priced over how long one mana bar lasts, as for Holy: a raid boss at 60, one mob at a time below 60, or with `/gm contexts on` a dungeon.
@@ -176,6 +188,7 @@ Chosen automatically with most points in Discipline, or with `/gm profile discip
 ## Shadow Priest
 Chosen automatically with most points in Shadow, and on a priest with no talents yet (levels 1-9), or with `/gm profile shadow`. Checked against ForeverDB's simulator (9/0/42, 3 min), SixtySim (14/0/37) and MythicSim (17/0/34) at level 60 against a raid boss. Per 1 spell damage, with Meditation and `/gm mana low`: hit rating about 1.29 (cap 17%, Shadow Focus counted), crit rating 0.86 (every Shadow spell crits, ticks included; 200% in Shadowform), haste rating 0.36, Intellect 0.31, spell piercing 2.24.
 
+- The Dec 2026 tuning raised Shadow Weaving (3% a stack) and Improved Mind Flay (18/25%); the figures above are from before it.
 - Your damage is your rotation: Shadow Word: Pain and Devouring Plague kept up, Mind Blast and Shadow Word: Death on cooldown, Mind Flay in between (the wand before Mind Flay). Night Elves' Starshards count as Arcane.
 - Mana decides Intellect. GearMeter reads your mana bar and regen while casting and works out whether a fight's rotation runs dry. If it does, Intellect, Spirit and mp5 are worth the spells they buy back: without Meditation Intellect can pass 2 spell damage (ForeverDB's sim says 3.85). If not, `/gm mana` (or your measured mana) sets them.
 - With no measurements the weights are for a raid boss at 60 (3 min) and for one mob your level below 60 (25 sec fights, 20 sec between them, some wand finishing). With `/gm contexts on`, `/gm gear solo|dungeon|raid` picks the fight instead. Intellect, Spirit and mp5 are priced over how long one mana bar lasts in those fights.
@@ -227,7 +240,7 @@ Chosen automatically with most points in Retribution (12/8/31 and the like) or w
 ## Protection Paladin
 Chosen automatically with most points in Protection (0/35/16 and the like), or when a paladin has a shield on and Righteous Fury up, whatever the talents (a Holy paladin with a shield and no Righteous Fury stays Holy). Or `/gm profile protpaladin`. Your score = 45% survival + 55% threat by default (`/gm tank <survival %>`); 10 points = 1% of your score.
 
-Righteous Fury multiplies Holy threat by 1.9 and white hits not at all, so spell damage is your main threat stat: Holy Shield, Seal of Fury, Holy Strike, Consecration and Judgement all grow with it. Checked against SixtySim's threat weights (Nov 2026). At level 60 on a raid boss, per 1 spell damage of threat: expertise rating 1.8, crit rating 0.6, Strength 0.6, haste rating 0.4, Agility 0.3, Attack Power 0.3.
+Righteous Fury multiplies all threat by 1.8 and Holy threat by another 1.9, so spell damage is your main threat stat: Holy Shield, Seal of Fury, Holy Strike, Consecration and Judgement all grow with it. Checked against SixtySim's threat weights (Nov 2026). At level 60 on a raid boss, per 1 spell damage of threat: expertise rating 1.8, crit rating 0.6, Strength 0.6, haste rating 0.4, Agility 0.3, Attack Power 0.3.
 
 - Caps at 60 vs bosses: 8% hit for swings, Holy Strike and Judgement, 17% for Holy Shield and Consecration (hit past 8% keeps only that part of its value), 6.5% expertise, Defense 440 (each point below it is worth 15 Stamina). Below 60: 5% hit, 5% expertise, no defense cap.
 - Block chance adds threat (more Holy Shield hits and Reckoning swings) as well as survival. Dodge and parry count at half their on-paper value.

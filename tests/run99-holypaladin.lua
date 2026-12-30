@@ -15,6 +15,7 @@ local I, E, T = H.items, H.equipped, H.talents
 GetItemInfoInstant = function(link) local id = link:match("item:(%d+)"); return tonumber(id), "Armor", I[id].sub, I[id].loc end
 local function item(id, loc, sub, lines) I[tostring(id)] = lines; I[tostring(id)].loc = loc; I[tostring(id)].sub = sub; return "|Hitem:" .. id .. ":0|h[" .. id .. "]|h" end
 local A = __EC_ALL()
+dofile("./pretune.lua")(A, "holypaladin")   -- this file's references predate the Dec 2026 tuning
 local DB = GearMeterDB
 local failures = {}
 local function section(name, fn)

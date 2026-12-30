@@ -23,10 +23,11 @@ PROFILES.discipline = {
 
   -- { level learned, base absorb or heal, share of healing power }. Power Word: Shield 0.1 (US
   -- forums; not in client data, discipline.md open question 1). Penance per bolt (3 bolts), 0.19
-  -- (wowforeverbuilder / SixtySim). Every other heal: PROFILES.holypriest.RANKS.
+  -- (wowforeverbuilder / SixtySim). Dec 2026 tuning: shield base ranks 1-6 +30%, 7 +20%, 8 +15%,
+  -- 9 +7% (10 unchanged); Penance base healing +100%. Every other heal: PROFILES.holypriest.RANKS.
   RANKS = {
-    ["Power Word: Shield"] = { {6,44,0.1}, {12,86,0.1}, {18,154,0.1}, {24,226,0.1}, {30,291,0.1}, {36,368,0.1}, {42,470,0.1}, {48,591,0.1}, {54,749,0.1}, {60,928,0.1} },
-    ["Penance"]            = { {30,133,0.19}, {40,208,0.19}, {50,279,0.19}, {60,425,0.19} },
+    ["Power Word: Shield"] = { {6,57,0.1}, {12,112,0.1}, {18,200,0.1}, {24,294,0.1}, {30,378,0.1}, {36,478,0.1}, {42,564,0.1}, {48,680,0.1}, {54,801,0.1}, {60,928,0.1} },
+    ["Penance"]            = { {30,266,0.19}, {40,416,0.19}, {50,558,0.19}, {60,850,0.19} },
   },
   ranks = function(name)
     return PROFILES.discipline.RANKS[name] or PROFILES.holypriest.RANKS[name]
@@ -35,6 +36,7 @@ PROFILES.discipline = {
   -- Assumptions: judgment calls (guess) unless marked sourced. discipline.md section 6 explains each.
   K = {
     critEff = 0.6,     -- guess: share of a crit's extra 50% that isn't overheal (as holypriest)
+    soulWarding = 0.6, -- sourced (Dec 15, 2026; was 0.15): Power Word: Shield mana discount
     daEff = 0.8,       -- guess: share of a Divine Aegis shield used before its 12 sec run out
     phys = 0.9,        -- guess: share of the tank's damage that armor reduces (Inspiration)
     tankArmor = 110,   -- guess: tank armor per level (6600 at 60)
@@ -195,11 +197,11 @@ PROFILES.discipline = {
     end
 
     -- Mana: manaW is healing power per point of mana. Cheaper spells make each point heal more:
-    -- Soul Warding -15% and Mental Agility -10% on the shield, Mental Agility on Renew,
+    -- Soul Warding -60% (Dec 2026) and Mental Agility -10% on the shield, Mental Agility on Renew,
     -- Improved Healing -15% on Greater Heal, Heal, Lesser Heal and Penance; weighted by where
     -- the mana goes (K.mpe).
     local save = {
-      ["Power Word: Shield"] = 1 - (1 - 0.15 * t("Soul Warding")) * (1 - 0.1 * t("Mental Agility") / 3),
+      ["Power Word: Shield"] = 1 - (1 - K.soulWarding * t("Soul Warding")) * (1 - 0.1 * t("Mental Agility") / 3),
       ["Renew"] = 0.1 * t("Mental Agility") / 3,
       ["Greater Heal"] = 0.05 * t("Improved Healing"), ["Heal"] = 0.05 * t("Improved Healing"),
       ["Lesser Heal"] = 0.05 * t("Improved Healing"), ["Penance"] = 0.05 * t("Improved Healing"),

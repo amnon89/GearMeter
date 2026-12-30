@@ -5,6 +5,7 @@ local PROFILES = ns.PROFILES
 local ARMOR_W, KnowsSpell, Mix, RangedCaps, ratingPer = ns.ARMOR_W, ns.KnowsSpell, ns.Mix, ns.RangedCaps, ns.ratingPer
 
 PROFILES.beastmastery = {
+  petBase = 0.35,                     -- pet's share of a ranged hunter's damage (0.4 before pet auto attacks -20%)
   name = "Beast Mastery", class = "HUNTER", tree = 1, unit = "ranged Attack Power",
   weapons = "hunter", icon = "Ability_Hunter_BeastTaming",
   defaultCaps = RangedCaps,
@@ -18,7 +19,8 @@ PROFILES.beastmastery = {
     local petMul = (1 + 0.03 * c.t("Unleashed Fury")) * (c.race == "Orc" and 1.05 or 1)
       * (c.t("Bestial Wrath") > 0 and 1.075 or 1) * (1 + 0.012 * c.t("Frenzy"))
     local huntMul = 1 + 0.01 * c.t("Ranged Weapon Specialization")
-    return 0.4 * petMul / (0.4 * petMul + 0.6 * huntMul)
+    local b = PROFILES.beastmastery.petBase
+    return b * petMul / (b * petMul + 0.6 * huntMul)
   end,
   weights = function(c, manaW)
     local prof = PROFILES.beastmastery

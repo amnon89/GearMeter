@@ -7,7 +7,7 @@ local CRIT_PER, CalHook, CritMul, Mix, Uptime, ratingPer, ArmorDR, DB = ns.CRIT_
 ------------------------------------------------------------------------
 -- Protection Paladin. Your score = threat share x (% more threat) + survival share x
 -- (% more effective health), x 1000, as PROFILES.protection: 10 points = 1% of your score.
--- Righteous Fury multiplies Holy threat only, so spell damage is the paladin's main threat
+-- Righteous Fury multiplies all threat, Holy threat more, so spell damage is the paladin's main threat
 -- stat. Checked against SixtySim's threat weights (28 Nov 2026) and ForeverDB's talents and
 -- armory builds (client 1.60.1.71139). Derivation: docs/profile-drafts/protpaladin.md.
 ------------------------------------------------------------------------
@@ -36,24 +36,25 @@ PROFILES.protpaladin = {
   -- Values the math uses. "sourced" = read from a source in protpaladin.md, "guess" = a
   -- judgment call explained there. Per-level bases are the level 60 value / 60.
   K = {
-    rf = 1.9,          -- Righteous Fury: Holy threat +90% (ForeverDB tooltip; MythicSim: Holy school only). sourced
+    rfAll = 1.8,       -- Righteous Fury: all threat +80% (Dec 7, 2026 tuning; was 33%). sourced
+    rf = 1.9,          -- and Holy threat +90% more (in-game tooltip); multiplying the two is a guess. sourced
     rfLevel = 16,      -- Righteous Fury learned (classic trainer level). guess
     speed = 2.7,       -- main-hand swing, sec (a one-hander tank weapon). guess
     -- Seal of Fury: 35 Holy a swing at 58 (rank 7, ForeverDB), 10% of spell damage (SixtySim). sourced
-    seal = { base = 0.6, coef = 0.1 },
+    seal = { base = 0.49, coef = 0.082 },   -- -18% Dec 7, 2026
     -- Holy Strike: 50% weapon damage + 81-105 Holy at 60 (ForeverDB), ~0.21 of spell damage
     -- (SixtySim: 0.429 through its 50% share), 10 sec cooldown, Shieldsworn -4 sec. The
     -- whole strike counts as Holy (guess: the client calls it a Holy attack). sourced, school guess
     strike = { wpn = 0.5, norm = 2.4, base = 1.55, coef = 0.21, cd = 10, level = 4, cost = 0 },
     -- Holy Shield: +30% block, 4 charges, 10 sec; 221 Holy per block at 60 (MythicSim, rank 4)
     -- with 20% more threat; 240 mana. Spell damage share 0.05 a proc (classic's; guess)
-    shield = { base = 3.68, coef = 0.05, charges = 4, cd = 10, block = 0.30, threat = 1.2, cost = 4.0 },
+    shield = { base = 3.02, coef = 0.041, charges = 4, cd = 10, block = 0.30, threat = 1.2, cost = 4.0 },
     -- Consecration: 8 sec, 0.042 spell damage a tick x 8 (SixtySim); 384 over 8 sec at 60 and
     -- 565 mana (classic rank 5; guess), hits up to 4 targets
     cons = { base = 6.4, coef = 0.336, dur = 8, cost = 9.4, level = 20, targets = 4 },
     -- Judgement: 0.429 of spell damage (SixtySim), 10 sec, -1 sec a rank of Improved
     -- Judgement; base 120 at 60 and its mana are guesses. Swift Judgement: one more a minute
-    judge = { base = 2.0, coef = 0.429, cd = 10, level = 4, cost = 1.3 },
+    judge = { base = 1.64, coef = 0.352, cd = 10, level = 4, cost = 1.3 },
     reck = 0.08,       -- Reckoning: 8% a rank chance of an extra swing per block (40% at 5/5, ForeverDB). sourced
     ssMana = 0.02,     -- Shield Specialization: 2% of max mana a rank per block, once per 3 sec (ForeverDB). sourced
     ssICD = 3,
@@ -116,7 +117,8 @@ PROFILES.protpaladin = {
     local landM = 1 - (missM + dodge + parry) / 100       -- swings, Holy Strike: from the front
     local landR = 1 - (missM + dodge) / 100               -- Judgement: a ranged attack, can't be parried
     local landS = 1 - missS / 100                          -- Holy Shield, Consecration, seal: one spell roll
-    local h = (L >= K.rfLevel) and K.rf or 1               -- Righteous Fury on Holy threat
+    local all = (L >= K.rfLevel) and K.rfAll or 1          -- Righteous Fury on all threat
+    local h = (L >= K.rfLevel) and all * K.rf or 1         -- and on Holy threat
     local shield = c.shield and c.t("Holy Shield") > 0
 
     -- Swings at you and blocks: block chance with Holy Shield up, as a share of all swings
@@ -140,7 +142,7 @@ PROFILES.protpaladin = {
     end
     local cm, cs = 1 + p, 1 + 0.5 * p                      -- melee crits x2, spell crits x1.5
     local perSwing = K.speed * (wd + ap / 14)
-    add("white", nSw * perSwing * landM * cm, nSw * K.speed / 14 * landM * cm, 0, nSw * K.speed * landM * cm, "m", 1, "m", true)
+    add("white", nSw * perSwing * landM * cm * all, nSw * K.speed / 14 * landM * cm * all, 0, nSw * K.speed * landM * cm * all, "m", 1, "m", true)
     local sealDmg = K.seal.base * L + K.seal.coef * sp
     -- the seal rides on a landed swing, then makes its own spell roll: hit kind "ms" (both)
     add("seal", nSw * landM * landS * sealDmg * h * cs, 0, nSw * landM * landS * K.seal.coef * h * cs, 0, "s", 0.5, "ms", true)
@@ -180,7 +182,7 @@ PROFILES.protpaladin = {
     if c.shield and blk < 1 - avoid then
       local more = 0.01 * swings
       if shield and blocks < procCap then blockP = blockP + more * landS * hs.threat * h * cs * (hs.base * L + hs.coef * sp) end
-      if reckRate < 1 / 1.5 then blockP = blockP + more * K.reck * c.t("Reckoning") * landM * (perSwing * cm + landS * sealDmg * h * cs) end
+      if reckRate < 1 / 1.5 then blockP = blockP + more * K.reck * c.t("Reckoning") * landM * (perSwing * cm * all + landS * sealDmg * h * cs) end
     end
     -- hit past the melee cap still helps the spells (softHit): keep both parts for ItemValue
     c.protHit = { full = hitM + hitS, spell = hitS, miss = E.miss, smiss = E.smiss }
@@ -237,7 +239,7 @@ PROFILES.protpaladin = {
   -- paladin's own talents (Toughness is armor from items here, not Stamina).
   survival = function(c)
     local K, L = PROFILES.protpaladin.K, c.level or 60
-    local hpPerSta = 10
+    local hpPerSta = 15                             -- Dec 1, 2026 hotfix (was 10)
     if UnitHPPerStamina then
       local ok, v = pcall(UnitHPPerStamina, "player")
       if ok and not (issecretvalue and issecretvalue(v)) and type(v) == "number" and v > 0 then hpPerSta = v end
@@ -291,6 +293,6 @@ PROFILES.protpaladin = {
     local p = x.parts
     return { { "White hits", p.white, "gold" }, { "Seal of Fury", p.seal, "orange" }, { "Holy Strike", p.strike, "teal" },
       { "Holy Shield", p.shield, "blue" }, { "Consecration", p.cons, "purple" }, { "Judgement", p.judge, "green" } }, U,
-      "Righteous Fury: Holy threat x1.9, white hits x1. That is why spell damage is your best threat stat."
+      "Righteous Fury: all threat x1.8, Holy threat x1.9 on top. That is why spell damage is your best threat stat."
   end,
 }
