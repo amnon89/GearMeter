@@ -3595,9 +3595,8 @@ do -- scoped: only TabCharacter reads these (main chunk's 200-local cap, see doc
       if prof.other then oShare, oLabel = prof.other(c) end
       local wpart = math.max(D * (1 - oShare) - c.ap, 0)
       t[#t + 1] = H("Your score: " .. math.floor(D + 0.5))
-      local wAP = prof.wdpsAP or 14
-      t[#t + 1] = string.format("@@stack~Attack Power:%.3f:%s;Weapon DPS x%s:%.3f:%s", c.ap / D, COL.gold,
-        wAP == math.floor(wAP) and string.format("%d", wAP) or string.format("%.1f", wAP), wpart / D, COL.orange)
+      t[#t + 1] = string.format("@@stack~Attack Power:%.3f:%s;Weapon DPS:%.3f:%s", c.ap / D, COL.gold,
+        wpart / D, COL.orange)
         .. (oLabel and string.format(";%s:%.3f:%s", oLabel, oShare, COL.purple) or "")
       t[#t + 1] = GRAY .. "Crit, hit and haste are valued as a % of this base.|r"
     end
