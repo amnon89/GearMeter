@@ -18,7 +18,7 @@ PROFILES.beastmastery = {
     local petMul = (1 + 0.03 * c.t("Unleashed Fury")) * (c.race == "Orc" and 1.05 or 1)
       * (c.t("Bestial Wrath") > 0 and 1.075 or 1) * (1 + 0.012 * c.t("Frenzy"))
     local huntMul = 1 + 0.01 * c.t("Ranged Weapon Specialization")
-    return 0.4 * petMul / (0.4 * petMul + 0.6 * huntMul)
+    return 0.35 * petMul / (0.35 * petMul + 0.6 * huntMul)   -- pet auto attacks -20% (Dec 8, 2026)
   end,
   weights = function(c, manaW)
     local prof = PROFILES.beastmastery

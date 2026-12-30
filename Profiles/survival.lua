@@ -75,7 +75,7 @@ PROFILES.survival = {
     meleeBase   = 0.12,   -- share of your own damage that is melee with no melee talents (Raptor Strike while the pet tanks)
     weaveMelee  = 0.24,   -- added by the full melee kit played as a weave (two-hander, shooting between): 0.36 in all
     fullMelee   = 0.78,   -- added by the full melee kit played in melee (dual wield or Summon Hawk): 0.90 in all
-    mixW = 0.56, mixA = 0.24, mixS = 0.20,   -- of your shots: weapon-based (Auto, Multi, Aimed) / Arcane Shot / Serpent Sting
+    mixW = 0.60, mixA = 0.18, mixS = 0.22,   -- of your shots: weapon-based (Auto, Multi, Aimed) / Arcane Shot / Serpent Sting
     arcFlat  = 2170,      -- Arcane Shot: 217 + 10% RAP, so its base is 2170 RAP-equivalents (rank 8)
     serpFlat = 3700,      -- Serpent Sting: 555 + 15% RAP over 15 sec (rank 9)
     trapFlat = 5308,      -- Immolation Trap: 690 + 13% of the higher AP (rank 5)
@@ -84,11 +84,11 @@ PROFILES.survival = {
     raptorOfSpec = 0.45,  -- of the specials, Raptor Strike, which gets Predator's Edge twice (2.69x crits at 5/5)
     ohWhite   = 0.26,     -- off-hand white share of melee damage per unit of off-hand multiplier (0.195 at 5/5 PE)
     autoHaste = 0.35,     -- share of your shots that haste speeds up (Auto Shot, net of the weave's walking)
-    hawk      = 0.106,    -- two hawks' share of damage before Unleashed Fury (SixtySim melee: 12.2% at 5/5)
+    hawk      = 0.082,    -- two hawks' share of damage before Unleashed Fury (SixtySim melee: 12.2% at 5/5; -25% damage Dec 4, 2026)
     hawkFlat  = 700,      -- a hawk swing's flat part, in owner-RAP equivalents (wowsims/forever hawk.go fit)
     trap      = 0.025,    -- Immolation Trap's share in the weave (SixtySim: 2.4% fire)
     misc      = 0.03,     -- sappers, weapon-enchant and item procs at 60 (0.01 while leveling)
-    petBase   = 0.38,     -- pet's share with no melee talents (BM's model uses 0.4 for a ranged hunter)
+    petBase   = 0.33,     -- pet's share with no melee talents (BM's model uses 0.35; pet auto attacks -20% Dec 8, 2026)
     petOfHunter = 0.8,    -- the pet's base relative to yours (same as PROFILES.beastmastery)
     manaRate  = 0.6,      -- mana a second in combat per level (36 at 60: Arcane Shot alone is ~30; guess)
     spiRegen  = 0.1,      -- mana a second per Spirit out of casting (Classic hunter rate)
