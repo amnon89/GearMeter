@@ -124,6 +124,7 @@ PROFILES.balance = {
     local dot = s.mfd + s.mft + s.is
     local fill = s.sf + s.wr + s.hu
     local ecl = math.min(3, c.t("Eclipse"))
+    -- Starlight Wrath since 25 Nov 2026 (TalentRank reads either name)
     local iw = c.t("Improved Wrath")
 
     -- Haste speeds every cast and the global cooldown, not the DoT ticks: the time it frees goes
