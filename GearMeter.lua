@@ -1651,12 +1651,18 @@ bd.GMPlace = function()
   if not l then return end   -- no geometry: keep the fallback anchor under the owner
   left, bottom, right, top = l, b, r, t
   minLeft = l
+  local ownLeft, ownRight = left, right
+  local bw = bd.GetWidth and bd:GetWidth() or 0
+  local bdRight = bw > 0 and left + bw or ownRight
   for _, n in ipairs({ "ShoppingTooltip1", "ShoppingTooltip2", "ShoppingTooltip3" }) do
     l, b, r, t = geo(_G[n])
     if l then
-      minLeft, bottom = math.min(minLeft, l), math.min(bottom, b)
+      minLeft = math.min(minLeft, l)
       if r then right = math.max(right or r, r) end
       if t then top = math.max(top or t, t) end
+      -- only a comparison tooltip in the panel's own column pushes it further down;
+      -- a tall one off to the side left a gap under the item
+      if not (r and bdRight) or (l < bdRight and r > ownLeft) then bottom = math.min(bottom, b) end
     end
   end
   local h = bd.GetHeight and bd:GetHeight() or 0
