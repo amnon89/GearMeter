@@ -7,7 +7,7 @@ local CRIT_PER, CalHook, CritMul, Mix, Uptime, ratingPer, ArmorDR, DB = ns.CRIT_
 ------------------------------------------------------------------------
 -- Protection Paladin. Your score = threat share x (% more threat) + survival share x
 -- (% more effective health), x 1000, as PROFILES.protection: 10 points = 1% of your score.
--- Righteous Fury multiplies Holy threat only, so spell damage is the paladin's main threat
+-- Righteous Fury multiplies all threat, Holy threat more, so spell damage is the paladin's main threat
 -- stat. Checked against SixtySim's threat weights (28 Nov 2026) and ForeverDB's talents and
 -- armory builds (client 1.60.1.71139). Derivation: docs/profile-drafts/protpaladin.md.
 ------------------------------------------------------------------------
@@ -36,7 +36,8 @@ PROFILES.protpaladin = {
   -- Values the math uses. "sourced" = read from a source in protpaladin.md, "guess" = a
   -- judgment call explained there. Per-level bases are the level 60 value / 60.
   K = {
-    rf = 1.9,          -- Righteous Fury: Holy threat +90% (ForeverDB tooltip; MythicSim: Holy school only). sourced
+    rfAll = 1.8,       -- Righteous Fury: all threat +80% (Dec 7, 2026 tuning; was 33%). sourced
+    rf = 1.9,          -- and Holy threat +90% more (in-game tooltip); multiplying the two is a guess. sourced
     rfLevel = 16,      -- Righteous Fury learned (classic trainer level). guess
     speed = 2.7,       -- main-hand swing, sec (a one-hander tank weapon). guess
     -- Seal of Fury: 35 Holy a swing at 58 (rank 7, ForeverDB), 10% of spell damage (SixtySim). sourced
@@ -116,7 +117,8 @@ PROFILES.protpaladin = {
     local landM = 1 - (missM + dodge + parry) / 100       -- swings, Holy Strike: from the front
     local landR = 1 - (missM + dodge) / 100               -- Judgement: a ranged attack, can't be parried
     local landS = 1 - missS / 100                          -- Holy Shield, Consecration, seal: one spell roll
-    local h = (L >= K.rfLevel) and K.rf or 1               -- Righteous Fury on Holy threat
+    local all = (L >= K.rfLevel) and K.rfAll or 1          -- Righteous Fury on all threat
+    local h = (L >= K.rfLevel) and all * K.rf or 1         -- and on Holy threat
     local shield = c.shield and c.t("Holy Shield") > 0
 
     -- Swings at you and blocks: block chance with Holy Shield up, as a share of all swings
@@ -140,7 +142,7 @@ PROFILES.protpaladin = {
     end
     local cm, cs = 1 + p, 1 + 0.5 * p                      -- melee crits x2, spell crits x1.5
     local perSwing = K.speed * (wd + ap / 14)
-    add("white", nSw * perSwing * landM * cm, nSw * K.speed / 14 * landM * cm, 0, nSw * K.speed * landM * cm, "m", 1, "m", true)
+    add("white", nSw * perSwing * landM * cm * all, nSw * K.speed / 14 * landM * cm * all, 0, nSw * K.speed * landM * cm * all, "m", 1, "m", true)
     local sealDmg = K.seal.base * L + K.seal.coef * sp
     -- the seal rides on a landed swing, then makes its own spell roll: hit kind "ms" (both)
     add("seal", nSw * landM * landS * sealDmg * h * cs, 0, nSw * landM * landS * K.seal.coef * h * cs, 0, "s", 0.5, "ms", true)
@@ -180,7 +182,7 @@ PROFILES.protpaladin = {
     if c.shield and blk < 1 - avoid then
       local more = 0.01 * swings
       if shield and blocks < procCap then blockP = blockP + more * landS * hs.threat * h * cs * (hs.base * L + hs.coef * sp) end
-      if reckRate < 1 / 1.5 then blockP = blockP + more * K.reck * c.t("Reckoning") * landM * (perSwing * cm + landS * sealDmg * h * cs) end
+      if reckRate < 1 / 1.5 then blockP = blockP + more * K.reck * c.t("Reckoning") * landM * (perSwing * cm * all + landS * sealDmg * h * cs) end
     end
     -- hit past the melee cap still helps the spells (softHit): keep both parts for ItemValue
     c.protHit = { full = hitM + hitS, spell = hitS, miss = E.miss, smiss = E.smiss }
@@ -291,6 +293,6 @@ PROFILES.protpaladin = {
     local p = x.parts
     return { { "White hits", p.white, "gold" }, { "Seal of Fury", p.seal, "orange" }, { "Holy Strike", p.strike, "teal" },
       { "Holy Shield", p.shield, "blue" }, { "Consecration", p.cons, "purple" }, { "Judgement", p.judge, "green" } }, U,
-      "Righteous Fury: Holy threat x1.9, white hits x1. That is why spell damage is your best threat stat."
+      "Righteous Fury: all threat x1.8, Holy threat x1.9 on top. That is why spell damage is your best threat stat."
   end,
 }

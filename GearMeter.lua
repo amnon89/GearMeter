@@ -2636,7 +2636,7 @@ local INFO = {
       { "Illumination", 5, "crit Holy Light, Flash of Light and Holy Shock return 70% of their base cost: crit also saves mana" },
       { "Infusion of Light", 2, "Flash of Light and Holy Shock crits make the next Holy Light 1 sec faster" },
       { "Boundless Light", 2, "+30% crit on Holy Shock heals away from your Oath target, so crit adds less to Holy Shock" },
-      { "Oath of Light", 1, "adds 400 to Holy Light, 350 to Flash of Light, 600 to Holy Shock on your tank at 60: a bigger base, so healing power adds a little less in %" },
+      { "Oath of Light", 1, "adds 600 to Holy Light, 350 to Flash of Light, 600 to Holy Shock on your tank at 60: a bigger base, so healing power adds a little less in %" },
       { "Healing Light", 3, "+12% Holy Light, Flash of Light, Holy Shock; multiplies, so it barely changes what stats are worth" },
       { "Reverence", 2, "30% of your Spirit regen keeps running while you cast: without it Spirit is worth little in a fight" },
       { "Divine Intellect", 5, "+10% Intellect (Protection tier 1)" },
@@ -2699,7 +2699,7 @@ local INFO = {
     notes = {
       "Chosen automatically with most points in Protection, or when a paladin has a shield on and Righteous Fury up (a Holy paladin with a shield and no Righteous Fury stays Holy). Or /gm profile protpaladin.",
       "Your score = threat part + survival part. Default 45% survival / 55% threat, as for a Protection Warrior; /gm tank <survival %> changes it. 10 points = 1% of your score.",
-      "Threat: white hits, Seal of Fury on each swing, Holy Strike, Holy Shield on each block, Consecration and Judgement. Righteous Fury multiplies Holy threat by 1.9 and white hits not at all, so spell damage is your best threat stat, then crit and haste. Checked against SixtySim's threat weights (Nov 2026): expertise > spell damage > crit > haste > Agility > hit > Strength > Attack Power.",
+      "Threat: white hits, Seal of Fury on each swing, Holy Strike, Holy Shield on each block, Consecration and Judgement. Righteous Fury multiplies all threat by 1.8 and Holy threat by another 1.9, so spell damage is your best threat stat, then crit and haste. Checked against SixtySim's threat weights (Nov 2026): expertise > spell damage > crit > haste > Agility > hit > Strength > Attack Power.",
       "Hit: your swings and Holy Strike stop missing a raid boss at 8%; Holy Shield and Consecration need 17%. Past 8% hit keeps only the spells' part of its value. Expertise takes 1% off the boss's dodge and parry per 1% (cap 6.5%, its dodge).",
       "Defense: at level 60 each point below 440 is worth 15 Stamina, because below it bosses can crit you. Past 440 it only counts as avoidance. Below 60 there is no cap to chase.",
       "Survival: Stamina and armor at full value (effective health). Dodge and parry count at half their on-paper value: avoidance is streaky, and an avoided swing also gives no Holy Shield or Reckoning. Block value counts on the hits Holy Shield blocks.",

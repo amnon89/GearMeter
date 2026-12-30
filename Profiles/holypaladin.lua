@@ -50,7 +50,7 @@ PROFILES.holypaladin = {
       solo    = { HL = 0.45, FoL = 0.45, HS = 0.10, LV = 0 },
     },
     oath    = { HL = 0.70, FoL = 0.50, HS = 0.10, LV = 0 },     -- share of each spell's healing on the Oath target
-    oathPer = { HL = 6.67, FoL = 5.83, HS = 10.0, LV = 0 },     -- Oath bonus per level (400 / 350 / 600 at 60; Dec 15, 2026)
+    oathPer = { HL = 10.0, FoL = 5.83, HS = 10.0, LV = 0 },     -- Oath bonus per level (600 / 350 / 600 at 60; Dec 7 and 15, 2026)
     critEff = { HL = 0.55, FoL = 0.70, HS = 0.65, LV = 0.45 },  -- share of a crit's extra that isn't overhealing
     castT   = { HL = 2.5, FoL = 1.5, HS = 1.5, LV = 1.5 },      -- seconds per cast (the Vigil's Holy Shock is in HS)
     lvTargets = 5,

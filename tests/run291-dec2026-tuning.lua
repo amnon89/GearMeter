@@ -65,6 +65,7 @@ section("paladin [S4, S15]", function()
   local h = P.holypaladin
   ranks(h.RANKS.HS, { 114, 156, 230, 320 }, 1.2 * 2, "Holy Shock +20% then +100%")
   for i, v in ipairs({ 730, 1000, 1340 }) do eq(h.RANKS.LV[i][4], v * 0.8, "Light's Vigil cost -20% rank " .. i) end
+  eq(round(h.K.oathPer.HL * 60), 600, "Oath of Light: Holy Light 400 +50% at 60")
   eq(round(h.K.oathPer.FoL * 60), 350, "Oath of Light: Flash of Light 350 at 60")
   eq(round(h.K.oathPer.HS * 60), 600, "Oath of Light: Holy Shock 600 at 60")
   eq(h.K.illum, 0.70, "Illumination returns 70%")
@@ -77,7 +78,7 @@ section("paladin [S4, S15]", function()
   -- Vigil and Oath of Light. D = 1 / sum(share / (B + healing)), B = (base + Oath) / coefficient.
   local t = { ["Holy Shock"] = 1, ["Light's Vigil"] = 1, ["Oath of Light"] = 1 }
   local D = h.parts({ level = 60, heal = 650, t = function(n) return t[n] or 0 end }, { ctx = "raid", duty = 0.85 })
-  local want = 1 / (0.45 / ((1217 + 6.67 * 60 * 0.7) / 0.714 + 650)     -- Holy Light
+  local want = 1 / (0.45 / ((1217 + 10.0 * 60 * 0.7) / 0.714 + 650)     -- Holy Light
     + 0.38 / ((303 + 5.83 * 60 * 0.5) / 0.429 + 650)                    -- Flash of Light
     + 0.07 / ((768 + 10.0 * 60 * 0.1) / 0.429 + 650)                    -- Holy Shock
     + 0.10 / (704 / 0.143 + 650))                                       -- Light's Vigil
@@ -85,8 +86,8 @@ section("paladin [S4, S15]", function()
 
   -- Protection: threat with no talents, no spell power, no crit, hit and expertise capped.
   local _, _, x = P.protpaladin.threat({ level = 60, t = none, ap = 0, sp = 0, wdps = 0, crit = 0, hitNow = 100, expNow = 100 }, 0)
-  eq(x.parts.judge, 1.64 * 60 * 1.9 / 10, "Judgement threat/s: base x Righteous Fury / 10 s")
-  eq(x.parts.seal, 0.49 * 60 * 1.9 / 2.7, "Seal of Fury threat/s: base x Righteous Fury / swing")
+  eq(x.parts.judge, 1.64 * 60 * 1.8 * 1.9 / 10, "Judgement threat/s: base x Righteous Fury / 10 s")
+  eq(x.parts.seal, 0.49 * 60 * 1.8 * 1.9 / 2.7, "Seal of Fury threat/s: base x Righteous Fury / swing")
 end)
 
 section("stamina [S1]", function()

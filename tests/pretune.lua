@@ -21,11 +21,11 @@ local BEFORE = {
   holypaladin = function(p)
     p.RANKS.HS = { {30,114,0.429,160}, {40,156,0.429,225}, {48,230,0.429,275}, {56,320,0.429,325} }
     p.RANKS.LV = { {40,324,0.143,730}, {50,514,0.143,1000}, {60,704,0.143,1340} }
-    set(p.K.oathPer, { FoL = 1.92, HS = 3.83 }); p.K.illum = 0.5
+    set(p.K.oathPer, { HL = 6.67, FoL = 1.92, HS = 3.83 }); p.K.illum = 0.5
   end,
   protpaladin = function(p)
     set(p.K.seal, { base = 0.6, coef = 0.1 }); set(p.K.shield, { base = 3.68, coef = 0.05 })
-    set(p.K.judge, { base = 2.0, coef = 0.429 })
+    set(p.K.judge, { base = 2.0, coef = 0.429 }); p.K.rfAll = 1
   end,
   subtlety = function(p)
     p.EVIS = { {1,28},{8,58},{16,128},{24,208},{32,318},{40,478},{48,618},{56,758},{60,958} }
