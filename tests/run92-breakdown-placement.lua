@@ -66,4 +66,7 @@ ok(pts.p == "TOPLEFT" and pts.x == 402, "tall tooltip: not beside on the right")
 -- ...and on the left when the right edge is too close to the screen edge
 run(frame(1500, 40, 1850, 1060))
 ok(pts.p == "TOPRIGHT" and pts.x == 1498, "tall tooltip at right edge: not beside on the left")
+-- a tall equipped tooltip off to the side: stay right under the item, no gap
+run(frame(310, 600, 720, 900), { frame(5, 300, 300, 900) })
+ok(pts.p == "TOPLEFT" and pts.y == 598, "side tooltip pushed the panel down")
 print("run92 ok")
