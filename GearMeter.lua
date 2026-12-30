@@ -360,7 +360,9 @@ end
 
 local function TalentRank(name)
   if not talentCache then talentCache = ReadTalents() end
-  return talentCache[name] or 0
+  -- talents renamed on 25 Nov 2026: profiles keep the old name, the client reports the new one
+  return talentCache[name]
+    or talentCache[({ ["Improved Wrath"] = "Starlight Wrath", ["Improved Moonfire"] = "Moon and Stars" })[name] or name] or 0
 end
 
 local ADDON_VERSION = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version"))
@@ -562,7 +564,7 @@ do -- scoped: only TreePoints reads these (main chunk's 200-local cap, see docs/
       { "Improved Healing Wave","Tidal Focus","Mindfulness","Natural Grace","Totemic Focus","Improved Reincarnation","Ancestral Healing","Healing Focus","Water Shield","Tidal Mastery","Restorative Totems","Mana Tide Totem","Healing Way","Nature's Swiftness","Purification","Riptide" },
     },
     DRUID = {
-      { "Improved Wrath","Starlight Wrath","Genesis","Moonglow","Improved Moonfire","Nature's Majesty","Nature's Reach","Improved Entangling Roots","Nature's Splendor","Insect Swarm","Vengeance","Improved Starfire","Overgrowth","Nature's Grace","Eclipse","Moonfury","Dreamstate","Moonkin Form" },
+      { "Improved Wrath","Starlight Wrath","Genesis","Moonglow","Improved Moonfire","Moon and Stars","Nature's Majesty","Nature's Reach","Improved Entangling Roots","Nature's Splendor","Insect Swarm","Vengeance","Improved Starfire","Overgrowth","Nature's Grace","Eclipse","Moonfury","Dreamstate","Moonkin Form" },
       { "Ferocity","Furor","Feral Swiftness","Feral Instinct","Brutal Impact","Thick Hide","Shredding Attacks","Savage Fury","Feral Charge","Sharpened Claws","Predatory Strikes","Lacerate","Predatory Discipline","Blood Frenzy","Leader of the Pack","Natural Instinct","Rend and Tear","Natural Reaction","Primal Bite","Shifting Power" },
       { "Nature's Focus","Heart of the Wild","Naturalist","Reflection","Natural Shapeshifter","Subtlety","Gift of Nature","Bloom","Tranquil Spirit","Improved Rejuvenation","Swiftmend","Nature's Swiftness","Living Spirit","Improved Tranquility","Improved Regrowth","Wild Growth" },
     },

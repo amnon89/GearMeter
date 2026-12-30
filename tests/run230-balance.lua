@@ -290,6 +290,18 @@ section("7 (items, measured mix, low levels, tabs)", function()
   ok(#A.Errs() == errs0, "errors were logged: " .. tostring(A.Errs()[#A.Errs()]))
 end)
 
+section("renamed talents (25 Nov 2026 hotfix) count like the old names", function()
+  local function weigh2(t) setup(60, t); local w, D = weigh(); return w, D end
+  local renamed = {}
+  for k, v in pairs(REF) do renamed[k] = v end
+  renamed["Improved Wrath"], renamed["Improved Moonfire"] = nil, nil
+  renamed["Starlight Wrath"], renamed["Moon and Stars"] = REF["Improved Wrath"], REF["Improved Moonfire"]
+  local w1, D1 = weigh2(REF)
+  local w2, D2 = weigh2(renamed)
+  ok(D1 == D2, "score differs: " .. tostring(D1) .. " vs " .. tostring(D2))
+  for k, v in pairs(w1) do ok(w2[k] == v, "weight '" .. k .. "' differs under the new names") end
+end)
+
 DB.contexts = nil
 issecretvalue = nil
 UnitPowerMax = nil
