@@ -196,6 +196,9 @@ local function uiMock()
     self.__value = v; fire(self, "OnValueChanged", v)
   end
   function Frame.GetValue(self) return self.__value or 0 end
+  function Frame.SetResizeBounds(self, a, b, c, d) self.__bounds = { a, b, c, d } end
+  function Frame.StartSizing(self, point) self.__sizing = point end
+  function Frame.StopMovingOrSizing(self) self.__sizing = nil end
   function Frame.SetClampedToScreen(self, v) self.__clamped = v and true or false end
   function Frame.IsClampedToScreen(self) return self.__clamped or false end
   local function g(self) return UI.geom[rawget(self, "__name") or ""] end
