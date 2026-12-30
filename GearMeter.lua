@@ -4949,6 +4949,7 @@ local function BuildWindow()
   f:SetPoint("CENTER")
   f:SetFrameStrata("DIALOG")
   f:SetMovable(true); f:EnableMouse(true)
+  f:SetClampedToScreen(true)   -- can't be dragged off screen
   f:RegisterForDrag("LeftButton")
   f:SetScript("OnDragStart", f.StartMoving)
   f:SetScript("OnDragStop", f.StopMovingOrSizing)
@@ -4961,6 +4962,8 @@ local function BuildWindow()
   end
 
   local sideTabs = f.usForever == true and known("LargeSideTabButtonTemplate")
+  -- the side tabs hang outside the right edge: keep them on screen too
+  if sideTabs and f.SetClampRectInsets then f:SetClampRectInsets(0, 55, 0, 0) end
   local topTabs = not sideTabs and f.usForever == true and known("PanelTopTabButtonTemplate") and type(PanelTemplates_TabResize) == "function"
     and type(PanelTemplates_SelectTab) == "function" and type(PanelTemplates_DeselectTab) == "function"
   if sideTabs then

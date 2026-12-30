@@ -92,4 +92,5 @@ GearMeterDB.windowSize = { w = 5000, h = "junk" }
 f = load()
 w, h = size(f)
 ok(w == 1000 and h == 680, "bad saved size gave " .. tostring(w) .. "x" .. tostring(h))
+ok(f.__clamped == true, "the window can be dragged off screen")
 print("run293 OK")
