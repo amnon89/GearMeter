@@ -4560,7 +4560,7 @@ local function NewTex(hex, layer, x, y, w, h, alpha)
   t:Show()
   return t
 end
-local WIDTH = 540
+local WIDTH = 540 -- content width; grows with the window (Doll.MakeResizable), never below 540
 
 -- Widget lines inside tab text (one per line, fields separated by "~"):
 --   @@chips~Label=Value;Label=Value     a row of stat boxes
@@ -4673,6 +4673,7 @@ local function ShowText(text)
   fsUsed = 0
   for i = 1, texUsed do texPool[i]:Hide() end
   texUsed = 0
+  win.lastText = text
   local y = text == "" and 2 or Layout(text, -4)
   -- Settings block (Settings tab) and stat-weight editor (Weights) sit under the text; their
   -- heights come from win.SyncSettings / win.SyncWeights, run by RefreshWindow just before
@@ -4829,6 +4830,74 @@ do
   end
 end
 
+-- The window resizes by its bottom-right corner; the size is saved (DB.windowSize). On Doll (the UI
+-- module) to keep the main chunk's local count down.
+do
+  -- min width: what the Settings rows and the gear-pick buttons need; below the min height they scroll
+  local function bounds(minW)
+    local maxW, maxH = 1000, 1000
+    if UIParent and type(UIParent.GetWidth) == "function" then maxW = math.min(maxW, math.floor((UIParent:GetWidth() or 1024) * 0.95)) end
+    if UIParent and type(UIParent.GetHeight) == "function" then maxH = math.min(maxH, math.floor((UIParent:GetHeight() or 768) * 0.92)) end
+    return minW, math.min(360, maxH), math.max(minW, maxW), maxH
+  end
+  local function reflow(f, w)
+    WIDTH = math.max(540, math.floor(w - 100))
+    winScrollChild:SetWidth(WIDTH + 10)
+    f.settings:SetWidth(WIDTH)
+    f.weightEd:SetWidth(WIDTH)
+    f.weightWarn:SetWidth(WIDTH - 12)
+  end
+  function Doll.MakeResizable(f, minW, defW, defH)
+    local loW, loH, hiW, hiH = bounds(minW)
+    local saved = type(DB.windowSize) == "table" and DB.windowSize or {}
+    local w = math.max(loW, math.min(hiW, tonumber(saved.w) or defW))
+    local h = math.max(loH, math.min(hiH, tonumber(saved.h) or defH))
+    f:SetSize(w, h)
+    reflow(f, w)
+    if type(f.SetResizable) ~= "function" or type(f.StartSizing) ~= "function" then return end
+    f:SetResizable(true)
+    if type(f.SetResizeBounds) == "function" then
+      f:SetResizeBounds(loW, loH, hiW, hiH)
+    elseif type(f.SetMinResize) == "function" and type(f.SetMaxResize) == "function" then
+      f:SetMinResize(loW, loH); f:SetMaxResize(hiW, hiH)
+    end
+    local grip = CreateFrame("Button", "GearMeterResize", f)
+    grip:SetSize(16, 16)
+    grip:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -5, 5)
+    if type(f.GetFrameLevel) == "function" and grip.SetFrameLevel then grip:SetFrameLevel(f:GetFrameLevel() + 10) end
+    local art = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-"
+    grip:SetNormalTexture(art .. "Up")
+    grip:SetPushedTexture(art .. "Down")
+    grip:SetHighlightTexture(art .. "Highlight")
+    local sizing = false
+    local function stop()
+      if not sizing then return end
+      sizing = false
+      f:StopMovingOrSizing()
+      local nw, nh = f:GetWidth(), f:GetHeight()
+      DB.windowSize = { w = math.floor(math.max(loW, math.min(hiW, nw)) + 0.5), h = math.floor(math.max(loH, math.min(hiH, nh)) + 0.5) }
+      reflow(f, DB.windowSize.w)
+      SafeCall("window", RefreshWindow)
+    end
+    grip:SetScript("OnMouseDown", function(_, button)
+      if button ~= "LeftButton" then return end
+      -- pin the top-left corner: the window starts anchored by its centre, which would grow both ways
+      local left, top = f:GetLeft(), f:GetTop()
+      if left and top then f:ClearAllPoints(); f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top) end
+      sizing = true
+      f:StartSizing("BOTTOMRIGHT")
+    end)
+    grip:SetScript("OnMouseUp", stop)
+    f:HookScript("OnHide", stop) -- Escape in the middle of a drag
+    -- while dragging, lay the tab's text out again at the new width; the full redraw waits for the release
+    f:HookScript("OnSizeChanged", function(self, nw)
+      if not sizing then return end
+      reflow(self, nw)
+      SafeCall("window", ShowText, self.lastText or "")
+    end)
+  end
+end
+
 local function BuildWindow()
   -- WoW Forever's own look (what ForeverGold and Questie use): the client's Mainline PortraitFrameTemplate (gold-tinted
   -- metal NineSlice border, rock background, round portrait, red close button) with PanelTopTabButtonTemplate tabs.
@@ -4874,9 +4943,6 @@ local function BuildWindow()
     close:SetPoint("TOPRIGHT", -4, -4)
   end
   -- tall enough that Settings and Measurements show everything without scrolling (#268); capped to the screen
-  local winH = 680
-  if UIParent and type(UIParent.GetHeight) == "function" then winH = math.min(winH, math.floor((UIParent:GetHeight() or 768) * 0.92)) end
-  f:SetSize(640, winH)
   f:SetPoint("CENTER")
   f:SetFrameStrata("DIALOG")
   f:SetMovable(true); f:EnableMouse(true)
@@ -4894,7 +4960,6 @@ local function BuildWindow()
   local sideTabs = f.usForever == true and known("LargeSideTabButtonTemplate")
   local topTabs = not sideTabs and f.usForever == true and known("PanelTopTabButtonTemplate") and type(PanelTemplates_TabResize) == "function"
     and type(PanelTemplates_SelectTab) == "function" and type(PanelTemplates_DeselectTab) == "function"
-  if topTabs then f:SetWidth(700) end -- the top-tab row starts right of the portrait and needs the room
   if sideTabs then
     -- the open tab's name as the page heading under the title bar (the side tabs are icons only)
     f.pageTitle = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
@@ -5372,6 +5437,7 @@ local function BuildWindow()
   f.weightsUnlocked, f.weightsAll = false, false
   local whead = Lbl(we, GOLD .. "Edit stat weights|r", "GameFontNormal", 300)
   local wwarn = Lbl(we, GRAY .. "Manual weights replace GearMeter's calculated values for this profile until you clear them.|r", nil, WIDTH - 12)
+  f.weightWarn = wwarn
   local wEdit = Btn(we, "GearMeterWeightsEdit", "Edit weights...", 150, function()
     Confirm("Manual weights replace GearMeter's calculated values for this profile until you clear them, and every item score and upgrade mark follows your numbers. Unlock the editor?",
       function() f.weightsUnlocked = true; SafeCall("window", RefreshWindow) end)
@@ -5472,6 +5538,9 @@ local function BuildWindow()
     SafeCall("window", RefreshWindow)
   end)
   win = f
+  -- 680 is tall enough that Settings and Measurements show everything without scrolling (#268); the
+  -- top-tab row starts right of the portrait and needs the wider window
+  Doll.MakeResizable(f, topTabs and 700 or 600, topTabs and 700 or 640, 680)
 end
 
 local function ToggleWindow()
