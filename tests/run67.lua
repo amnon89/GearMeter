@@ -32,7 +32,7 @@ C_EquipmentSet = { GetEquipmentSetIDs = function() return { 1 } end,
   GetEquipmentSetInfo = function(id) return SETS[id].name end,
   GetItemIDs = function(id) return SETS[id].items end,
   GetItemLocations = function(id) return LOCS end }
-GetItemInfo = function(id) if id == 700 then return nil, baseLink end if id == 703 then return nil, WORN_SET_LINK end end
+H.byID(function(id) if id == 700 then return nil, baseLink end if id == 703 then return nil, WORN_SET_LINK end end)
 local BAGS = { [1] = { [3] = suffLink } }
 C_Container = { GetContainerNumSlots = function(b) return BAGS[b] and 3 or 0 end,
   GetContainerItemLink = function(b, s) return BAGS[b] and BAGS[b][s] end }

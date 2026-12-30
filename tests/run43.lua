@@ -18,7 +18,7 @@ E[16] = staff                                        -- you are WEARING the heal
 local SETS = { [1]={name="DPS",items={[16]=931}}, [2]={name="Healing",items={[16]=930}} }
 C_EquipmentSet = { GetEquipmentSetIDs=function() return {1,2} end,
   GetEquipmentSetInfo=function(id) return SETS[id].name end, GetItemIDs=function(id) return SETS[id].items end }
-GetItemInfo = function(id) if id==931 then return nil,head elseif id==930 then return nil,staff end end
+H.byID(function(id) if id==931 then return nil,head elseif id==930 then return nil,staff end end)
 for k,v in pairs({["Mental Quickness"]=2,["Ancestral Knowledge"]=5}) do T[k]=v end
 H.set("SHAMAN","Dwarf",30,302,20)
 A.HandleSlash("profile enhancement")

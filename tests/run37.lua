@@ -18,7 +18,7 @@ C_EquipmentSet = { GetEquipmentSetIDs=function() return {1} end,
 -- the set is in the bank: the client has no data for either item yet
 local loaded, asked = {}, {}
 local byItem = { [71]=setR, [72]=setW }
-GetItemInfo = function(id) if loaded[id] then return nil, byItem[id] end return nil end
+H.byID(function(id) if loaded[id] then return nil, byItem[id] end return nil end)
 C_Item = { RequestLoadItemDataByID = function(id) asked[#asked+1] = id end }
 for k,v in pairs({["Mental Quickness"]=2,["Ancestral Knowledge"]=5}) do T[k]=v end
 H.set("SHAMAN","Dwarf",40,500,120)

@@ -34,7 +34,7 @@ C_EquipmentSet = {
   GetEquipmentSetInfo = function(id) return SETS[id].name end,
   GetItemIDs = function(id) return SETS[id].items end,
 }
-GetItemInfo = function(id) return nil, byItem[id] end
+H.byID(function(id) return nil, byItem[id] end)
 for k,v in pairs({["Mental Quickness"]=2,["Ancestral Knowledge"]=5,["Thundering Strikes"]=5}) do T[k]=v end
 H.set("SHAMAN","Dwarf",40,500,120)
 A.HandleSlash("profile enhancement")

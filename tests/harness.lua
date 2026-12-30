@@ -20,7 +20,10 @@ end
 _G = _G or {}
 ShoppingTooltip1 = nil   -- tests set these to fake comparison tooltips
 C_TooltipInfo = { GetHyperlink = function(key) local l = {{leftText="name"}}; for _,t in ipairs(entry(key) or {}) do l[#l+1]={leftText=t} end; return {lines=l} end }
-C_Item = { GetItemInfo = function(link) local it = entry(link) or items[link:match("item:(%d+)")]; return "n",link,1,1,1,"Armor",it.sub,1,it.loc end }
+-- The client has no global GetItemInfo (#174), so none is defined here: stub id lookups
+-- with H.byID, never the global. An id (a number) answers nothing until a test does.
+local byID = function() end
+C_Item = { GetItemInfo = function(link) if type(link) == "number" then return byID(link) end; local it = entry(link) or items[link:match("item:(%d+)")]; return "n",link,1,1,1,"Armor",it.sub,1,it.loc end }
 function GetInventoryItemLink(_, s) return equipped[s] end
 function GetSpellBonusDamage() return 0 end
 function UnitLevel() return LEVEL end
@@ -267,5 +270,6 @@ local function uiMock()
   return UI
 end
 return { items=items, equipped=equipped, talents=talents, hover=hover, uiMock=uiMock,
+  byID=function(fn) byID = fn end,
   fire=function(ev, ...) evHandler({}, ev, ...) end,   -- fire an event at the addon's event frame (e.g. PLAYER_LOGIN)
   set=function(cls, race, lvl, ap, sp, rap) CLASS, RACE, LEVEL, AP, SP = cls, race, lvl, ap, sp; RAP = rap or 0 end }
