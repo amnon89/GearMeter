@@ -22,7 +22,7 @@ E[16] = suffLink                       -- you are WEARING the suffixed staff
 local SETS = { [1] = { name = "Healing", items = { [16] = 900 } } }
 C_EquipmentSet = { GetEquipmentSetIDs=function() return {1} end,
   GetEquipmentSetInfo=function(id) return SETS[id].name end, GetItemIDs=function(id) return SETS[id].items end }
-GetItemInfo = function(id) if id == 900 then return nil, baseLink end end
+H.byID(function(id) if id == 900 then return nil, baseLink end end)
 for k,v in pairs({["Mental Quickness"]=2}) do T[k]=v end
 H.set("SHAMAN","Dwarf",40,500,120)
 A.HandleSlash("profile healing")

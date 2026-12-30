@@ -1109,7 +1109,10 @@ do
             if link then break end
           end
         end
-        if not link then local _, l = GetItemInfo(id); link = l end
+        if not link then
+          local okI, _, l = pcall((C_Item and C_Item.GetItemInfo) or GetItemInfo, id)
+          if okI then link = l end
+        end
         if link then
           out[slot] = link; any = true
         else

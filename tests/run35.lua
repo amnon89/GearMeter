@@ -16,7 +16,7 @@ local SETS = { [1] = { name = "DPS2", items = { [11] = 61, [16] = 63 } } }
 local byItem = { [61]=setR, [63]=setW }
 C_EquipmentSet = { GetEquipmentSetIDs=function() return {1} end,
   GetEquipmentSetInfo=function(id) return SETS[id].name end, GetItemIDs=function(id) return SETS[id].items end }
-GetItemInfo = function(id) return nil, byItem[id] end
+H.byID(function(id) return nil, byItem[id] end)
 for k,v in pairs({["Thundering Strikes"]=5,["Mental Quickness"]=2}) do T[k]=v end
 -- 8% crit worn; the set adds 56+56 crit rating = +8% at 60, so ~16% in the set
 function GetCritChance() return 8 end

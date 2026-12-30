@@ -15,7 +15,7 @@ E[11] = wornR
 local SETS = { [1] = { name = "Test Set", items = { [11] = 81 } } }
 C_EquipmentSet = { GetEquipmentSetIDs=function() return {1} end,
   GetEquipmentSetInfo=function(id) return SETS[id].name end, GetItemIDs=function(id) return SETS[id].items end }
-GetItemInfo = function(id) if id == 81 then return nil, setR end end
+H.byID(function(id) if id == 81 then return nil, setR end end)
 A.HandleSlash("gearset")
 print(string.format("%-12s %-18s %-8s %6s -> %-6s  %s", "class", "profile", "reads", "worn", "set", "expected"))
 for _, t in ipairs({
