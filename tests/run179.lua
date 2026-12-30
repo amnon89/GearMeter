@@ -49,8 +49,8 @@ ok(math.abs(D - wantD) < 1, string.format("Feral damage base %.0f, want %.0f", D
 -- Character tab: the weapon slice is 0.78 x 9.2 x DPS / (AP + 9.2 x DPS) and is labelled with 9.2
 local hc, ec = A.Caps(key, prof)
 local tab = clean(A.TabCharacter(key, prof, false, c, D, hc, ec))
-local wshare = tab:match("Weapon DPS x9%.2:([%d%.]+):")
-ok(wshare, "Character tab bar has no 'Weapon DPS x9.2' slice:\n" .. (tab:match("@@stack~[^\n]*") or tab:sub(1, 400)))
+local wshare = tab:match("Weapon DPS:([%d%.]+):")
+ok(wshare, "Character tab bar has no 'Weapon DPS' slice:\n" .. (tab:match("@@stack~[^\n]*") or tab:sub(1, 400)))
 local want = 0.78 * 9.2 * 45 / (2000 + 9.2 * 45)
 ok(math.abs(tonumber(wshare) - want) < 0.005, string.format("weapon share %.3f, want %.3f", tonumber(wshare), want))
 ok(not tab:find("x14", 1, true), "Feral Character tab still says x14")
@@ -59,15 +59,15 @@ ok(not tab:find("x14", 1, true), "Feral Character tab still says x14")
 key, prof, c, w, D = setup("DRUID", "Tauren", 560, {["Heart of the Wild"]=5,["Natural Instinct"]=2},
   function() E[16] = item(102, "INVTYPE_2HWEAPON", "Staves", {"x","100 - 200 Damage Speed 2.60","(55.0 damage per second)"}) end)
 tab = clean(A.TabCharacter(key, prof, false, c, D, A.Caps(key, prof)))
-wshare = tonumber(tab:match("Weapon DPS x9%.2:([%d%.]+):") or "0")
+wshare = tonumber(tab:match("Weapon DPS:([%d%.]+):") or "0")
 ok(wshare > 0.35 and wshare < 0.39, string.format("leveling Feral weapon share %.3f, want ~0.37", wshare))
 
--- other melee keep 14 AP per DPS: Combat Rogue's bar still says x14
+-- other melee keep 14 AP per DPS: their bar names the slice without the multiplier
 key, prof, c, w, D = setup("ROGUE", "Human", 1700, {["Dual Wield Specialization"]=2,Precision=3,Malice=4},
   function() E[16] = item(103, "INVTYPE_WEAPON", "One-Handed Maces", {"x","100 - 200 Damage Speed 2.60","(55.0 damage per second)"}) end)
 ok(key == "combat", "expected combat, got " .. tostring(key))
 tab = clean(A.TabCharacter(key, prof, false, c, D, A.Caps(key, prof)))
-ok(tab:find("Weapon DPS x14:", 1, true), "Combat Rogue bar lost its x14 weapon slice")
+ok(tab:find("Weapon DPS:", 1, true), "Combat Rogue bar lost its weapon slice")
 
 -- the weapon's tooltip reason: Feral says 9.2 and names the paw, other melee keep 14
 ok(A.Why("wdps", A.PROFILES.feral, c):find("9.2 AP", 1, true), "Feral weapon reason doesn't say 9.2 AP")
